@@ -28,5 +28,11 @@
     "type": "Model",
     "file": "assets/meshes/kit_roblox.glb",
     "moderation": "Approved"
+  },
+  "previews": {
+    "assetId": "126186529569128",
+    "type": "Image",
+    "file": "assets/images/previews.png",
+    "moderation": "Reviewing"
   }
 }

@@ -81,8 +81,9 @@ local function preview(parent: Instance, level: any): ImageLabel
 	if Assets.previews ~= "" and cell then
 		local size = Assets.previewSize
 		image.Image = Assets.previews
-		image.ImageRectSize = Vector2.new(size[1], size[2])
-		image.ImageRectOffset = Vector2.new(cell[1] * size[1], cell[2] * size[2])
+		-- one pixel in from the cell's edge, so the neighbouring picture never bleeds in
+		image.ImageRectSize = Vector2.new(size[1] - 2, size[2] - 2)
+		image.ImageRectOffset = Vector2.new(cell[1] * size[1] + 1, cell[2] * size[2] + 1)
 	end
 	Sticker.corner(image, 12)
 	Sticker.stroke(image, 2)

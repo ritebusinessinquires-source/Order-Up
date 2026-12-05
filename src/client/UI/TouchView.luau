@@ -86,8 +86,17 @@ function TouchView.setLift(view: View, lift: number)
 	view.cluster.Position = UDim2.fromOffset(0, -lift)
 end
 
--- `useIcon` is nil when there is nothing to chop or wash in reach.
-function TouchView.update(view: View, canGrab: boolean, useIcon: string?, dashReady: boolean)
+-- `useIcon` is nil when there is nothing to chop or wash in reach. Outside a kitchen (in
+-- the plaza) there is nothing to pick up or chop, so only the dash button is offered.
+function TouchView.update(
+	view: View,
+	canGrab: boolean,
+	useIcon: string?,
+	dashReady: boolean,
+	inKitchen: boolean
+)
+	view.grab.root.Visible = inKitchen
+	view.use.root.Visible = inKitchen
 	view.grab.setEnabled(canGrab)
 	view.use.setEnabled(useIcon ~= nil)
 	if useIcon and view.use.icon then

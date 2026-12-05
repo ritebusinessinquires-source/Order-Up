@@ -378,7 +378,13 @@ function Input.start()
 				local prompt = Input.prompt()
 				-- The hand button works whenever something is in reach, exactly like the
 				-- E key: the server decides what it does, the prompt is only a forecast.
-				TouchView.update(view, target ~= nil, prompt.useIcon, Input.dashReady())
+				TouchView.update(
+					view,
+					target ~= nil,
+					prompt.useIcon,
+					Input.dashReady(),
+					phase ~= "hub"
+				)
 			end
 		end
 	end)

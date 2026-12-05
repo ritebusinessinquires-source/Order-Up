@@ -151,6 +151,15 @@ def cmd_run(ns: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def cmd_place(ns: argparse.Namespace) -> None:
+    """Shows the place's settings, or sets how many players one server holds."""
+    path = f"/cloud/v2/universes/{UNIVERSE_ID}/places/{PLACE_ID}"
+    if ns.server_size is not None:
+        api_json("PATCH", f"{path}?updateMask=serverSize", {"serverSize": ns.server_size})
+    place = api_json("GET", path)
+    print(json.dumps({key: place.get(key) for key in ("displayName", "serverSize")}, indent=2))
+
+
 def cmd_upload(ns: argparse.Namespace) -> None:
     file = Path(ns.file).resolve()
     mime = MIME.get(file.suffix.lower())
@@ -204,6 +213,9 @@ def main() -> None:
     run.add_argument("--out")
     run.add_argument("--max-chars", type=int, default=20000)
     run.set_defaults(fn=cmd_run)
+    place = sub.add_parser("place")
+    place.add_argument("--server-size", type=int, help="players per server (the plaza is sized by this)")
+    place.set_defaults(fn=cmd_place)
     up = sub.add_parser("upload")
     up.add_argument("--type", required=True)
     up.add_argument("--name", required=True)

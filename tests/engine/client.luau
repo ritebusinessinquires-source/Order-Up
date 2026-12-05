@@ -342,6 +342,7 @@ do
 	check("welcome hint shown", view.welcome.Visible)
 	check("queue panel hidden", view.shown == false)
 	check("not in a queue", Plaza.queue() == nil)
+	previewShot("plaza", built.model, built.width, built.depth, Palette.theme("plaza").backdrop, 9)
 	local signCount = 0
 	for _ in Plaza._debug().signs do
 		signCount += 1
@@ -458,8 +459,6 @@ do
 	task.wait(0.4)
 	check("panel counts down", string.find(view.status.Text, "Leaving in") ~= nil, view.status.Text)
 	check("start button waits", view.start.label.Text == "Starting...", view.start.label.Text)
-
-	previewShot("plaza", built.model, built.width, built.depth, Palette.theme("plaza").backdrop, 9)
 
 	local waited = 0
 	while Mode.get() ~= "party" and waited < 8 do

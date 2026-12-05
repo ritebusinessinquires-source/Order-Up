@@ -13,7 +13,7 @@ Assets.musicVolume = 0.3
 Assets.atlasCell = 128
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = ""
+Assets.previews = "rbxassetid://126186529569128"
 Assets.previewSize = { 512, 256 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },
