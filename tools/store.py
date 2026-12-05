@@ -92,7 +92,7 @@ def main() -> None:
         if "--list" in sys.argv:
             for name, entry in have.items():
                 price = (entry.get("priceInformation") or {}).get("defaultPriceInRobux")
-                print(f"{kind[:-1]:8} {entry[spec['id_key']]:>14}  R${price}  for sale: {entry.get('isForSale')}  {name}")
+                print(f"{'pass' if kind == 'passes' else 'product':8} {entry[spec['id_key']]:>14}  R${price}  for sale: {entry.get('isForSale')}  {name}")
             continue
         for entry in catalogue[kind]:
             found = have.get(entry["name"])
