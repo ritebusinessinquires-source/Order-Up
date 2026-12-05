@@ -56,8 +56,13 @@ for _, level in Levels.list do
 			fxLog[name] = (fxLog[name] or 0) + 1
 		end,
 		served = function() end,
+		twist = function() end,
 	})
-	local sim = Sim.new(level, built.parsed, view:listener())
+	-- The scene is staged in a calm copy of the kitchen, so a rocking deck or shuffling
+	-- crates cannot move things mid-setup. The twist itself runs further down.
+	local calm = table.clone(level)
+	calm.twist = nil
+	local sim = Sim.new(calm, built.parsed, view:listener())
 	view:bind(sim)
 	sim:addPlayer(1)
 
@@ -227,6 +232,54 @@ for _, level in Levels.list do
 	}
 	view:destroy()
 	built.model:Destroy()
+
+	-- The twist, through the real Sim, View and world parts, for two full cycles.
+	local twist = level.twist
+	if twist then
+		local again = LevelBuilder.build(level, Workspace)
+		local turns = 0
+		local seen = {}
+		local live = View.new(again, level, {
+			getCharacter = function()
+				return nil
+			end,
+			setPlayerState = function() end,
+			fx = function(name)
+				seen[name] = (seen[name] or 0) + 1
+			end,
+			served = function() end,
+			twist = function()
+				turns += 1
+			end,
+		})
+		local twisting = Sim.new(level, again.parsed, live:listener())
+		live:bind(twisting)
+		twisting:addPlayer(1)
+		-- something loose on a counter, so a rocking deck has something to slide
+		local crate = find(twisting, "crate")
+		local counter = find(twisting, "counter")
+		if crate and counter then
+			twisting:grab(1, crate.id)
+			twisting:grab(1, counter.id)
+		end
+		local cycle = 0
+		for _, seconds in twist.phases or {} do
+			cycle += seconds
+		end
+		run(twisting, cycle * 2 + 0.5)
+		report[level.id].twist = {
+			kind = twist.kind,
+			attr = again.model:GetAttribute("Twist"),
+			phase = again.model:GetAttribute("TwistPhase"),
+			endsAt = again.model:GetAttribute("TwistEndsAt") ~= nil,
+			turns = turns,
+			fx = seen,
+			bridge = again.model:FindFirstChild("Bridge") ~= nil,
+			portals = again.model:FindFirstChild("Portals") ~= nil,
+		}
+		live:destroy()
+		again.model:Destroy()
+	end
 end
 
 return { report = report, scenes = scenes }

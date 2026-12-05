@@ -55,6 +55,7 @@ local view = View.new(built, level, {
 	setPlayerState = function() end,
 	fx = function() end,
 	served = function() end,
+	twist = function() end,
 })
 local sim = Sim.new(level, built.parsed, view:listener())
 view:bind(sim)
