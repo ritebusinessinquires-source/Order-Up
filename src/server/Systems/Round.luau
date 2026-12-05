@@ -101,6 +101,12 @@ local function toLobby()
 	publishOrders()
 end
 
+-- Switches the lobby (and its practice kitchen) to another kitchen.
+local function pickLevel(choice: Types.LevelDef)
+	level = choice
+	toLobby()
+end
+
 -- The plaza: no kitchen, no round.
 local function toHub()
 	setPhase("hub")
@@ -269,8 +275,7 @@ function Round.init()
 			return
 		end
 		lastPick = os.clock()
-		level = choice
-		toLobby()
+		pickLevel(choice)
 	end)
 
 	-- Leader only: open the doors.
@@ -338,6 +343,7 @@ function Round._debug()
 		finish = finish,
 		toLobby = toLobby,
 		toHub = toHub,
+		pickLevel = pickLevel,
 		step = step,
 		setAllowEmpty = function(value: boolean)
 			allowEmpty = value

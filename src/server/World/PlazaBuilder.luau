@@ -37,7 +37,7 @@ local V3 = Vector3.new
 local rgb = Color3.fromRGB
 
 local TILE = 8
-local COLUMNS, ROWS = 13, 8
+local COLUMNS, ROWS = 11, 7
 local WIDTH, DEPTH = COLUMNS * TILE, ROWS * TILE -- the paved court chefs can walk on
 local RIM = 11 -- grass around the court
 local PAD_Z = -DEPTH / 2 + 13
@@ -326,27 +326,27 @@ end
 local function buildCentrepiece(model: Model, theme: Palette.Theme)
 	local piece = Instance.new("Model")
 	piece.Name = "Centrepiece"
-	local base = V3(0, 0, 3)
+	local base = V3(0, 0, 4)
 
-	Kit.mesh(piece, "SoftDisc", V3(11, 1.2, 11), CFrame.new(base + V3(0, 0.6, 0)), theme.top)
-	Kit.mesh(piece, "Torus", V3(11.4, 0.7, 11.4), CFrame.new(base + V3(0, 1.1, 0)), theme.counter)
-	Kit.mesh(piece, "SoftCyl", V3(4.4, 3.4, 4.4), CFrame.new(base + V3(0, 2.6, 0)), theme.accent)
-	Kit.mesh(piece, "SoftDisc", V3(5.4, 0.6, 5.4), CFrame.new(base + V3(0, 4.5, 0)), theme.top)
+	Kit.mesh(piece, "SoftDisc", V3(9, 1.2, 9), CFrame.new(base + V3(0, 0.6, 0)), theme.top)
+	Kit.mesh(piece, "Torus", V3(9.4, 0.7, 9.4), CFrame.new(base + V3(0, 1.1, 0)), theme.counter)
+	Kit.mesh(piece, "SoftCyl", V3(3.6, 2.6, 3.6), CFrame.new(base + V3(0, 2.3, 0)), theme.accent)
+	Kit.mesh(piece, "SoftDisc", V3(4.6, 0.6, 4.6), CFrame.new(base + V3(0, 3.8, 0)), theme.top)
 	-- the giant toque everyone meets under
-	Kit.mesh(piece, "ChefHat", V3(6.4, 5.6, 6.4), CFrame.new(base + V3(0, 7.5, 0)), UI.white)
-	Kit.mesh(piece, "Torus", V3(6.1, 1.0, 6.1), CFrame.new(base + V3(0, 5.4, 0)), theme.counter)
+	Kit.mesh(piece, "ChefHat", V3(5.4, 4.8, 5.4), CFrame.new(base + V3(0, 6.4, 0)), UI.white)
+	Kit.mesh(piece, "Torus", V3(5.1, 0.9, 5.1), CFrame.new(base + V3(0, 4.6, 0)), theme.counter)
 	for index = 1, 6 do
 		local angle = index / 6 * math.pi * 2
-		local spot = base + V3(math.cos(angle) * 4.3, 1.2, math.sin(angle) * 4.3)
+		local spot = base + V3(math.cos(angle) * 3.5, 1.2, math.sin(angle) * 3.5)
 		Kit.mesh(
 			piece,
 			"Blob",
-			V3(2.2, 1.6, 2.2),
-			CFrame.new(spot + V3(0, 0.5, 0)),
+			V3(1.9, 1.4, 1.9),
+			CFrame.new(spot + V3(0, 0.4, 0)),
 			if index % 2 == 0 then rgb(104, 196, 112) else rgb(255, 150, 170)
 		)
 	end
-	pillar(piece, 5.6, 8, base)
+	pillar(piece, 4.7, 8, base)
 	piece.Parent = model
 end
 
@@ -359,22 +359,22 @@ local function buildMarquee(model: Model, theme: Palette.Theme)
 		Kit.mesh(
 			marquee,
 			"SoftCyl",
-			V3(1.2, 21, 1.2),
-			frame * CFrame.new(side * 12.5, 10.5, 0.4),
+			V3(1.1, 17, 1.1),
+			frame * CFrame.new(side * 10.4, 8.5, 0.4),
 			UI.white
 		)
 		local bulb =
-			Kit.ball(marquee, 1.7, frame * CFrame.new(side * 12.5, 21.6, 0.4), theme.accent, {
+			Kit.ball(marquee, 1.6, frame * CFrame.new(side * 10.4, 17.5, 0.4), theme.accent, {
 				material = Enum.Material.Neon,
 				shadow = false,
 			})
 		Kit.light(bulb, theme.accent, 1.2, 22)
 	end
 	local tilt = CFrame.Angles(math.rad(-14), 0, 0)
-	local board = frame * CFrame.new(0, 17.5, 0) * tilt
-	Kit.mesh(marquee, "RoundBox", V3(29, 13.4, 1.2), board, theme.counter)
-	Kit.mesh(marquee, "RoundBox", V3(27.4, 11.8, 1.3), board * CFrame.new(0, 0, -0.1), theme.top)
-	local gui = signFace(marquee, V3(24, 12, 0.1), board * CFrame.new(0, 0, -0.8), 30)
+	local board = frame * CFrame.new(0, 13.6, 0) * tilt
+	Kit.mesh(marquee, "RoundBox", V3(23.6, 11, 1.2), board, theme.counter)
+	Kit.mesh(marquee, "RoundBox", V3(22.2, 9.6, 1.3), board * CFrame.new(0, 0, -0.1), theme.top)
+	local gui = signFace(marquee, V3(19.2, 9.6, 0.1), board * CFrame.new(0, 0, -0.8), 30)
 	local logo = Instance.new("ImageLabel")
 	logo.Size = UDim2.fromScale(1, 1)
 	logo.BackgroundTransparency = 1
@@ -393,12 +393,12 @@ local function buildScenery(model: Model, theme: Palette.Theme)
 
 	-- places to sit, inside the court
 	local tables = {
-		V3(-hx + 9, 0, 6),
-		V3(hx - 9, 0, 6),
-		V3(-hx + 20, 0, hz - 9),
-		V3(hx - 20, 0, hz - 9),
-		V3(-hx + 8, 0, hz - 8),
-		V3(hx - 8, 0, hz - 8),
+		V3(-hx + 8, 0, 4),
+		V3(hx - 8, 0, 4),
+		V3(-hx + 22, 0, hz - 7.5),
+		V3(hx - 22, 0, hz - 7.5),
+		V3(-hx + 9, 0, hz - 8),
+		V3(hx - 9, 0, hz - 8),
 	}
 	for _, spot in tables do
 		Props.diningTable(scenery, spot, theme, 3)
@@ -420,7 +420,7 @@ local function buildScenery(model: Model, theme: Palette.Theme)
 	-- stands between the camera and the court
 	for index = 0, 9 do
 		local x = -hx - 2 + index * ((WIDTH + 4) / 9)
-		if math.abs(x) > 17 then
+		if math.abs(x) > 15 then
 			Props.tree(
 				scenery,
 				V3(x + rng:NextNumber(-1, 1), 0, -hz - 6 + rng:NextNumber(-1, 1)),
@@ -465,8 +465,8 @@ local function buildScenery(model: Model, theme: Palette.Theme)
 	-- painted hint on the floor in front of the booths
 	local hint = Instance.new("Part")
 	hint.Name = "FloorHint"
-	hint.Size = V3(44, 0.1, 4)
-	hint.CFrame = CFrame.new(0, 0.06, PAD_Z + 11)
+	hint.Size = V3(40, 0.1, 3.6)
+	hint.CFrame = CFrame.new(0, 0.06, PAD_Z + 10)
 	hint.Transparency = 1
 	hint.Anchored = true
 	hint.CanCollide = false
@@ -526,7 +526,7 @@ function PlazaBuilder.build(parent: Instance): Built
 	spawnFolder.Parent = model
 	for row = 0, 2 do
 		for column = 0, 7 do
-			local pos = V3(-14 + column * 4, 3.2, DEPTH / 2 - 16 + row * 4)
+			local pos = V3(-14 + column * 4, 3.2, DEPTH / 2 - 15 + row * 4)
 			local cf = CFrame.lookAt(pos, pos + V3(0, 0, -1))
 			table.insert(spawns, cf)
 			-- an engine spawn too, so a fresh body starts in the right place

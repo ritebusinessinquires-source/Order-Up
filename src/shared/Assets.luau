@@ -12,6 +12,16 @@ Assets.musicVolume = 0.3
 
 Assets.atlasCell = 128
 
+-- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
+Assets.previews = ""
+Assets.previewSize = { 512, 256 }
+Assets.previewCells = table.freeze({
+	diner = { 0, 0 },
+	market = { 1, 0 },
+	canyon = { 0, 1 },
+	plaza = { 1, 1 },
+} :: { [string]: { number } })
+
 -- icon name -> { column, row } in the atlas
 Assets.icons = table.freeze({
 	bun = { 0, 0 },

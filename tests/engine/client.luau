@@ -1,11 +1,12 @@
 -- Engine check (python3 tools/oc.py run tests/engine/client.luau --timeout 240 --out client.json)
 --
 -- Boots the real server systems AND the real client controllers in one headless
--- session and plays through lobby -> countdown -> service -> results. There is no
--- player in a Luau Execution session, so the client is pointed at stand-ins through
--- Local.configure: a folder for the player's attributes, SurfaceGuis for its screens,
--- and a rig for its character. Returns: checks that failed, every error or warning the
--- engine logged, and UI + scene dumps for tools/preview.
+-- session and plays through plaza -> queue -> party lobby -> countdown -> service ->
+-- results. There is no player in a Luau Execution session, so the client is pointed at
+-- stand-ins through Local.configure: a folder for the player's attributes, SurfaceGuis
+-- for its screens, and a rig for its character; the other chefs are user ids with names.
+-- Returns: checks that failed, every error or warning the engine logged, and UI + scene
+-- dumps for tools/preview.
 local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
@@ -49,7 +50,7 @@ local SceneDump = require(ServerStorage.Dev.SceneDump)
 -- Server ---------------------------------------------------------------------------------
 Net.setup()
 local systems = {}
-local ORDER = { "Chefs", "Data", "Kitchen", "Round" }
+local ORDER = { "Chefs", "Data", "Kitchen", "Party", "Round", "Hub" }
 for _, name in ORDER do
 	systems[name] = require(Server.Systems[name])
 end
@@ -61,10 +62,25 @@ for _, name in ORDER do
 	task.spawn(systems[name].start)
 end
 task.wait(0.3)
-local Round, Kitchen = systems.Round, systems.Kitchen
+local Round, Kitchen, Hub = systems.Round, systems.Kitchen, systems.Hub
+local Mode = require(Server.Mode)
+local roundState = ReplicatedStorage:WaitForChild("RoundState")
+
+-- The other chefs: just ids, names and seats. In the plaza the test says where they stand.
+local ME, BISCUIT, MANGO = 1, 2, 3
+local NAMES = { [ME] = "Pepper", [BISCUIT] = "Biscuit", [MANGO] = "Mango" }
+local standing = {} -- user id -> position, for the stand-in chefs
+
+-- With no Players the server's party list is empty, so the test publishes the party the
+-- client should see (and does so again whenever the server republishes the round).
+local partyLeader = ME
+local function fakeParty(leader)
+	partyLeader = leader or partyLeader
+	roundState:SetAttribute("Party", HttpService:JSONEncode({ ME, BISCUIT }))
+	roundState:SetAttribute("Leader", partyLeader)
+end
 
 -- Stand-in local player ------------------------------------------------------------------
-local ME = 1
 local fakePlayer = Instance.new("Folder")
 fakePlayer.Name = "FakePlayer"
 fakePlayer:SetAttribute("Held", "")
@@ -119,6 +135,8 @@ Local.configure({
 	camera = camera,
 	viewport = Vector2.new(VIEW_W, VIEW_H),
 	device = DEVICE,
+	names = NAMES,
+	seats = { [ME] = 1, [BISCUIT] = 2, [MANGO] = 3 },
 	screen = function(name, displayOrder)
 		local part = Instance.new("Part")
 		part.Name = name .. "Host"
@@ -148,6 +166,7 @@ local Input = require(Client.Controllers.Input)
 local Camera = require(Client.Controllers.Camera)
 local Hud = require(Client.Controllers.Hud)
 local Menus = require(Client.Controllers.Menus)
+local Plaza = require(Client.Controllers.Plaza)
 task.wait(0.4)
 
 local out = {
@@ -232,7 +251,7 @@ local function run(seconds)
 	mirror()
 end
 
-local function snapshot(name)
+local function snapshot(name, extras)
 	local list = {}
 	for _, surface in surfaces do
 		table.insert(list, surface)
@@ -262,16 +281,205 @@ local function snapshot(name)
 	out.dumps[name .. "_billboards"] = billboards
 
 	local kitchen = Workspace:FindFirstChild("Kitchen")
+	local plaza = Workspace:FindFirstChild("Plaza")
 	local cf = Camera.goal()
-	if kitchen and cf then
-		local theme = Palette.theme(kitchen:GetAttribute("Theme"))
-		out.scenes[name] = SceneDump.encode({ kitchen, rig }, name, theme.backdrop)
+	local world = kitchen or plaza
+	if world and cf then
+		local theme = Palette.theme(if kitchen then kitchen:GetAttribute("Theme") else "plaza")
+		local roots = { world, rig }
+		for _, extra in extras or {} do
+			table.insert(roots, extra)
+		end
+		out.scenes[name] = SceneDump.encode(roots, name, theme.backdrop)
 		local look = cf.Position + cf.LookVector * 60
 		out.cameras[name] = { cf.Position.X, cf.Position.Y, cf.Position.Z, look.X, look.Y, look.Z }
 	end
 end
 
+-- A picture of a whole kitchen (or the plaza) with nothing over it: the art the kitchen
+-- picker shows. tools/previews.py renders these into the preview sheet.
+local PREVIEW = Vector2.new(1024, 512)
+local function previewShot(name, world, width, depth, backdrop, back)
+	local cf = Camera.fit(width, depth, PREVIEW, { 0.02, 0.05, 0.02, 0.03 }, back)
+	out.scenes["preview_" .. name] = SceneDump.encode({ world }, name, backdrop)
+	local look = cf.Position + cf.LookVector * 60
+	out.cameras["preview_" .. name] =
+		{ cf.Position.X, cf.Position.Y, cf.Position.Z, look.X, look.Y, look.Z }
+end
+
+-- 0. The plaza --------------------------------------------------------------------------
+do
+	check("server starts as the plaza", Mode.get() == "hub", Mode.get())
+	check("phase hub", State.phase() == "hub", State.phase())
+	check("client found the plaza", World.plaza() ~= nil)
+	check("no kitchen yet", World.kitchen() == nil)
+	local lobbyView = Menus.views()
+	check("kitchen picker hidden in the plaza", lobbyView ~= nil and lobbyView.shown == false)
+	local hud = Hud.view()
+	check("no score or clock in the plaza", not hud.scoreCard.Visible and not hud.timerCard.Visible)
+
+	local hub = Hub._debug()
+	local built = hub.built
+	hub.deps.positions = function()
+		local positions = table.clone(standing)
+		positions[ME] = rigRoot.Position
+		return positions
+	end
+	hub.deps.friends = function(a, b)
+		return (a == ME and b == BISCUIT) or (a == BISCUIT and b == ME)
+	end
+	hub.deps.notify = function(userId, code)
+		if userId == ME then
+			Net.sendAll("Notice", code)
+		end
+	end
+
+	-- arrive at the spawn: welcome hint up, no queue panel, one sign per queue
+	rig:PivotTo(built.spawns[4])
+	task.wait(0.5)
+	local view = Plaza.view()
+	check("plaza screen shown", view ~= nil and view.root.Visible)
+	check("welcome hint shown", view.welcome.Visible)
+	check("queue panel hidden", view.shown == false)
+	check("not in a queue", Plaza.queue() == nil)
+	local signCount = 0
+	for _ in Plaza._debug().signs do
+		signCount += 1
+	end
+	check("a sign over every queue", signCount == #built.pads, signCount)
+	local cf = Camera.goal()
+	check("camera frames the plaza", cf ~= nil)
+
+	-- stand-in bodies so the pictures show a busy plaza
+	local bodies = {}
+	local function body(userId, position)
+		local clone = bodies[userId]
+		if not clone then
+			clone = rig:Clone()
+			clone.Name = "Chef" .. userId
+			clone.Parent = Workspace
+			bodies[userId] = clone
+		end
+		clone:PivotTo(CFrame.new(position.X, 3, position.Z))
+		standing[userId] = Vector3.new(position.X, 3, position.Z)
+	end
+	local function extras()
+		local list = {}
+		for _, clone in bodies do
+			table.insert(list, clone)
+		end
+		return list
+	end
+	local function padOfSize(size, nth)
+		local seen = 0
+		for _, pad in built.pads do
+			if pad.size == size then
+				seen += 1
+				if seen == (nth or 1) then
+					return pad
+				end
+			end
+		end
+	end
+	local trio, duo, solo = padOfSize(3), padOfSize(2, 2), padOfSize(1, 2)
+
+	-- other chefs fill a couple of queues
+	body(MANGO, solo.position)
+	body(4, duo.position + Vector3.new(-2, 0, 0))
+	body(5, Vector3.new(-6, 0, 12))
+	task.wait(0.4)
+	check("another chef's queue shows on its pad", solo.model:GetAttribute("Members") == "3")
+	snapshot("hub", extras())
+
+	-- a full queue turns me away
+	rig:PivotTo(CFrame.new(solo.position.X + 1.5, 3, solo.position.Z + 1))
+	task.wait(0.5)
+	check(
+		"a full table says so",
+		view.toast.Visible and view.toastText.Text == "That table is full",
+		view.toastText.Text
+	)
+	check("and does not let me in", Plaza.queue() == nil)
+
+	-- first onto the trio table: I lead it
+	rig:PivotTo(CFrame.new(trio.position.X - 1.6, 3, trio.position.Z + 0.6))
+	task.wait(0.5)
+	local queue = Plaza.queue()
+	check("stepping on a table joins its queue", queue ~= nil and queue.id == trio.id)
+	check("first in leads", Plaza.leading())
+	check("queue panel slides in", view.shown == true)
+	check("welcome hint steps aside", not view.welcome.Visible)
+	check("panel title", view.title.Text == "TRIO TABLE", view.title.Text)
+	check("panel count", view.count.Text == "1 / 3", view.count.Text)
+	check("leader sees the buttons", view.lock.root.Visible and view.start.root.Visible)
+	check(
+		"my row",
+		view.rows[1].name.Text == "Pepper (you)" and view.rows[1].hat.Visible,
+		view.rows[1].name.Text
+	)
+	check("open seats listed", view.rows[2].name.Text == "Open seat", view.rows[2].name.Text)
+
+	body(BISCUIT, trio.position + Vector3.new(1.8, 0, 0.4))
+	task.wait(0.4)
+	check(
+		"a second chef appears in the list",
+		view.rows[2].name.Text == "Biscuit",
+		view.rows[2].name.Text
+	)
+	check(
+		"status counts the missing chef",
+		view.status.Text == "Waiting for 1 more chef",
+		view.status.Text
+	)
+
+	-- friends only: the button asks, the server applies, the panel and sign follow
+	local before = #Net.sent
+	Plaza._debug().toggleLock()
+	local sent = Net.sent[#Net.sent]
+	check(
+		"lock request sent",
+		#Net.sent == before + 1 and sent.name == "QueueLock" and sent.args[1] == true
+	)
+	hub.requestLock(ME, true)
+	task.wait(0.4)
+	check("panel shows the lock", view.lock.label.Text == "Friends only: On", view.lock.label.Text)
+	check("friend stays in a locked queue", view.count.Text == "2 / 3", view.count.Text)
+	check("pad sign shows the lock", Plaza._debug().signs[trio.model].lock.Visible)
+	snapshot("hub_queue", extras())
+
+	-- start now: short countdown, then this server becomes the party's kitchen server
+	before = #Net.sent
+	Plaza._debug().startNow()
+	check(
+		"start request sent",
+		#Net.sent == before + 1 and Net.sent[#Net.sent].name == "QueueStart"
+	)
+	hub.requestStart(ME)
+	task.wait(0.4)
+	check("panel counts down", string.find(view.status.Text, "Leaving in") ~= nil, view.status.Text)
+	check("start button waits", view.start.label.Text == "Starting...", view.start.label.Text)
+
+	previewShot("plaza", built.model, built.width, built.depth, Palette.theme("plaza").backdrop, 9)
+
+	local waited = 0
+	while Mode.get() ~= "party" and waited < 8 do
+		waited += task.wait(0.1)
+	end
+	check("the queue launched", Mode.get() == "party", Mode.get())
+	task.wait(0.5)
+	for _, clone in bodies do
+		clone:Destroy()
+	end
+	table.clear(standing)
+	check("plaza gone on the client", World.plaza() == nil)
+	check("plaza screen hidden", not view.root.Visible)
+	check("phase lobby", State.phase() == "lobby", State.phase())
+	table.insert(out.steps, "plaza ok")
+end
+
 -- 1. Lobby -------------------------------------------------------------------------------
+fakeParty(ME)
+task.wait(0.2)
 do
 	local lobbyView, resultsView = Menus.views()
 	check("lobby panel shown", lobbyView ~= nil and lobbyView.shown == true)
@@ -284,6 +492,67 @@ do
 	check("client sees every station", count == #sim().stations, count)
 	check("camera has a goal", Camera.goal() ~= nil)
 	check("practice kitchen is live", World.active())
+
+	-- the party list and the leader's controls
+	check("leader title", lobbyView.title.Text == "Pick a kitchen", lobbyView.title.Text)
+	check(
+		"leader has the start button",
+		lobbyView.start.root.Visible and not lobbyView.status.Visible
+	)
+	check(
+		"party row 1",
+		lobbyView.rows[1].name.Text == "Pepper (you)" and lobbyView.rows[1].hat.Visible,
+		lobbyView.rows[1].name.Text
+	)
+	check(
+		"party row 2",
+		lobbyView.rows[2].name.Text == "Biscuit" and not lobbyView.rows[2].hat.Visible,
+		lobbyView.rows[2].name.Text
+	)
+	check("no third row", not lobbyView.rows[3].root.Visible)
+	check("scaling note", string.find(lobbyView.sub.Text, "2 chefs") ~= nil, lobbyView.sub.Text)
+	check(
+		"picked kitchen is marked",
+		lobbyView.cards.diner.check.Visible and not lobbyView.cards.market.check.Visible
+	)
+	local buttons = Menus._debug()
+	local sentBefore = #Net.sent
+	buttons.pick("market")
+	check(
+		"leader's pick is sent",
+		#Net.sent == sentBefore + 1
+			and Net.sent[#Net.sent].name == "Pick"
+			and Net.sent[#Net.sent].args[1] == "market"
+	)
+	buttons.start()
+	check("leader's start is sent", Net.sent[#Net.sent].name == "Start")
+
+	-- someone else leads: no controls, and nothing is sent
+	fakeParty(BISCUIT)
+	task.wait(0.2)
+	check(
+		"follower title",
+		lobbyView.title.Text == "Biscuit is picking the kitchen",
+		lobbyView.title.Text
+	)
+	check(
+		"follower has no start button",
+		not lobbyView.start.root.Visible and lobbyView.status.Visible
+	)
+	check(
+		"follower status",
+		lobbyView.status.Text == "Waiting for Biscuit to start",
+		lobbyView.status.Text
+	)
+	check("leader's hat moves", lobbyView.rows[2].hat.Visible and not lobbyView.rows[1].hat.Visible)
+	sentBefore = #Net.sent
+	buttons.pick("canyon")
+	buttons.start()
+	check("a follower cannot pick or start", #Net.sent == sentBefore)
+	buttons.leave()
+	check("anyone can leave", Net.sent[#Net.sent].name == "Leave")
+	fakeParty(ME)
+	task.wait(0.2)
 
 	sim():addPlayer(ME)
 	local crate = find("crate", "bun")
@@ -331,6 +600,7 @@ end
 -- 2. Countdown and service -----------------------------------------------------------------
 local level = Levels.get("diner")
 Round._debug().beginRound(level)
+fakeParty()
 task.wait(0.4)
 check("phase countdown", State.phase() == "countdown", State.phase())
 do
@@ -417,12 +687,36 @@ end
 
 -- 3. Results -----------------------------------------------------------------------------
 Round._debug().finish()
+fakeParty(BISCUIT)
 task.wait(0.3)
 check("phase results", State.phase() == "results", State.phase())
 task.wait(4.6)
 do
 	local _, resultsView = Menus.views()
 	check("results card shown", resultsView.shown == true)
+	check(
+		"a follower waits for the leader",
+		resultsView.waiting.Visible and not resultsView.retry.root.Visible
+	)
+	check(
+		"and is told who",
+		string.find(resultsView.waiting.Text, "Biscuit") ~= nil,
+		resultsView.waiting.Text
+	)
+	local sentBefore = #Net.sent
+	Menus._debug().proceed("retry")
+	check("a follower cannot continue", #Net.sent == sentBefore)
+	fakeParty(ME)
+	task.wait(0.2)
+	check(
+		"the leader gets the buttons",
+		resultsView.retry.root.Visible and not resultsView.waiting.Visible
+	)
+	Menus._debug().proceed("retry")
+	check(
+		"leader's choice is sent",
+		Net.sent[#Net.sent].name == "Continue" and Net.sent[#Net.sent].args[1] == "retry"
+	)
 	check(
 		"results score",
 		resultsView.score.Text == tostring(State.score()),
@@ -434,15 +728,25 @@ end
 
 -- 4. Back to the lobby, other kitchens -----------------------------------------------------
 Round._debug().toLobby()
+fakeParty(ME)
 task.wait(0.6)
 do
 	local lobbyView, resultsView = Menus.views()
 	check("lobby again", State.phase() == "lobby" and lobbyView.shown == true)
 	check("results closed", resultsView.shown == false)
 end
+-- the leader's pick switches the practice kitchen for everyone
 for _, id in { "market", "canyon" } do
-	Round._debug().beginRound(Levels.get(id))
-	task.wait(0.5)
+	Round._debug().pickLevel(Levels.get(id))
+	fakeParty(ME)
+	task.wait(0.6)
+	local lobbyView = Menus.views()
+	check(
+		id .. ": lobby follows the pick",
+		State.phase() == "lobby" and State.level().id == id,
+		State.level().id
+	)
+	check(id .. ": card is marked", lobbyView.cards[id].check.Visible)
 	local count = 0
 	for _ in World.stations do
 		count += 1
@@ -451,8 +755,29 @@ for _, id in { "market", "canyon" } do
 	check(id .. ": camera refit", Camera.goal() ~= nil)
 	snapshot(id)
 end
-Round._debug().toLobby()
-task.wait(0.3)
+for _, entry in Levels.list do
+	Round._debug().pickLevel(entry)
+	task.wait(0.3)
+	local kitchen = Workspace.Kitchen
+	previewShot(
+		entry.id,
+		kitchen,
+		kitchen:GetAttribute("Width"),
+		kitchen:GetAttribute("Depth"),
+		Palette.theme(entry.theme).backdrop
+	)
+end
+
+-- "Leave" from a kitchen server brings this (test) server back to the plaza
+systems.Party._debug().sendHome(nil)
+task.wait(0.6)
+check("back in the plaza", State.phase() == "hub" and World.plaza() ~= nil, State.phase())
+check("kitchen gone", World.kitchen() == nil)
+do
+	local lobbyView = Menus.views()
+	check("picker hidden again", lobbyView.shown == false)
+	check("plaza screen back", Plaza.view().root.Visible and Plaza.view().welcome.Visible)
+end
 
 out.failures = failures
 out.problems = problems

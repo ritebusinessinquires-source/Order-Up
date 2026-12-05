@@ -27,11 +27,26 @@ World.stations = {} :: { [number]: Station }
 World.StationAdded = Signal.new() :: Signal.Signal<Station>
 World.StationRemoved = Signal.new() :: Signal.Signal<Station>
 World.KitchenChanged = Signal.new() :: Signal.Signal<>
+World.PlazaChanged = Signal.new() :: Signal.Signal<>
 
 local kitchen: Model? = nil
+local plaza: Model? = nil
 
 function World.kitchen(): Model?
 	return kitchen
+end
+
+-- The plaza model, while this is a plaza server.
+function World.plaza(): Model?
+	return plaza
+end
+
+-- Footprint of the plaza's walkable court in studs.
+function World.plazaSize(): (number, number)
+	local width = if plaza then plaza:GetAttribute("Width") else nil
+	local depth = if plaza then plaza:GetAttribute("Depth") else nil
+	return if typeof(width) == "number" then width else 88,
+		if typeof(depth) == "number" then depth else 56
 end
 
 -- False while the kitchen is frozen (countdown, results).
@@ -87,7 +102,10 @@ local function removeStation(instance: Instance)
 end
 
 local function watchKitchen(child: Instance)
-	if child:IsA("Model") and child.Name == "Kitchen" then
+	if child:IsA("Model") and child.Name == "Plaza" then
+		plaza = child
+		World.PlazaChanged:Fire()
+	elseif child:IsA("Model") and child.Name == "Kitchen" then
 		kitchen = child
 		World.KitchenChanged:Fire()
 		for _, name in { "Width", "Depth", "Active" } do
@@ -108,6 +126,9 @@ function World.init()
 		if child == kitchen then
 			kitchen = nil
 			World.KitchenChanged:Fire()
+		elseif child == plaza then
+			plaza = nil
+			World.PlazaChanged:Fire()
 		end
 	end)
 end

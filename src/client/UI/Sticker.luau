@@ -496,4 +496,39 @@ function Sticker.button(parent: Instance?, props: ButtonProps): Button
 	}
 end
 
+-- A button that asks before it acts: the first press changes its label to `ask` for a
+-- few seconds, and only a second press in that time calls `onConfirmed`.
+function Sticker.confirmButton(
+	parent: Instance?,
+	props: ButtonProps & { ask: string, askColor: Color3?, onConfirmed: () -> () }
+): Button
+	local idleText = props.text or ""
+	local idleColor = props.color or UI.paperShade
+	local armed = 0
+	local button: Button
+	local settings = table.clone(props) :: any
+	settings.onActivated = function()
+		if armed > 0 and os.clock() - armed < 3 then
+			armed = 0
+			button.setText(idleText)
+			button.setColor(idleColor)
+			props.onConfirmed()
+			return
+		end
+		local stamp = os.clock()
+		armed = stamp
+		button.setText(props.ask)
+		button.setColor(props.askColor or UI.tomato)
+		task.delay(3, function()
+			if armed == stamp then
+				armed = 0
+				button.setText(idleText)
+				button.setColor(idleColor)
+			end
+		end)
+	end
+	button = Sticker.button(parent, settings)
+	return button
+end
+
 return Sticker

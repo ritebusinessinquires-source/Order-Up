@@ -18,6 +18,7 @@ local HudView = require(script.Parent.Parent.UI.HudView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
+local Plaza = require(script.Parent.Plaza)
 
 local Hud = {}
 
@@ -47,9 +48,26 @@ local HINTS: { [Input.Device]: { HudView.Hint } } = {
 	touch = {},
 }
 
-local PAD_MENU_HINTS: { [string]: { HudView.Hint } } = {
+-- In the plaza there is nothing to pick up or chop: just walking (and dashing about).
+local PLAZA_HINTS: { [Input.Device]: { HudView.Hint } } = {
+	keyboard = {
+		{ key = "WASD", text = "Move" },
+		{ key = "Shift", text = "Dash" },
+	},
+	gamepad = {
+		{ key = "B", text = "Dash" },
+	},
+	touch = {},
+}
+
+-- Pad shortcuts for whoever leads: the party in a kitchen server, a queue in the plaza.
+local PAD_LEADER_HINTS: { [string]: { HudView.Hint } } = {
+	hub = {
+		{ key = "Y", text = "Start now" },
+		{ key = "X", text = "Friends only" },
+	},
 	lobby = {
-		{ key = "Y", text = "Ready" },
+		{ key = "Y", text = "Start" },
 		{ key = "D-pad", text = "Kitchen" },
 	},
 	results = {
@@ -85,9 +103,11 @@ local function refreshHints()
 		return
 	end
 	local device = Input.device()
-	local hints = HINTS[device]
+	local phase = State.phase()
+	local hints = if phase == "hub" then PLAZA_HINTS[device] else HINTS[device]
 	if device == "gamepad" then
-		local extra = PAD_MENU_HINTS[State.phase()]
+		local leading = if phase == "hub" then Plaza.leading() else State.leading()
+		local extra = if leading then PAD_LEADER_HINTS[phase] else nil
 		if extra then
 			hints = table.clone(hints)
 			table.move(extra, 1, #extra, #hints + 1, hints)
@@ -105,7 +125,7 @@ local function onPhase()
 	local phase = State.phase()
 	local previous = lastPhase
 	lastPhase = phase
-	HudView.setRoundVisible(hud, phase ~= "lobby")
+	HudView.setRoundVisible(hud, phase ~= "lobby" and phase ~= "hub")
 	refreshScore()
 	refreshOrders()
 	-- A countdown for a different kitchen is a new countdown, even straight after another.
@@ -173,6 +193,8 @@ function Hud.init()
 	State.Changed:Connect(function(name)
 		if name == "Phase" or name == "LevelId" then
 			onPhase()
+		elseif name == "Leader" then
+			refreshHints()
 		elseif name == "Score" or name == "Streak" or name == "Thresholds" then
 			refreshScore()
 		elseif name == "Orders" then
@@ -181,6 +203,7 @@ function Hud.init()
 	end)
 	Net.on("Score", onScore)
 	Input.DeviceChanged:Connect(refreshHints)
+	Plaza.QueueChanged:Connect(refreshHints)
 end
 
 function Hud.start()

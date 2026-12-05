@@ -1,7 +1,7 @@
 --!strict
 -- Fixed, tilted "diorama" camera. It frames the whole kitchen inside the part of the
 -- screen the HUD leaves free, for any screen shape, and glides when the framing changes
--- (new kitchen, lobby panel opening, window resized).
+-- (new kitchen, lobby panel opening, window resized). The plaza is framed the same way.
 
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
@@ -19,7 +19,11 @@ local APRON = 2.5 -- studs of floor shown around the kitchen
 
 -- Fractions of the screen kept clear of the kitchen: { left, top, right, bottom }.
 local MARGIN_PLAY = { 0.03, 0.21, 0.03, 0.05 }
-local MARGIN_LOBBY = { 0.03, 0.05, 0.03, 0.37 }
+local MARGIN_LOBBY = { 0.03, 0.05, 0.03, 0.45 }
+
+-- The plaza is framed whole, like a kitchen, with room at the back for the booths' signs.
+local MARGIN_PLAZA = { 0.02, 0.13, 0.02, 0.07 }
+local PLAZA_BACK = 9 -- studs behind the court that must stay in view
 
 local goal: CFrame? = nil
 local current: CFrame? = nil
@@ -37,14 +41,15 @@ local function project(
 	cf: CFrame,
 	width: number,
 	depth: number,
-	aspect: number
+	aspect: number,
+	back: number
 ): (number, number, number, number)
 	local tanV = math.tan(math.rad(FOV) / 2)
 	local tanH = tanV * aspect
 	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
 	local halfW, halfD = width / 2 + APRON, depth / 2 + APRON
 	for _, x in { -halfW, halfW } do
-		for _, z in { -halfD, halfD } do
+		for _, z in { -halfD - back, halfD } do
 			for _, y in { 0, HEADROOM } do
 				local v = cf:PointToObjectSpace(Vector3.new(x, y, z))
 				local forward = math.max(-v.Z, 0.1)
@@ -58,12 +63,15 @@ local function project(
 end
 
 -- Closest camera that fits the kitchen inside the safe area, centred in it.
+-- `back` adds that many studs behind the far edge to what must be in view.
 function Camera.fit(
 	width: number,
 	depth: number,
 	viewport: Vector2,
-	margins: { number }
+	margins: { number },
+	back: number?
 ): (CFrame, number)
+	local extra = back or 0
 	local aspect = math.max(viewport.X, 1) / math.max(viewport.Y, 1)
 	local safeW = 2 * (1 - margins[1] - margins[3])
 	local safeH = 2 * (1 - margins[2] - margins[4])
@@ -77,7 +85,8 @@ function Camera.fit(
 		local near, far = 10, 600
 		for _ = 1, 22 do
 			local mid = (near + far) / 2
-			local minX, maxX, minY, maxY = project(frameFor(target, mid), width, depth, aspect)
+			local minX, maxX, minY, maxY =
+				project(frameFor(target, mid), width, depth, aspect, extra)
 			if maxX - minX <= safeW and maxY - minY <= safeH then
 				far = mid
 			else
@@ -87,7 +96,7 @@ function Camera.fit(
 		distance = far
 		-- target: slide along the floor until the box sits in the middle of the safe area
 		local cf = frameFor(target, distance)
-		local minX, maxX, minY, maxY = project(cf, width, depth, aspect)
+		local minX, maxX, minY, maxY = project(cf, width, depth, aspect, extra)
 		local offX = (minX + maxX) / 2 - centreX
 		local offY = (minY + maxY) / 2 - centreY
 		local tanV = math.tan(math.rad(FOV) / 2)
@@ -104,6 +113,16 @@ function Camera.goal(): CFrame?
 end
 
 local function refit()
+	if State.phase() == "hub" then
+		if World.plaza() then
+			local width, depth = World.plazaSize()
+			local cf, distance =
+				Camera.fit(width, depth, Local.viewport(), MARGIN_PLAZA, PLAZA_BACK)
+			goal = cf
+			goalDistance = distance
+		end
+		return
+	end
 	if not World.kitchen() then
 		return
 	end
@@ -116,6 +135,7 @@ end
 
 function Camera.init()
 	World.KitchenChanged:Connect(refit)
+	World.PlazaChanged:Connect(refit)
 	State.Changed:Connect(function(name)
 		if name == "Phase" then
 			refit()

@@ -17,9 +17,11 @@ local Signal = require(Shared.Util.Signal)
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
+local HubView = require(script.Parent.Parent.UI.HubView)
 local LobbyView = require(script.Parent.Parent.UI.LobbyView)
 local TouchView = require(script.Parent.Parent.UI.TouchView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
+local Plaza = require(script.Parent.Plaza)
 local World = require(script.Parent.World)
 
 local Input = {}
@@ -220,7 +222,9 @@ end
 function Input.dash()
 	local root = Local.root()
 	local humanoid = Local.humanoid()
-	if not root or not humanoid or not Input.dashReady() or not World.active() then
+	-- dashing needs a live kitchen, or the plaza (where there is nothing to break)
+	local allowed = World.active() or State.phase() == "hub"
+	if not root or not humanoid or not Input.dashReady() or not allowed then
 		return
 	end
 	lastDash = os.clock()
@@ -349,13 +353,21 @@ function Input.start()
 
 		local view = touch
 		if view then
-			local show = device == "touch" and World.active()
+			local phase = State.phase()
+			local show = device == "touch" and (World.active() or phase == "hub")
 			view.root.Visible = show
 			if show then
-				-- the kitchen picker owns the bottom of the screen in the lobby
+				-- the kitchen picker owns the bottom of the screen in the lobby, and so
+				-- does the queue panel in the plaza while you stand in a queue
+				local panel = 0
+				if phase == "lobby" then
+					panel = LobbyView.HEIGHT
+				elseif phase == "hub" and Plaza.queue() then
+					panel = HubView.HEIGHT
+				end
 				local lift = 0
-				if State.phase() == "lobby" then
-					lift = (LobbyView.HEIGHT + LOBBY_CLEARANCE)
+				if panel > 0 then
+					lift = (panel + LOBBY_CLEARANCE)
 						* Sticker.fit(Local.viewport())
 						/ view.scale.Scale
 				end

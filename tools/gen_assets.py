@@ -11,6 +11,7 @@ uploaded = json.loads((ROOT / "assets/uploaded.json").read_text())
 atlas = json.loads((ROOT / "assets/images/atlas.json").read_text())
 sfx = json.loads((ROOT / "assets/audio/sfx.json").read_text())
 music = json.loads((ROOT / "assets/audio/music.json").read_text())
+previews = json.loads((ROOT / "assets/images/previews.json").read_text())
 
 
 def asset(key: str) -> str:
@@ -32,6 +33,13 @@ lines = [
     f"Assets.musicVolume = {music.get('volume', 0.3)}",
     "",
     f"Assets.atlasCell = {atlas['cell']}",
+    "",
+    "-- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).",
+    f"Assets.previews = {asset('previews')}",
+    f"Assets.previewSize = {{ {previews['cell'][0]}, {previews['cell'][1]} }}",
+    "Assets.previewCells = table.freeze({",
+    *[f"\t{name} = {{ {col}, {row} }}," for name, (col, row) in sorted(previews["cells"].items(), key=lambda kv: (kv[1][1], kv[1][0]))],
+    "} :: { [string]: { number } })",
     "",
     "-- icon name -> { column, row } in the atlas",
     "Assets.icons = table.freeze({",

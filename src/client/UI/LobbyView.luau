@@ -1,11 +1,12 @@
 --!strict
 -- The between-rounds panel, docked along the bottom so the practice kitchen stays in
--- view: three kitchen cards to vote on (with your best result on each) and a Ready
--- button. The round starts when every chef is ready.
+-- view. Three kitchen cards (a picture, how hard it is, what is on the menu, your best
+-- result) and the party list. Only the party leader can pick a kitchen and start.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assets = require(Shared.Assets)
 local Levels = require(Shared.Levels)
 local Palette = require(Shared.Palette)
 local Recipes = require(Shared.Recipes)
@@ -15,83 +16,111 @@ local LobbyView = {}
 
 local UI = Palette.ui
 
-LobbyView.WIDTH = 996
-LobbyView.HEIGHT = 236
+LobbyView.WIDTH = 1040
+LobbyView.HEIGHT = 300
+
+local MAX_ROWS = 4
 
 export type Card = {
 	button: Sticker.Button,
 	stars: { ImageLabel },
 	best: TextLabel,
-	votes: TextLabel,
-	voteChip: Frame,
 	check: Frame,
+}
+
+export type Row = {
+	root: Frame,
+	dot: Frame,
+	name: TextLabel,
+	hat: ImageLabel,
 }
 
 export type View = {
 	root: Frame,
 	scale: UIScale,
 	panel: Frame,
+	title: TextLabel,
+	sub: TextLabel,
 	cards: { [string]: Card },
-	ready: Sticker.Button,
+	rows: { Row },
+	start: Sticker.Button,
 	status: TextLabel,
+	leave: Sticker.Button,
 	shown: boolean,
 }
 
 export type Callbacks = {
-	onVote: (levelId: string) -> (),
-	onReady: () -> (),
+	onPick: (levelId: string) -> (),
+	onStart: () -> (),
+	onLeave: () -> (),
 }
 
+export type Member = { name: string, color: Color3, leader: boolean, me: boolean }
+
 export type Model = {
-	selected: string, -- this player's vote
-	votes: { [string]: number }, -- level id -> vote count
+	selected: string, -- the kitchen the leader has picked
 	best: { [string]: { score: number, stars: number } },
-	ready: boolean,
-	readyCount: number,
-	playerCount: number,
+	leading: boolean, -- is this player the party leader?
+	leaderName: string,
+	party: { Member }, -- leader first
+	note: string, -- how the round is scaled for this party
 }
+
+-- The picture of a kitchen: a cell of the preview sheet, or its colours until that loads.
+local function preview(parent: Instance, level: any): ImageLabel
+	local theme = Palette.theme(level.theme)
+	local image = Instance.new("ImageLabel")
+	image.Name = "Preview"
+	image.Size = UDim2.new(1, -10, 0, 110)
+	image.Position = UDim2.fromOffset(5, 5)
+	image.BorderSizePixel = 0
+	image.BackgroundColor3 = theme.backdrop
+	image.ScaleType = Enum.ScaleType.Crop
+	image.ZIndex = 3
+	local cell = Assets.previewCells[level.id]
+	if Assets.previews ~= "" and cell then
+		local size = Assets.previewSize
+		image.Image = Assets.previews
+		image.ImageRectSize = Vector2.new(size[1], size[2])
+		image.ImageRectOffset = Vector2.new(cell[1] * size[1], cell[2] * size[2])
+	end
+	Sticker.corner(image, 12)
+	Sticker.stroke(image, 2)
+	image.Parent = parent
+	return image
+end
 
 local function levelCard(parent: Instance, level: any, order: number, callbacks: Callbacks): Card
 	local theme = Palette.theme(level.theme)
 	local button = Sticker.button(parent, {
 		name = "Level_" .. level.id,
-		size = UDim2.fromOffset(250, 150),
+		size = UDim2.fromOffset(252, 228),
 		color = UI.paper,
 		radius = 16,
 		order = order,
 		onActivated = function()
-			callbacks.onVote(level.id)
+			callbacks.onPick(level.id)
 		end,
 	})
 	local face = button.face
 
-	-- themed header band
-	local band = Sticker.frame(
-		face,
-		{ name = "Band", size = UDim2.new(1, 0, 0, 44), color = theme.signature, z = 3 }
-	)
-	Sticker.corner(band, 16)
-	-- square off the band's bottom corners
-	Sticker.frame(band, {
-		name = "Square",
-		size = UDim2.new(1, 0, 0, 16),
-		position = UDim2.new(0, 0, 1, -16),
+	preview(face, level)
+
+	local band = Sticker.frame(face, {
+		name = "Band",
+		size = UDim2.new(1, -10, 0, 32),
+		position = UDim2.fromOffset(5, 120),
 		color = theme.signature,
 		z = 3,
 	})
-	Sticker.frame(face, {
-		name = "Rule",
-		size = UDim2.new(1, 0, 0, 3),
-		position = UDim2.fromOffset(0, 44),
-		color = UI.ink,
-		z = 4,
-	})
+	Sticker.corner(band, 10)
+	Sticker.stroke(band, 2)
 	Sticker.text(band, {
 		name = "Name",
 		text = level.name,
-		size = UDim2.new(1, -16, 1, 0),
-		position = UDim2.fromOffset(10, 0),
-		textSize = 19,
+		size = UDim2.new(1, -12, 1, 0),
+		position = UDim2.fromOffset(8, 0),
+		textSize = 18,
 		textColor = UI.white,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
@@ -99,31 +128,44 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		z = 5,
 	})
 
+	-- how hard: one to three flames
+	for index = 1, 3 do
+		local flame = Sticker.icon(face, "flame", {
+			name = "Flame" .. index,
+			size = UDim2.fromOffset(22, 22),
+			position = UDim2.fromOffset(8 + (index - 1) * 20, 159),
+			z = 3,
+		})
+		if index > level.difficulty then
+			flame.ImageTransparency = 0.78
+		end
+		flame:SetAttribute("Lit", index <= level.difficulty)
+	end
 	Sticker.text(face, {
-		name = "Tagline",
-		text = level.tagline,
-		size = UDim2.new(1, -20, 0, 34),
-		position = UDim2.fromOffset(10, 50),
-		textSize = 14,
+		name = "Difficulty",
+		text = Levels.difficultyName(level),
+		size = UDim2.fromOffset(70, 22),
+		position = UDim2.fromOffset(72, 159),
+		textSize = 16,
+		font = Sticker.TITLE,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
-		yAlign = Enum.TextYAlignment.Top,
-		wrap = true,
 		z = 3,
 	})
 
 	-- what's on the menu
 	local menu = Sticker.frame(face, {
 		name = "Menu",
-		size = UDim2.fromOffset(140, 30),
-		position = UDim2.fromOffset(8, 84),
+		size = UDim2.fromOffset(112, 26),
+		position = UDim2.new(1, -8, 0, 157),
+		anchor = Vector2.new(1, 0),
 		z = 3,
 	})
 	Sticker.list(
 		menu,
 		Enum.FillDirection.Horizontal,
 		2,
-		Enum.HorizontalAlignment.Left,
+		Enum.HorizontalAlignment.Right,
 		Enum.VerticalAlignment.Center
 	)
 	for index, recipeId in level.recipes do
@@ -132,7 +174,7 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 			Sticker.icon(
 				menu,
 				recipe.icon,
-				{ name = recipeId, size = UDim2.fromOffset(30, 30), order = index, z = 3 }
+				{ name = recipeId, size = UDim2.fromOffset(26, 26), order = index, z = 3 }
 			)
 		end
 	end
@@ -143,7 +185,7 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		stars[index] = Sticker.icon(face, "star_empty", {
 			name = "Star" .. index,
 			size = UDim2.fromOffset(24, 24),
-			position = UDim2.fromOffset(8 + (index - 1) * 24, 116),
+			position = UDim2.fromOffset(8 + (index - 1) * 24, 190),
 			z = 3,
 		})
 	end
@@ -151,41 +193,14 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		name = "Best",
 		text = "",
 		size = UDim2.fromOffset(150, 24),
-		position = UDim2.fromOffset(86, 116),
+		position = UDim2.fromOffset(86, 190),
 		textSize = 15,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
 		z = 3,
 	})
 
-	-- votes
-	local voteChip = Sticker.frame(face, {
-		name = "Votes",
-		size = UDim2.fromOffset(58, 30),
-		position = UDim2.new(1, -8, 0, 84),
-		anchor = Vector2.new(1, 0),
-		color = UI.paperShade,
-		z = 3,
-		visible = false,
-	})
-	Sticker.corner(voteChip, 15)
-	Sticker.stroke(voteChip, 2)
-	Sticker.icon(
-		voteChip,
-		"chef_hat",
-		{ name = "Hat", size = UDim2.fromOffset(24, 24), position = UDim2.fromOffset(5, 3), z = 4 }
-	)
-	local votes = Sticker.text(voteChip, {
-		name = "Count",
-		text = "0",
-		size = UDim2.fromOffset(24, 30),
-		position = UDim2.fromOffset(30, 0),
-		textSize = 18,
-		font = Sticker.TITLE,
-		z = 4,
-	})
-
-	-- "your pick" marker
+	-- "this one" marker
 	local check = Sticker.frame(face, {
 		name = "Check",
 		size = UDim2.fromOffset(34, 34),
@@ -205,14 +220,45 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		z = 9,
 	})
 
-	return {
-		button = button,
-		stars = stars,
-		best = best,
-		votes = votes,
-		voteChip = voteChip,
-		check = check,
-	}
+	return { button = button, stars = stars, best = best, check = check }
+end
+
+local function partyRow(parent: Instance, index: number): Row
+	local root = Sticker.frame(parent, {
+		name = "Chef" .. index,
+		size = UDim2.new(1, 0, 0, 28),
+		order = index,
+		z = 3,
+		visible = false,
+	})
+	local dot = Sticker.frame(root, {
+		name = "Dot",
+		size = UDim2.fromOffset(16, 16),
+		position = UDim2.fromOffset(2, 6),
+		color = UI.sun,
+		z = 4,
+	})
+	Sticker.corner(dot, 8)
+	Sticker.stroke(dot, 2)
+	local name = Sticker.text(root, {
+		name = "Name",
+		text = "",
+		size = UDim2.new(1, -56, 1, 0),
+		position = UDim2.fromOffset(26, 0),
+		textSize = 16,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	local hat = Sticker.icon(root, "chef_hat", {
+		name = "Leader",
+		size = UDim2.fromOffset(24, 24),
+		position = UDim2.new(1, -2, 0, 2),
+		anchor = Vector2.new(1, 0),
+		z = 4,
+		visible = false,
+	})
+	return { root = root, dot = dot, name = name, hat = hat }
 end
 
 function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
@@ -228,68 +274,112 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		depth = 7,
 	})
 
-	Sticker.text(face, {
+	local title = Sticker.text(face, {
 		name = "Title",
 		text = "Pick a kitchen",
-		size = UDim2.fromOffset(300, 34),
-		position = UDim2.fromOffset(20, 10),
-		textSize = 28,
+		size = UDim2.fromOffset(420, 34),
+		position = UDim2.fromOffset(20, 9),
+		textSize = 26,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
 		z = 3,
 	})
-	Sticker.text(face, {
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+	local sub = Sticker.text(face, {
 		name = "Sub",
-		text = "The stoves are on - practise while everyone gets ready.",
-		size = UDim2.fromOffset(520, 34),
-		position = UDim2.fromOffset(228, 12),
-		textSize = 16,
+		text = "",
+		size = UDim2.fromOffset(360, 34),
+		position = UDim2.fromOffset(796, 10),
+		anchor = Vector2.new(1, 0),
+		textSize = 15,
 		textColor = UI.inkSoft,
-		xAlign = Enum.TextXAlignment.Left,
+		xAlign = Enum.TextXAlignment.Right,
 		z = 3,
 	})
 
 	local row = Sticker.frame(face, {
 		name = "Levels",
-		size = UDim2.fromOffset(770, 150),
-		position = UDim2.fromOffset(18, 56),
+		size = UDim2.fromOffset(778, 228),
+		position = UDim2.fromOffset(18, 52),
 		z = 3,
 	})
-	Sticker.list(row, Enum.FillDirection.Horizontal, 10)
+	Sticker.list(row, Enum.FillDirection.Horizontal, 11)
 	local cards: { [string]: Card } = {}
 	for index, level in Levels.list do
 		cards[level.id] = levelCard(row, level, index, callbacks)
 	end
 
-	local ready = Sticker.button(face, {
-		name = "Ready",
-		size = UDim2.fromOffset(172, 104),
-		position = UDim2.fromOffset(804, 56),
+	-- the party, leader first
+	Sticker.text(face, {
+		name = "PartyTitle",
+		text = "Your party",
+		size = UDim2.fromOffset(120, 30),
+		position = UDim2.fromOffset(814, 11),
+		textSize = 20,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+	local leave = Sticker.confirmButton(face, {
+		name = "Leave",
+		size = UDim2.fromOffset(86, 32),
+		position = UDim2.fromOffset(1022, 10),
+		anchor = Vector2.new(1, 0),
+		color = UI.paperShade,
+		text = "Leave",
+		ask = "Sure?",
+		textSize = 16,
+		radius = 10,
+		depth = 4,
+		stroke = 2,
+		onConfirmed = callbacks.onLeave,
+	})
+	local list = Sticker.frame(face, {
+		name = "Party",
+		size = UDim2.fromOffset(208, MAX_ROWS * 30),
+		position = UDim2.fromOffset(814, 52),
+		z = 3,
+	})
+	Sticker.list(list, Enum.FillDirection.Vertical, 2)
+	local rows: { Row } = {}
+	for index = 1, MAX_ROWS do
+		rows[index] = partyRow(list, index)
+	end
+
+	local start = Sticker.button(face, {
+		name = "Start",
+		size = UDim2.fromOffset(208, 68),
+		position = UDim2.fromOffset(814, 212),
 		color = UI.mint,
-		text = "Ready!",
-		textSize = 34,
+		text = "Start!",
+		textSize = 30,
 		radius = 18,
 		depth = 8,
-		onActivated = callbacks.onReady,
+		onActivated = callbacks.onStart,
 	})
 	local status = Sticker.text(face, {
 		name = "Status",
 		text = "",
-		size = UDim2.fromOffset(172, 40),
-		position = UDim2.fromOffset(804, 166),
-		textSize = 15,
+		size = UDim2.fromOffset(208, 68),
+		position = UDim2.fromOffset(814, 208),
+		textSize = 16,
 		textColor = UI.inkSoft,
 		wrap = true,
 		z = 3,
+		visible = false,
 	})
 
 	return {
 		root = root,
 		scale = scale,
 		panel = panel,
+		title = title,
+		sub = sub,
 		cards = cards,
-		ready = ready,
+		rows = rows,
+		start = start,
 		status = status,
+		leave = leave,
 		shown = false,
 	}
 end
@@ -303,10 +393,6 @@ function LobbyView.update(view: View, model: Model)
 		end
 		card.best.Text = if best and best.score > 0 then "Best " .. best.score else "Not played yet"
 
-		local count = model.votes[levelId] or 0
-		card.voteChip.Visible = count > 0
-		card.votes.Text = tostring(count)
-
 		local picked = model.selected == levelId
 		if picked and not card.check.Visible then
 			Sticker.pop(card.check, 1.6)
@@ -318,14 +404,25 @@ function LobbyView.update(view: View, model: Model)
 		)
 	end
 
-	view.ready.setText(if model.ready then "Wait..." else "Ready!")
-	view.ready.setColor(if model.ready then UI.sun else UI.mint)
-	if model.playerCount <= 1 then
-		view.status.Text = if model.ready then "Starting..." else "Press Ready to open the doors"
-	else
-		view.status.Text =
-			string.format("%d of %d chefs ready", model.readyCount, model.playerCount)
+	view.title.Text = if model.leading
+		then "Pick a kitchen"
+		else model.leaderName .. " is picking the kitchen"
+	view.sub.Text = model.note
+
+	for index, row in view.rows do
+		local member = model.party[index]
+		row.root.Visible = member ~= nil
+		if member then
+			row.dot.BackgroundColor3 = member.color
+			row.name.Text = if member.me then member.name .. " (you)" else member.name
+			row.name.TextColor3 = if member.me then UI.ink else UI.inkSoft
+			row.hat.Visible = member.leader
+		end
 	end
+
+	view.start.root.Visible = model.leading
+	view.status.Visible = not model.leading
+	view.status.Text = "Waiting for " .. model.leaderName .. " to start"
 end
 
 -- Slides the panel in from below, or back out.

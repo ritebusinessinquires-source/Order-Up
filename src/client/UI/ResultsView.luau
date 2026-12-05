@@ -15,6 +15,7 @@ local UI = Palette.ui
 export type Callbacks = {
 	onRetry: () -> (),
 	onLobby: () -> (),
+	onLeave: () -> (),
 	onStar: (index: number) -> (), -- a star just landed (for sound)
 }
 
@@ -34,6 +35,8 @@ export type View = {
 	nextStar: TextLabel,
 	retry: Sticker.Button,
 	lobby: Sticker.Button,
+	waiting: TextLabel,
+	leave: Sticker.Button,
 	callbacks: Callbacks,
 	token: number,
 	shown: boolean,
@@ -94,7 +97,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 
 	local card, face = Sticker.card(root, {
 		name = "Card",
-		size = UDim2.fromOffset(500, 474),
+		size = UDim2.fromOffset(500, 516),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchor = Vector2.new(0.5, 0.5),
 		radius = 26,
@@ -200,6 +203,33 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		onActivated = callbacks.onLobby,
 	})
 
+	-- everyone but the party leader waits for the leader's choice
+	local waiting = Sticker.text(face, {
+		name = "Waiting",
+		text = "",
+		size = UDim2.fromOffset(456, 68),
+		position = UDim2.fromOffset(22, 366),
+		textSize = 20,
+		textColor = UI.inkSoft,
+		wrap = true,
+		z = 3,
+		visible = false,
+	})
+	local leave = Sticker.confirmButton(face, {
+		name = "Leave",
+		size = UDim2.fromOffset(190, 36),
+		position = UDim2.new(0.5, 0, 0, 456),
+		anchor = Vector2.new(0.5, 0),
+		color = UI.paperShade,
+		text = "Leave to the plaza",
+		ask = "Leave the party?",
+		textSize = 16,
+		radius = 10,
+		depth = 4,
+		stroke = 2,
+		onConfirmed = callbacks.onLeave,
+	})
+
 	return {
 		root = root,
 		scale = scale,
@@ -216,6 +246,8 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		nextStar = nextStar,
 		retry = retry,
 		lobby = lobby,
+		waiting = waiting,
+		leave = leave,
 		callbacks = callbacks,
 		token = 0,
 		shown = false,
@@ -287,6 +319,14 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 			Sticker.pop(view.ribbon, 1.8)
 		end
 	end)
+end
+
+-- The leader gets the buttons; everyone else is told who they are waiting for.
+function ResultsView.setLeading(view: View, leading: boolean, leaderName: string)
+	view.retry.root.Visible = leading
+	view.lobby.root.Visible = leading
+	view.waiting.Visible = not leading
+	view.waiting.Text = "Waiting for " .. leaderName .. " to pick what's next"
 end
 
 function ResultsView.setButtonsEnabled(view: View, enabled: boolean)

@@ -18,6 +18,8 @@ export type Overrides = {
 	viewport: Vector2,
 	screen: (name: string, displayOrder: number) -> LayerCollector,
 	device: string?, -- "keyboard" | "gamepad" | "touch": pretend this is the input in use
+	names: { [number]: string }?, -- stand-in chefs: user id -> display name
+	seats: { [number]: number }?, -- stand-in chefs: user id -> seat number
 }
 
 local overrides: Overrides? = nil
@@ -41,6 +43,27 @@ end
 
 function Local.userId(): number
 	return if overrides then overrides.userId else player().UserId
+end
+
+-- What to call another chef in menus.
+function Local.nameOf(userId: number): string
+	if overrides then
+		local names = overrides.names
+		return (names and names[userId]) or ("Chef " .. userId)
+	end
+	local other = Players:GetPlayerByUserId(userId)
+	return if other then other.DisplayName else "Chef"
+end
+
+-- A chef's seat number (their colour), 1 if it is not known yet.
+function Local.seatOf(userId: number): number
+	if overrides then
+		local seats = overrides.seats
+		return (seats and seats[userId]) or 1
+	end
+	local other = Players:GetPlayerByUserId(userId)
+	local seat = if other then other:GetAttribute("Seat") else nil
+	return if typeof(seat) == "number" then seat else 1
 end
 
 -- The instance carrying this player's replicated attributes.

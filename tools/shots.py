@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,66 @@ def run(cmd: list[str]) -> None:
     for line in (proc.stdout + proc.stderr).splitlines():
         if "warning" in line.lower() or "wrote" in line.lower():
             print("   ", line.strip())
+
+
+def draw_billboards(scene_png: Path, out_png: Path, boards: list, cam: list, image_map: Path, name: str) -> None:
+    """Paints each world-space BillboardGui onto the scene where the camera would see it.
+
+    Every board is laid out by the GUI renderer at the size it has on screen (its Size in
+    studs at its distance), over the patch of scene behind it, and pasted back.
+    """
+    from PIL import Image
+
+    image = Image.open(scene_png).convert("RGB")
+    eye, target = cam[:3], cam[3:]
+    forward = [t - e for e, t in zip(eye, target)]
+    norm = math.sqrt(sum(v * v for v in forward))
+    forward = [v / norm for v in forward]
+    right = [-forward[2], 0.0, forward[0]]  # forward x up(0,1,0), normalised below
+    rn = math.sqrt(sum(v * v for v in right)) or 1.0
+    right = [v / rn for v in right]
+    up = [
+        right[1] * forward[2] - right[2] * forward[1],
+        right[2] * forward[0] - right[0] * forward[2],
+        right[0] * forward[1] - right[1] * forward[0],
+    ]
+    tan_v = math.tan(math.radians(FOV) / 2)
+
+    placed = []
+    for board in boards:
+        size = (board.get("dump", {}).get("props") or {}).get("Size")
+        if not size:
+            continue
+        rel = [p - e for p, e in zip(board["pos"], eye)]
+        depth = sum(a * b for a, b in zip(rel, forward))
+        if depth <= 1:
+            continue
+        per_stud = HEIGHT / (2 * depth * tan_v)
+        width = size[0] * per_stud + size[1]
+        height = size[2] * per_stud + size[3]
+        centre_x = WIDTH / 2 + sum(a * b for a, b in zip(rel, right)) * per_stud
+        centre_y = HEIGHT / 2 - sum(a * b for a, b in zip(rel, up)) * per_stud
+        placed.append((depth, board, width, height, centre_x, centre_y))
+
+    for index, (_, board, width, height, centre_x, centre_y) in enumerate(sorted(placed, key=lambda e: -e[0])):
+        w, h = max(2, round(width)), max(2, round(height))
+        left, top = round(centre_x - w / 2), round(centre_y - h / 2)
+        if left >= WIDTH or top >= HEIGHT or left + w <= 0 or top + h <= 0:
+            continue
+        patch = OUT / f"{name}.bb{index}.bg.png"
+        result = OUT / f"{name}.bb{index}.png"
+        dump = OUT / f"{name}.bb{index}.json"
+        image.crop((left, top, left + w, top + h)).save(patch)
+        dump.write_text(json.dumps(board["dump"]))
+        run([
+            "node", str(ROOT / "tools" / "preview" / "gui" / "render_gui.mjs"), str(dump), str(result),
+            "--width", str(w), "--height", str(h), "--scale", "1", "--layout", "js",
+            "--bg-image", str(patch), "--images", str(image_map),
+        ])
+        image.paste(Image.open(result).convert("RGB"), (left, top))
+        for scrap in (patch, result, dump):
+            scrap.unlink(missing_ok=True)
+    image.save(out_png)
 
 
 def main() -> None:
@@ -77,8 +138,8 @@ def main() -> None:
 
     wanted = set(ns.only.split(",")) if ns.only else None
     for name, scene in data["scenes"].items():
-        if wanted and name not in wanted:
-            continue
+        if name.startswith("preview_") or (wanted and name not in wanted):
+            continue  # preview_* scenes are the kitchen pictures: see tools/previews.py
         print(name)
         scene_json = OUT / f"{name}.scene.json"
         scene_png = OUT / f"{name}.scene.png"
@@ -90,15 +151,17 @@ def main() -> None:
             "--cam", ",".join(f"{v:.3f}" for v in cam[:3]),
             "--target", ",".join(f"{v:.3f}" for v in cam[3:]),
         ])
+        boards = data["dumps"].get(name + "_billboards") or []
+        (OUT / f"{name}.billboards.json").write_text(json.dumps(boards))
+        world_png = OUT / f"{name}.world.png"
+        draw_billboards(scene_png, world_png, boards, cam, image_map, name)
         dump_json = OUT / f"{name}.gui.json"
         dump_json.write_text(json.dumps(data["dumps"][name]))
         run([
             "node", str(ROOT / "tools" / "preview" / "gui" / "render_gui.mjs"), str(dump_json), str(OUT / f"{name}.png"),
             "--width", str(WIDTH), "--height", str(HEIGHT), "--scale", "1",
-            "--bg-image", str(scene_png), "--images", str(image_map),
+            "--bg-image", str(world_png), "--images", str(image_map),
         ])
-        boards = data["dumps"].get(name + "_billboards") or []
-        (OUT / f"{name}.billboards.json").write_text(json.dumps(boards))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 --!strict
--- The lobby panel (kitchen vote + Ready) and the results card.
+-- The party's kitchen picker (lobby) and the results card. The party leader picks the
+-- kitchen, starts the round and decides what follows it; everyone can leave.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
 local Net = require(Shared.Net)
+local Palette = require(Shared.Palette)
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
@@ -28,12 +30,61 @@ function Menus.views(): (LobbyView.View?, ResultsView.View?)
 	return lobby, results
 end
 
-local function myKey(): string
-	return tostring(Local.userId())
+-- Everyone in the party, leader first, as the lists show them.
+local function partyMembers(): { LobbyView.Member }
+	local me = Local.userId()
+	local leader = State.leader()
+	local colors = Palette.chefs
+	local members: { LobbyView.Member } = {}
+	for _, userId in State.party() do
+		table.insert(members, {
+			name = Local.nameOf(userId),
+			color = colors[(Local.seatOf(userId) - 1) % #colors + 1],
+			leader = userId == leader,
+			me = userId == me,
+		})
+	end
+	return members
 end
 
-local function toggleReady()
-	Net.fire("Ready", State.ready()[myKey()] ~= true)
+local function leaderName(): string
+	local leader = State.leader()
+	return if leader ~= 0 then Local.nameOf(leader) else "the leader"
+end
+
+-- One line on how the round bends to the size of the party.
+local function scalingNote(chefs: number): string
+	local level = State.level()
+	local scaling = Levels.scaling(level, chefs)
+	local targets = Levels.thresholds(level, scaling.chefs, Config.EXTRA_PLAYER_SCORE)
+	return string.format(
+		"%s: up to %d orders at once, 3 stars at %d",
+		if scaling.chefs == 1 then "Solo" else scaling.chefs .. " chefs",
+		scaling.maxOrders,
+		targets[#targets] or 0
+	)
+end
+
+local function pick(levelId: string)
+	if State.leading() and levelId ~= State.level().id then
+		Net.fire("Pick", levelId)
+	end
+end
+
+local function start()
+	if State.leading() then
+		Net.fire("Start")
+	end
+end
+
+local function proceed(action: string)
+	if State.leading() then
+		Net.fire("Continue", action)
+	end
+end
+
+local function leave()
+	Net.fire("Leave")
 end
 
 local function refreshLobby()
@@ -41,25 +92,14 @@ local function refreshLobby()
 	if not view then
 		return
 	end
-	local votes = State.votes()
-	local ready = State.ready()
-	local counts: { [string]: number } = {}
-	for _, levelId in votes do
-		counts[levelId] = (counts[levelId] or 0) + 1
-	end
-	local readyCount = 0
-	for _, flag in ready do
-		if flag then
-			readyCount += 1
-		end
-	end
+	local members = partyMembers()
 	LobbyView.update(view, {
-		selected = votes[myKey()] or State.level().id,
-		votes = counts,
+		selected = State.level().id,
 		best = State.best(),
-		ready = ready[myKey()] == true,
-		readyCount = readyCount,
-		playerCount = math.max(1, #Players:GetPlayers()),
+		leading = State.leading(),
+		leaderName = leaderName(),
+		party = members,
+		note = scalingNote(math.max(1, #members)),
 	})
 end
 
@@ -73,6 +113,7 @@ local function refreshPhase()
 		end
 	end
 	if resultsView then
+		ResultsView.setLeading(resultsView, State.leading(), leaderName())
 		local data = State.results()
 		if phase == "results" and data then
 			local raw = tostring(data.score) .. ":" .. tostring(State.endsAt())
@@ -102,20 +143,20 @@ function Menus.init()
 	local gui = Local.screen("OrderUpMenus", 10)
 
 	local lobbyView = LobbyView.build(gui, {
-		onVote = function(levelId)
-			Net.fire("Vote", levelId)
-		end,
-		onReady = toggleReady,
+		onPick = pick,
+		onStart = start,
+		onLeave = leave,
 	})
 	lobby = lobbyView
 
 	local resultsView = ResultsView.build(gui, {
 		onRetry = function()
-			Net.fire("Continue", "retry")
+			proceed("retry")
 		end,
 		onLobby = function()
-			Net.fire("Continue", "lobby")
+			proceed("lobby")
 		end,
+		onLeave = leave,
 		onStar = function()
 			Audio.play("star", 0)
 		end,
@@ -131,33 +172,42 @@ function Menus.init()
 	State.Changed:Connect(function(name)
 		if name == "Phase" or name == "Results" then
 			refreshPhase()
-		elseif name == "Votes" or name == "Ready" or name == "LevelId" then
+		elseif name == "LevelId" then
 			refreshLobby()
+		elseif name == "Party" or name == "Leader" then
+			refreshLobby()
+			local resultsNow = results
+			if resultsNow then
+				ResultsView.setLeading(resultsNow, State.leading(), leaderName())
+			end
 		end
 	end)
 	State.BestChanged:Connect(refreshLobby)
-	Players.PlayerAdded:Connect(refreshLobby)
-	Players.PlayerRemoving:Connect(function()
+	-- names and seat colours arrive with the players themselves
+	Players.PlayerAdded:Connect(function()
 		task.defer(refreshLobby)
 	end)
 end
 
 -- Gamepad shortcuts ------------------------------------------------------------------
 -- The panels are built for a pointer. A pad gets direct buttons instead, so nobody has
--- to find the platform's UI-selection mode before they can ready up.
+-- to find the platform's UI-selection mode before they can start a round.
 
--- Moves this player's vote one kitchen left or right.
-local function stepVote(step: number)
+-- Moves the leader's pick one kitchen left or right.
+local function stepPick(step: number)
+	if not State.leading() then
+		return
+	end
 	local list = Levels.list
-	local mine = State.votes()[myKey()] or State.level().id
+	local current = State.level().id
 	local index = 1
 	for i, level in list do
-		if level.id == mine then
+		if level.id == current then
 			index = i
 		end
 	end
 	local nextLevel = list[(index - 1 + step) % #list + 1]
-	Net.fire("Vote", nextLevel.id)
+	pick(nextLevel.id)
 	Audio.play("ui_click", 0.04)
 end
 
@@ -178,20 +228,25 @@ end
 function Menus.start()
 	refreshPhase()
 	if RunService:IsClient() then
-		bindPad("OrderUpPadReady", Enum.KeyCode.ButtonY, "lobby", toggleReady)
-		bindPad("OrderUpPadVoteLeft", Enum.KeyCode.DPadLeft, "lobby", function()
-			stepVote(-1)
+		bindPad("OrderUpPadStart", Enum.KeyCode.ButtonY, "lobby", start)
+		bindPad("OrderUpPadPickLeft", Enum.KeyCode.DPadLeft, "lobby", function()
+			stepPick(-1)
 		end)
-		bindPad("OrderUpPadVoteRight", Enum.KeyCode.DPadRight, "lobby", function()
-			stepVote(1)
+		bindPad("OrderUpPadPickRight", Enum.KeyCode.DPadRight, "lobby", function()
+			stepPick(1)
 		end)
 		bindPad("OrderUpPadRetry", Enum.KeyCode.ButtonY, "results", function()
-			Net.fire("Continue", "retry")
+			proceed("retry")
 		end)
 		bindPad("OrderUpPadKitchens", Enum.KeyCode.ButtonX, "results", function()
-			Net.fire("Continue", "lobby")
+			proceed("lobby")
 		end)
 	end
+end
+
+-- For tests and tooling: what the buttons do.
+function Menus._debug()
+	return { pick = pick, start = start, proceed = proceed, leave = leave }
 end
 
 return Menus

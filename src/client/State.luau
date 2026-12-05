@@ -52,7 +52,7 @@ end
 
 function State.phase(): Types.Phase
 	local value = attribute("Phase")
-	if value == "countdown" or value == "playing" or value == "results" then
+	if value == "hub" or value == "countdown" or value == "playing" or value == "results" then
 		return value
 	end
 	return "lobby"
@@ -94,14 +94,20 @@ function State.orders(): { Types.OrderView }
 	return if typeof(value) == "table" then value else {}
 end
 
-function State.votes(): { [string]: string }
-	local value = json(folder, "Votes", "Votes")
+-- User ids of the party in this kitchen server, leader first.
+function State.party(): { number }
+	local value = json(folder, "Party", "Party")
 	return if typeof(value) == "table" then value else {}
 end
 
-function State.ready(): { [string]: boolean }
-	local value = json(folder, "Ready", "Ready")
-	return if typeof(value) == "table" then value else {}
+function State.leader(): number
+	local value = attribute("Leader")
+	return if typeof(value) == "number" then value else 0
+end
+
+-- Is this player the one who picks the kitchen and starts the round?
+function State.leading(): boolean
+	return State.leader() == Local.userId()
 end
 
 function State.results(): Types.ResultsView?

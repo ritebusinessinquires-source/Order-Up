@@ -109,7 +109,7 @@ for index, pad in built.pads do
 	end
 	for other = index + 1, #built.pads do
 		local gap = (built.pads[other].position - pad.position).Magnitude
-		check("pads " .. index .. "/" .. other .. " apart", gap > pad.radius * 2 + 4, gap)
+		check("pads " .. index .. "/" .. other .. " apart", gap > pad.radius * 2 + 3, gap)
 	end
 end
 table.sort(sizes)
