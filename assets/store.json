@@ -1,0 +1,117 @@
+{
+  "boosts": [
+    {
+      "key": "time",
+      "name": "Extra Time",
+      "text": "+30 seconds on the clock",
+      "cost": 80,
+      "icon": "clock"
+    },
+    {
+      "key": "patience",
+      "name": "Patient Customers",
+      "text": "Orders wait 25% longer",
+      "cost": 80,
+      "icon": "bell"
+    },
+    {
+      "key": "prep",
+      "name": "Speedy Prep",
+      "text": "Everyone chops and washes 50% faster",
+      "cost": 80,
+      "icon": "knife"
+    }
+  ],
+  "products": [
+    {
+      "key": "coins_100",
+      "name": "Handful of Coins",
+      "description": "100 coins to spend on boosts in the Order Up! shop.",
+      "price": 25,
+      "coins": 100,
+      "art": { "icon": "coin", "badge": "100", "color": "#FFC638", "shade": "#E2941E" }
+    },
+    {
+      "key": "coins_500",
+      "name": "Bag of Coins",
+      "description": "500 coins to spend on boosts in the Order Up! shop.",
+      "price": 99,
+      "coins": 500,
+      "art": { "icon": "coin", "badge": "500", "color": "#FFC638", "shade": "#E2941E" }
+    },
+    {
+      "key": "coins_1500",
+      "name": "Crate of Coins",
+      "description": "1,500 coins to spend on boosts in the Order Up! shop.",
+      "price": 249,
+      "coins": 1500,
+      "art": { "icon": "coin", "badge": "1,500", "color": "#FF9F43", "shade": "#D9742A" }
+    },
+    {
+      "key": "coins_5000",
+      "name": "Vault of Coins",
+      "description": "5,000 coins to spend on boosts in the Order Up! shop. The best value.",
+      "price": 699,
+      "coins": 5000,
+      "art": { "icon": "coin", "badge": "5,000", "color": "#EE5248", "shade": "#BA303A" }
+    },
+    {
+      "key": "boost_time",
+      "name": "Extra Time x3",
+      "description": "Three Extra Time boosts. Each one adds 30 seconds to the clock for your whole party for one round.",
+      "price": 49,
+      "boosts": { "time": 3 },
+      "art": { "icon": "clock", "badge": "x3", "color": "#5CACFF", "shade": "#3474D6" }
+    },
+    {
+      "key": "boost_patience",
+      "name": "Patient Customers x3",
+      "description": "Three Patient Customers boosts. Each one makes every order wait 25% longer for one round.",
+      "price": 49,
+      "boosts": { "patience": 3 },
+      "art": { "icon": "bell", "badge": "x3", "color": "#54CCA4", "shade": "#28967C" }
+    },
+    {
+      "key": "boost_prep",
+      "name": "Speedy Prep x3",
+      "description": "Three Speedy Prep boosts. Each one lets your whole party chop and wash 50% faster for one round.",
+      "price": 49,
+      "boosts": { "prep": 3 },
+      "art": { "icon": "knife", "badge": "x3", "color": "#966EE8", "shade": "#6A46BE" }
+    },
+    {
+      "key": "boost_bundle",
+      "name": "Boost Bundle",
+      "description": "Two of every boost: Extra Time, Patient Customers and Speedy Prep.",
+      "price": 99,
+      "boosts": { "time": 2, "patience": 2, "prep": 2 },
+      "art": { "icon": "sparkle", "badge": "x6", "color": "#FF8FB1", "shade": "#D85A86" }
+    }
+  ],
+  "passes": [
+    {
+      "key": "vip",
+      "name": "VIP Chef",
+      "description": "A golden chef's hat with a sparkle, a VIP star by your name, and 25% more coins from every round.",
+      "perk": "Golden hat, VIP star, +25% coins",
+      "price": 199,
+      "art": { "icon": "chef_hat", "badge": "VIP", "color": "#FFC638", "shade": "#E2941E" }
+    },
+    {
+      "key": "double_coins",
+      "name": "Double Coins",
+      "description": "Earn twice the coins from every round you play, forever.",
+      "perk": "2x coins from every round",
+      "price": 149,
+      "art": { "icon": "coin", "badge": "x2", "color": "#54CCA4", "shade": "#28967C" }
+    },
+    {
+      "key": "pro_knives",
+      "name": "Pro Knives",
+      "description": "Your chopping and washing are 25% faster in every kitchen, forever.",
+      "perk": "You chop and wash 25% faster",
+      "price": 129,
+      "art": { "icon": "knife", "badge": "PRO", "color": "#5CACFF", "shade": "#3474D6" }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "products": {
+    "coins_100": 3740426816,
+    "coins_500": 3740426829,
+    "coins_1500": 3740426841,
+    "coins_5000": 3740426867,
+    "boost_time": 3740426887,
+    "boost_patience": 3740426906,
+    "boost_prep": 3740426923,
+    "boost_bundle": 3740426938
+  },
+  "passes": {
+    "vip": 2109397816,
+    "double_coins": 2108348747,
+    "pro_knives": 2108156740
+  }
+}
