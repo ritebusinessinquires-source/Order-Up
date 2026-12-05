@@ -6,7 +6,8 @@
 local Client = script.Parent
 local State = require(Client.State)
 
-local ORDER = { "World", "Twist", "Audio", "Camera", "Input", "WorldFx", "Plaza", "Hud", "Menus" }
+local ORDER =
+	{ "World", "Twist", "Audio", "Camera", "Input", "WorldFx", "Plaza", "Shop", "Hud", "Menus" }
 
 local Boot = {}
 

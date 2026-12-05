@@ -136,6 +136,12 @@ def main() -> None:
     image_map = OUT / "images.json"
     image_map.write_text(json.dumps(images))
 
+    # snapshots that share another one's world (see `sceneOf` in tests/engine/client.luau)
+    for name, source in (data.get("aliases") or {}).items():
+        data["scenes"][name] = data["scenes"][source]
+        data["cameras"][name] = data["cameras"][source]
+        data["dumps"].setdefault(name + "_billboards", data["dumps"].get(source + "_billboards"))
+
     wanted = set(ns.only.split(",")) if ns.only else None
     for name, scene in data["scenes"].items():
         if name.startswith("preview_") or (wanted and name not in wanted):

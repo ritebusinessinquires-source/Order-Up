@@ -18,6 +18,8 @@ local State = {}
 -- Fired with the attribute name ("Phase", "Orders", "Score", ...) when it changes.
 State.Changed = Signal.new() :: Signal.Signal<string>
 State.BestChanged = Signal.new() :: Signal.Signal<>
+-- This player's coins, boosts, armed boosts, passes or last takings changed.
+State.WalletChanged = Signal.new() :: Signal.Signal<>
 
 export type Best = { score: number, stars: number }
 
@@ -120,6 +122,57 @@ function State.best(): { [string]: Best }
 	return if typeof(value) == "table" then value else {}
 end
 
+-- Boosts at work in this round, in the order they took effect.
+function State.roundBoosts(): { string }
+	local value = json(folder, "Boosts", "RoundBoosts")
+	return if typeof(value) == "table" then value else {}
+end
+
+function State.coins(): number
+	local value = Local.attributes():GetAttribute("Coins")
+	return if typeof(value) == "number" then value else 0
+end
+
+-- Has the server seen this player's stored wallet yet?
+function State.walletReady(): boolean
+	return Local.attributes():GetAttribute("WalletReady") == true
+end
+
+-- Boosts this player owns: boost id -> how many.
+function State.boosts(): { [string]: number }
+	local value = json(Local.attributes(), "Boosts", "Boosts")
+	return if typeof(value) == "table" then value else {}
+end
+
+local function set(name: string): { [string]: boolean }
+	local out: { [string]: boolean } = {}
+	local value = json(Local.attributes(), name, name)
+	if typeof(value) == "table" then
+		for _, key in value :: { unknown } do
+			if typeof(key) == "string" then
+				out[key] = true
+			end
+		end
+	end
+	return out
+end
+
+-- Boosts this player has put into the next round.
+function State.armed(): { [string]: boolean }
+	return set("Armed")
+end
+
+-- Game passes this player owns, by key.
+function State.passes(): { [string]: boolean }
+	return set("Passes")
+end
+
+-- Coins this player took home from the round just finished.
+function State.earned(): number
+	local value = Local.attributes():GetAttribute("Earned")
+	return if typeof(value) == "number" then value else 0
+end
+
 -- Held item description published by the server: "" | "i:<ingredient>:<state>" | "p:<dirty>:<a,b,c>".
 function State.held(): string
 	local value = Local.attributes():GetAttribute("Held")
@@ -140,6 +193,11 @@ function State.init()
 	Local.attributes():GetAttributeChangedSignal("Best"):Connect(function()
 		State.BestChanged:Fire()
 	end)
+	for _, name in { "Coins", "WalletReady", "Boosts", "Armed", "Passes", "Vip", "Earned" } do
+		Local.attributes():GetAttributeChangedSignal(name):Connect(function()
+			State.WalletChanged:Fire()
+		end)
+	end
 end
 
 return State

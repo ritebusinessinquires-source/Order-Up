@@ -33,6 +33,9 @@ export type View = {
 	missed: TextLabel,
 	streak: TextLabel,
 	nextStar: TextLabel,
+	coins: Frame,
+	coinsLabel: TextLabel,
+	coinsShown: number,
 	retry: Sticker.Button,
 	lobby: Sticker.Button,
 	waiting: TextLabel,
@@ -97,7 +100,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 
 	local card, face = Sticker.card(root, {
 		name = "Card",
-		size = UDim2.fromOffset(500, 516),
+		size = UDim2.fromOffset(500, 552),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchor = Vector2.new(0.5, 0.5),
 		radius = 26,
@@ -180,10 +183,48 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		z = 3,
 	})
 
+	-- what this chef took home
+	local coins = Sticker.frame(face, {
+		name = "Coins",
+		size = UDim2.fromOffset(0, 34),
+		position = UDim2.new(0.5, 0, 0, 354),
+		anchor = Vector2.new(0.5, 0),
+		color = UI.sun,
+		z = 3,
+		visible = false,
+	})
+	coins.AutomaticSize = Enum.AutomaticSize.X
+	Sticker.corner(coins, 17)
+	Sticker.stroke(coins, 2)
+	Sticker.pad(coins, 8, 0, 14, 0)
+	Sticker.list(
+		coins,
+		Enum.FillDirection.Horizontal,
+		6,
+		Enum.HorizontalAlignment.Center,
+		Enum.VerticalAlignment.Center
+	)
+	Sticker.icon(coins, "coin", {
+		name = "Icon",
+		size = UDim2.fromOffset(26, 26),
+		order = 1,
+		z = 4,
+	})
+	local coinsLabel = Sticker.text(coins, {
+		name = "Value",
+		text = "",
+		size = UDim2.fromOffset(0, 34),
+		textSize = 19,
+		font = Sticker.TITLE,
+		order = 2,
+		z = 4,
+	})
+	coinsLabel.AutomaticSize = Enum.AutomaticSize.X
+
 	local retry = Sticker.button(face, {
 		name = "Retry",
 		size = UDim2.fromOffset(220, 74),
-		position = UDim2.fromOffset(22, 366),
+		position = UDim2.fromOffset(22, 402),
 		color = UI.sun,
 		text = "Again!",
 		textSize = 30,
@@ -194,7 +235,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 	local lobby = Sticker.button(face, {
 		name = "Lobby",
 		size = UDim2.fromOffset(220, 74),
-		position = UDim2.fromOffset(258, 366),
+		position = UDim2.fromOffset(258, 402),
 		color = UI.sky,
 		text = "Kitchens",
 		textSize = 30,
@@ -208,7 +249,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		name = "Waiting",
 		text = "",
 		size = UDim2.fromOffset(456, 68),
-		position = UDim2.fromOffset(22, 366),
+		position = UDim2.fromOffset(22, 402),
 		textSize = 20,
 		textColor = UI.inkSoft,
 		wrap = true,
@@ -218,7 +259,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 	local leave = Sticker.confirmButton(face, {
 		name = "Leave",
 		size = UDim2.fromOffset(190, 36),
-		position = UDim2.new(0.5, 0, 0, 456),
+		position = UDim2.new(0.5, 0, 0, 492),
 		anchor = Vector2.new(0.5, 0),
 		color = UI.paperShade,
 		text = "Leave to the plaza",
@@ -244,6 +285,9 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		missed = missed,
 		streak = streak,
 		nextStar = nextStar,
+		coins = coins,
+		coinsLabel = coinsLabel,
+		coinsShown = 0,
 		retry = retry,
 		lobby = lobby,
 		waiting = waiting,
@@ -319,6 +363,19 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 			Sticker.pop(view.ribbon, 1.8)
 		end
 	end)
+end
+
+-- The coins this chef took home from the round (0 hides the line).
+function ResultsView.setCoins(view: View, coins: number)
+	if coins == view.coinsShown then
+		return
+	end
+	view.coinsShown = coins
+	view.coins.Visible = coins > 0
+	if coins > 0 then
+		view.coinsLabel.Text = string.format("+%d coins", coins)
+		Sticker.pop(view.coins, 1.35)
+	end
 end
 
 -- The leader gets the buttons; everyone else is told who they are waiting for.

@@ -19,6 +19,7 @@ local LobbyView = require(script.Parent.Parent.UI.LobbyView)
 local ResultsView = require(script.Parent.Parent.UI.ResultsView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
+local Shop = require(script.Parent.Shop)
 
 local Menus = {}
 
@@ -42,6 +43,7 @@ local function partyMembers(): { LobbyView.Member }
 			color = colors[(Local.seatOf(userId) - 1) % #colors + 1],
 			leader = userId == leader,
 			me = userId == me,
+			vip = Local.vipOf(userId),
 		})
 	end
 	return members
@@ -87,6 +89,16 @@ local function leave()
 	Net.fire("Leave")
 end
 
+-- A tap on a boost switch in the lobby: on, off, or off to the shop for one.
+local function toggleBoost(boostId: string)
+	local have = State.boosts()[boostId] or 0
+	if have < 1 then
+		Shop.open("Boosts")
+		return
+	end
+	Net.fire("Arm", boostId, not State.armed()[boostId])
+end
+
 local function refreshLobby()
 	local view = lobby
 	if not view then
@@ -103,6 +115,8 @@ local function refreshLobby()
 		gathering = State.leader() == 0,
 		party = members,
 		note = scalingNote(math.max(1, #members)),
+		boosts = State.boosts(),
+		armed = State.armed(),
 	})
 end
 
@@ -127,7 +141,9 @@ local function refreshPhase()
 					if State.phase() ~= "results" or shownResults ~= raw then
 						return
 					end
+					ResultsView.setCoins(resultsView, 0)
 					ResultsView.show(resultsView, data, State.level().name)
+					ResultsView.setCoins(resultsView, State.earned())
 					task.delay(math.max(0, Config.RESULTS_HOLD - 1.2) + 0.3, function()
 						if State.phase() == "results" and shownResults == raw then
 							ResultsView.setButtonsEnabled(resultsView, true)
@@ -149,6 +165,7 @@ function Menus.init()
 		onPick = pick,
 		onStart = start,
 		onLeave = leave,
+		onBoost = toggleBoost,
 	})
 	lobby = lobbyView
 
@@ -186,10 +203,22 @@ function Menus.init()
 		end
 	end)
 	State.BestChanged:Connect(refreshLobby)
-	-- names and seat colours arrive with the players themselves
-	Players.PlayerAdded:Connect(function()
-		task.defer(refreshLobby)
+	State.WalletChanged:Connect(function()
+		refreshLobby()
+		local resultsNow = results
+		if resultsNow and resultsNow.shown then
+			ResultsView.setCoins(resultsNow, State.earned())
+		end
 	end)
+	-- names and seat colours arrive with the players themselves, a VIP star a moment later
+	local function watch(player: Player)
+		player:GetAttributeChangedSignal("Vip"):Connect(refreshLobby)
+		task.defer(refreshLobby)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 end
 
 -- Gamepad shortcuts ------------------------------------------------------------------
@@ -249,7 +278,13 @@ end
 
 -- For tests and tooling: what the buttons do.
 function Menus._debug()
-	return { pick = pick, start = start, proceed = proceed, leave = leave }
+	return {
+		pick = pick,
+		start = start,
+		proceed = proceed,
+		leave = leave,
+		toggleBoost = toggleBoost,
+	}
 end
 
 return Menus

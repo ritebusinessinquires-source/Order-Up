@@ -39,24 +39,27 @@ end
 local Shared = ReplicatedStorage.Shared
 local Server = ServerScriptService.Server
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local Config = require(Shared.Config)
 local Items = require(Shared.Items)
 local Levels = require(Shared.Levels)
 local Net = require(Shared.Net)
 local Palette = require(Shared.Palette)
 local Recipes = require(Shared.Recipes)
+local Store = require(Shared.Store)
 local GuiDump = require(ServerStorage.Dev.GuiDump)
 local SceneDump = require(ServerStorage.Dev.SceneDump)
 
 -- Server ---------------------------------------------------------------------------------
 Net.setup()
 local systems = {}
-local ORDER = { "Chefs", "Data", "Kitchen", "Party", "Round", "Hub" }
+local ORDER = { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Party", "Round", "Hub" }
 for _, name in ORDER do
 	systems[name] = require(Server.Systems[name])
 end
 for _, name in ORDER do
 	systems[name].init()
 end
+systems.Wallet._debug().useMemory() -- nothing here touches a real wallet
 systems.Round._debug().setAllowEmpty(true)
 for _, name in ORDER do
 	task.spawn(systems[name].start)
@@ -94,6 +97,10 @@ fakePlayer:SetAttribute(
 	})
 )
 fakePlayer.Parent = ReplicatedStorage
+-- the stand-in has a wallet and a place in the shop, and counts as a chef in the rounds
+systems.Wallet._debug().open(ME, fakePlayer)
+systems.Shop._debug().join(ME, fakePlayer)
+systems.Round._debug().setStandIns({ ME })
 
 local fakeGui = Instance.new("Folder")
 fakeGui.Name = "FakePlayerGui"
@@ -167,6 +174,8 @@ local Camera = require(Client.Controllers.Camera)
 local Hud = require(Client.Controllers.Hud)
 local Menus = require(Client.Controllers.Menus)
 local Plaza = require(Client.Controllers.Plaza)
+local ShopClient = require(Client.Controllers.Shop)
+local ShopView = require(Client.UI.ShopView)
 local Twist = require(Client.Controllers.Twist)
 local WorldFx = require(Client.Controllers.WorldFx)
 task.wait(0.4)
@@ -177,6 +186,7 @@ local out = {
 	dumps = {},
 	scenes = {},
 	cameras = {},
+	aliases = {}, -- snapshot name -> the snapshot whose scene it is drawn over
 }
 
 local function describe(item)
@@ -253,7 +263,7 @@ local function run(seconds)
 	mirror()
 end
 
-local function snapshot(name, extras)
+local function snapshot(name, extras, sceneOf)
 	local list = {}
 	for _, surface in surfaces do
 		table.insert(list, surface)
@@ -282,6 +292,10 @@ local function snapshot(name, extras)
 	end
 	out.dumps[name .. "_billboards"] = billboards
 
+	if sceneOf then
+		out.aliases[name] = sceneOf -- same world as that one: no need to send it twice
+		return
+	end
 	local kitchen = Workspace:FindFirstChild("Kitchen")
 	local plaza = Workspace:FindFirstChild("Plaza")
 	local cf = Camera.goal()
@@ -469,6 +483,131 @@ end
 -- 1. Lobby -------------------------------------------------------------------------------
 fakeParty(ME)
 task.wait(0.2)
+
+-- 1a. The shop: coins arrive, a boost is bought with them and switched on for the round
+do
+	local shop = ShopClient.view()
+	local server = systems.Shop._debug()
+	local lobbyView = Menus.views()
+	check("wallet chip shows in the lobby", shop.chip.root.Visible)
+	check("the wallet starts empty", shop.chipLabel.Text == "0", shop.chipLabel.Text)
+	check("no boosts yet: the switch offers the shop", lobbyView.tray.time.label.Text == "+")
+
+	-- a coin pack, as Roblox reports it
+	local pack = Store.products[2]
+	local granted = Enum.ProductPurchaseDecision.PurchaseGranted
+	local receipt = { PlayerId = ME, PurchaseId = "client-test-1", ProductId = pack.id }
+	check("receipt granted", server.processReceipt(receipt) == granted)
+	check("the same receipt again is still 'granted'", server.processReceipt(receipt) == granted)
+	task.wait(0.2)
+	check("coins arrive once", State.coins() == pack.coins, State.coins())
+	check("chip follows", shop.chipLabel.Text == ShopView.comma(pack.coins), shop.chipLabel.Text)
+
+	-- a switch with nothing behind it opens the shop on the boosts page
+	Menus._debug().toggleBoost("time")
+	check("shop opens", shop.open and shop.panel.Visible and shop.pages.Boosts.Visible)
+	check("balance in the window", shop.balance.Text == ShopView.comma(pack.coins))
+	check("boost is affordable", shop.boosts.time.buy.root.Active)
+	local time = Store.boost("time")
+	local sentBefore = #Net.sent
+	ShopClient._debug().buyBoost("time")
+	local sent = Net.sent[#Net.sent]
+	check(
+		"buying asks the server",
+		#Net.sent == sentBefore + 1 and sent.name == "BuyBoost" and sent.args[1] == "time"
+	)
+	check("the button waits for the answer", shop.boosts.time.buy.label.Text == "...")
+	ShopClient._debug().buyBoost("time")
+	check("and cannot be pressed twice", #Net.sent == sentBefore + 1)
+	server.buyBoost(ME, "time")
+	task.wait(0.2)
+	check("coins spent", State.coins() == pack.coins - time.cost, State.coins())
+	check("boost owned", State.boosts().time == 1)
+	check(
+		"the card says so",
+		shop.boosts.time.owned.Text == "You have 1",
+		shop.boosts.time.owned.Text
+	)
+	check(
+		"button shows its price again",
+		shop.boosts.time.buy.label.Text == tostring(time.cost),
+		shop.boosts.time.buy.label.Text
+	)
+	task.wait(0.4) -- let the window finish opening
+	snapshot("shop", nil, "lobby")
+
+	-- Robux items open Roblox's prompts; nothing is granted on the client
+	ShopView.setTab(shop, "Coins")
+	check("coins page", shop.pages.Coins.Visible and not shop.pages.Boosts.Visible)
+	ShopClient._debug().setPrices({ [pack.id] = pack.price })
+	check(
+		"price on the button",
+		shop.products[pack.key].buy.label.Text == "R$" .. pack.price,
+		shop.products[pack.key].buy.label.Text
+	)
+	check("bigger packs say what they are worth", shop.products[pack.key].value.Visible)
+	check(
+		"the smallest does not",
+		not shop.products[Store.products[1].key].value.Visible,
+		shop.products[Store.products[1].key].value.Text
+	)
+	ShopClient._debug().prompt("product", pack.id)
+	check(
+		"a product prompt",
+		ShopClient.prompted[1].kind == "product" and ShopClient.prompted[1].id == pack.id
+	)
+	check("no coins from a prompt alone", State.coins() == pack.coins - time.cost)
+	task.wait(0.3)
+	snapshot("shop_coins", nil, "lobby")
+
+	ShopView.setTab(shop, "Passes")
+	local vip = Store.pass("vip")
+	check("pass for sale", shop.passes.vip.buy.label.Text == "R$" .. vip.price)
+	ShopClient._debug().prompt("pass", vip.id)
+	check(
+		"a pass prompt",
+		ShopClient.prompted[2].kind == "pass" and ShopClient.prompted[2].id == vip.id
+	)
+	check("not owned by asking", State.passes().vip ~= true)
+	server.setPass(ME, "vip", true) -- as if Roblox had confirmed the purchase
+	task.wait(0.2)
+	check("pass owned", State.passes().vip == true)
+	check(
+		"its button says so and cannot be pressed",
+		shop.passes.vip.buy.label.Text == "Owned" and not shop.passes.vip.buy.root.Active,
+		shop.passes.vip.buy.label.Text
+	)
+	check("VIP star in the party list", lobbyView.rows[1].vip.Visible)
+	check("but not on the others", not lobbyView.rows[2].vip.Visible)
+	snapshot("shop_passes", nil, "lobby")
+	ShopClient.close()
+	task.wait(0.3)
+	check("shop closed", not shop.open and not shop.panel.Visible)
+
+	-- the lobby switch: on for the next round
+	check(
+		"switch shows the boost",
+		lobbyView.tray.time.label.Text == "x1",
+		lobbyView.tray.time.label.Text
+	)
+	sentBefore = #Net.sent
+	Menus._debug().toggleBoost("time")
+	sent = Net.sent[#Net.sent]
+	check(
+		"switching on asks the server",
+		#Net.sent == sentBefore + 1
+			and sent.name == "Arm"
+			and sent.args[1] == "time"
+			and sent.args[2] == true
+	)
+	check("still off until the server says so", lobbyView.tray.time.label.Text == "x1")
+	server.arm(ME, "prep", true)
+	check("a boost you do not own cannot be switched on", State.armed().prep ~= true)
+	server.arm(ME, "time", true)
+	task.wait(0.2)
+	check("switched on", State.armed().time == true and lobbyView.tray.time.label.Text == "ON")
+	table.insert(out.steps, "shop ok")
+end
 do
 	local lobbyView, resultsView = Menus.views()
 	check("lobby panel shown", lobbyView ~= nil and lobbyView.shown == true)
@@ -663,6 +802,26 @@ do
 	local lobbyView = Menus.views()
 	check("lobby panel hides", lobbyView.shown == false)
 	local hud = Hud.view()
+	-- the boost switched on in the lobby went into this round
+	check(
+		"the boost is at work",
+		table.concat(State.roundBoosts(), ",") == "time",
+		table.concat(State.roundBoosts(), ",")
+	)
+	check(
+		"the round is longer",
+		State.duration() == level.duration + Config.BOOST_TIME,
+		State.duration()
+	)
+	check("the boost is used up", (State.boosts().time or 0) == 0)
+	check("and its switch is off again", next(State.armed()) == nil)
+	check(
+		"boost badge under the clock",
+		hud.boostRow.Visible and hud.boostRow:FindFirstChild("time") ~= nil
+	)
+	check("wallet chip hides during a round", not ShopClient.view().chip.root.Visible)
+	ShopClient.open(nil)
+	check("and the shop stays shut", not ShopClient.view().open)
 	check("hud round widgets visible", hud.scoreCard.Visible and hud.timerCard.Visible)
 	check("banner up", hud.banner.Visible, hud.banner.Text)
 	check("kitchen frozen", not World.active())
@@ -673,6 +832,11 @@ while State.phase() ~= "playing" and waited < 8 do
 	waited += task.wait(0.1)
 end
 check("service starts by itself", State.phase() == "playing", State.phase())
+check(
+	"the clock got its extra time",
+	math.abs(State.endsAt() - State.now() - (level.duration + Config.BOOST_TIME)) < 2,
+	State.endsAt() - State.now()
+)
 sim():addPlayer(ME)
 
 waited = 0
@@ -779,6 +943,26 @@ do
 		resultsView.score.Text
 	)
 	check("buttons unlocked", resultsView.retry.root.Active == true)
+	-- coins: the score and the stars, times the VIP pass
+	local data = State.results()
+	local earned = State.earned()
+	local base = State.score() // Config.COINS_SCORE_DIVISOR + Config.COINS_PER_STAR * data.stars
+	check(
+		"coins earned",
+		earned > 0 and earned == math.floor(base * Config.VIP_COINS + 0.5),
+		earned
+	)
+	check(
+		"coins on the card",
+		resultsView.coins.Visible and resultsView.coinsLabel.Text == "+" .. earned .. " coins",
+		resultsView.coinsLabel.Text
+	)
+	local spent = Store.boost("time").cost
+	check(
+		"and in the wallet",
+		State.coins() == Store.products[2].coins - spent + earned,
+		State.coins()
+	)
 	snapshot("results")
 end
 
@@ -1022,6 +1206,13 @@ do
 	local lobbyView = Menus.views()
 	check("picker hidden again", lobbyView.shown == false)
 	check("plaza screen back", Plaza.view().root.Visible and Plaza.view().welcome.Visible)
+	check("wallet chip shows in the plaza", ShopClient.view().chip.root.Visible)
+	ShopClient.open("Coins")
+	check(
+		"the shop opens in the plaza",
+		ShopClient.view().open and ShopClient.view().pages.Coins.Visible
+	)
+	ShopClient.close()
 end
 
 out.failures = failures

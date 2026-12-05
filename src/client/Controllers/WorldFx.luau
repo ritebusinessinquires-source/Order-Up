@@ -645,6 +645,7 @@ local SOUNDS: { [string]: string } = {
 	portal = "wash_done",
 	shuffle = "chop_done",
 	slide = "place",
+	boost = "streak",
 }
 
 local function onFx(name: unknown, stationId: unknown, playerId: unknown)

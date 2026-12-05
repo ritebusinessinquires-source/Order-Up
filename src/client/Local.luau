@@ -20,6 +20,7 @@ export type Overrides = {
 	device: string?, -- "keyboard" | "gamepad" | "touch": pretend this is the input in use
 	names: { [number]: string }?, -- stand-in chefs: user id -> display name
 	seats: { [number]: number }?, -- stand-in chefs: user id -> seat number
+	vips: { [number]: boolean }?, -- stand-in chefs who wear the VIP hat
 }
 
 local overrides: Overrides? = nil
@@ -64,6 +65,19 @@ function Local.seatOf(userId: number): number
 	local other = Players:GetPlayerByUserId(userId)
 	local seat = if other then other:GetAttribute("Seat") else nil
 	return if typeof(seat) == "number" then seat else 1
+end
+
+-- Does that chef hold the VIP pass? (The server publishes it on each player.)
+function Local.vipOf(userId: number): boolean
+	if overrides then
+		if userId == overrides.userId then
+			return overrides.attributes:GetAttribute("Vip") == true
+		end
+		local vips = overrides.vips
+		return vips ~= nil and vips[userId] == true
+	end
+	local other = Players:GetPlayerByUserId(userId)
+	return other ~= nil and other:GetAttribute("Vip") == true
 end
 
 -- The instance carrying this player's replicated attributes.

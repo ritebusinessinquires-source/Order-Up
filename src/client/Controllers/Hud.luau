@@ -237,6 +237,7 @@ function Hud.start()
 		else
 			HudView.setTwist(hud, nil, "")
 		end
+		HudView.setBoosts(hud, State.roundBoosts())
 
 		local remaining = State.endsAt() - now
 		if phase == "playing" then

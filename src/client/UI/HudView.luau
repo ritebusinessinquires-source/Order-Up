@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Palette = require(Shared.Palette)
+local Store = require(Shared.Store)
 local Types = require(Shared.Types)
 local Sticker = require(script.Parent.Sticker)
 local Ticket = require(script.Parent.Ticket)
@@ -41,6 +42,8 @@ export type View = {
 	twistName: TextLabel,
 	twistLine: TextLabel,
 	twistShown: string, -- name of the twist the chip is showing, "" while hidden
+	boostRow: Frame,
+	boostKey: string, -- the boosts the row is showing, joined, and whether the chip is above it
 	banner: TextLabel,
 	bannerSub: TextLabel,
 	bannerScale: UIScale,
@@ -198,6 +201,22 @@ function HudView.build(parent: Instance?): View
 		z = 3,
 	})
 
+	-- Boosts at work this round: badges under the clock ---------------------------------
+	local boostRow = Sticker.frame(root, {
+		name = "Boosts",
+		size = UDim2.fromOffset(214, 44),
+		position = UDim2.new(1, -MARGIN, 0, MARGIN + 76),
+		anchor = Vector2.new(1, 0),
+		visible = false,
+	})
+	Sticker.list(
+		boostRow,
+		Enum.FillDirection.Horizontal,
+		8,
+		Enum.HorizontalAlignment.Right,
+		Enum.VerticalAlignment.Center
+	)
+
 	-- Order rail ------------------------------------------------------------------
 	local rail = Sticker.frame(root, {
 		name = "Rail",
@@ -288,6 +307,8 @@ function HudView.build(parent: Instance?): View
 		twistName = twistName,
 		twistLine = twistLine,
 		twistShown = "",
+		boostRow = boostRow,
+		boostKey = "",
 		banner = banner,
 		bannerSub = bannerSub,
 		bannerScale = bannerScale,
@@ -309,6 +330,8 @@ function HudView.setRoundVisible(view: View, visible: boolean)
 		view.streakChip.Visible = false
 		view.twistCard.Visible = false
 		view.twistShown = ""
+		view.boostRow.Visible = false
+		view.boostKey = ""
 	end
 	-- In the lobby the bottom of the screen belongs to the kitchen picker, and the
 	-- score corner is free: the control legend moves up there.
@@ -401,6 +424,52 @@ function HudView.setTwist(view: View, name: string?, line: string, left: number?
 		view.twistName.Text = name
 		view.twistCard.Visible = true
 		Sticker.pop(view.twistCard, 1.2)
+	end
+end
+
+-- The boosts the party put into this round: a row of badges under the clock (and under
+-- the twist chip, when there is one).
+function HudView.setBoosts(view: View, ids: { string })
+	local shown = if view.roundVisible then ids else {}
+	local low = view.twistCard.Visible
+	local key = table.concat(shown, ",") .. (if low then "|low" else "")
+	if key == view.boostKey then
+		return
+	end
+	view.boostKey = key
+	view.boostRow.Visible = #shown > 0
+	view.boostRow.Position = UDim2.new(1, -MARGIN, 0, MARGIN + 76 + (if low then 66 else 0))
+	local have: { [string]: boolean } = {}
+	for _, child in view.boostRow:GetChildren() do
+		if child:IsA("Frame") then
+			if table.find(shown, child.Name) then
+				have[child.Name] = true
+			else
+				child:Destroy()
+			end
+		end
+	end
+	for index, id in shown do
+		local boost = Store.boost(id)
+		if boost and not have[id] then
+			local badge = Sticker.frame(view.boostRow, {
+				name = id,
+				size = UDim2.fromOffset(42, 42),
+				color = boost.color,
+				order = index,
+				z = 3,
+			})
+			Sticker.corner(badge, 21)
+			Sticker.stroke(badge, 3)
+			Sticker.icon(badge, boost.icon, {
+				name = "Icon",
+				size = UDim2.fromOffset(30, 30),
+				position = UDim2.fromScale(0.5, 0.5),
+				anchor = Vector2.new(0.5, 0.5),
+				z = 4,
+			})
+			Sticker.pop(badge, 1.8)
+		end
 	end
 end
 

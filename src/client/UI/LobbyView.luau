@@ -10,6 +10,7 @@ local Assets = require(Shared.Assets)
 local Levels = require(Shared.Levels)
 local Palette = require(Shared.Palette)
 local Recipes = require(Shared.Recipes)
+local Store = require(Shared.Store)
 local Sticker = require(script.Parent.Sticker)
 
 local LobbyView = {}
@@ -39,6 +40,7 @@ export type Row = {
 	dot: Frame,
 	name: TextLabel,
 	hat: ImageLabel,
+	vip: ImageLabel,
 }
 
 export type View = {
@@ -53,6 +55,7 @@ export type View = {
 	forward: Sticker.Button,
 	centred: string, -- kitchen the carousel last scrolled to
 	rows: { Row },
+	tray: { [string]: Sticker.Button }, -- boost id -> its switch
 	start: Sticker.Button,
 	status: TextLabel,
 	leave: Sticker.Button,
@@ -63,9 +66,10 @@ export type Callbacks = {
 	onPick: (levelId: string) -> (),
 	onStart: () -> (),
 	onLeave: () -> (),
+	onBoost: (boostId: string) -> (), -- a tap on a boost switch
 }
 
-export type Member = { name: string, color: Color3, leader: boolean, me: boolean }
+export type Member = { name: string, color: Color3, leader: boolean, me: boolean, vip: boolean }
 
 export type Model = {
 	selected: string, -- the kitchen the leader has picked
@@ -76,6 +80,8 @@ export type Model = {
 	party: { Member }, -- leader first
 	note: string, -- how the round is scaled for this party
 	twist: string, -- the picked kitchen's twist in a sentence, "" if it has none
+	boosts: { [string]: number }, -- boosts this player owns
+	armed: { [string]: boolean }, -- boosts this player has switched on for the next round
 }
 
 -- The picture of a kitchen: a cell of the preview sheet, or its colours until that loads.
@@ -296,7 +302,7 @@ end
 local function partyRow(parent: Instance, index: number): Row
 	local root = Sticker.frame(parent, {
 		name = "Chef" .. index,
-		size = UDim2.new(1, 0, 0, 28),
+		size = UDim2.new(1, 0, 0, 26),
 		order = index,
 		z = 3,
 		visible = false,
@@ -304,7 +310,7 @@ local function partyRow(parent: Instance, index: number): Row
 	local dot = Sticker.frame(root, {
 		name = "Dot",
 		size = UDim2.fromOffset(16, 16),
-		position = UDim2.fromOffset(2, 6),
+		position = UDim2.fromOffset(2, 5),
 		color = UI.sun,
 		z = 4,
 	})
@@ -313,7 +319,7 @@ local function partyRow(parent: Instance, index: number): Row
 	local name = Sticker.text(root, {
 		name = "Name",
 		text = "",
-		size = UDim2.new(1, -56, 1, 0),
+		size = UDim2.new(1, -76, 1, 0),
 		position = UDim2.fromOffset(26, 0),
 		textSize = 16,
 		xAlign = Enum.TextXAlignment.Left,
@@ -322,13 +328,22 @@ local function partyRow(parent: Instance, index: number): Row
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	local hat = Sticker.icon(root, "chef_hat", {
 		name = "Leader",
-		size = UDim2.fromOffset(24, 24),
+		size = UDim2.fromOffset(22, 22),
 		position = UDim2.new(1, -2, 0, 2),
 		anchor = Vector2.new(1, 0),
 		z = 4,
 		visible = false,
 	})
-	return { root = root, dot = dot, name = name, hat = hat }
+	-- a VIP's star sits beside the leader's hat
+	local vip = Sticker.icon(root, "star_full", {
+		name = "Vip",
+		size = UDim2.fromOffset(20, 20),
+		position = UDim2.new(1, -27, 0, 3),
+		anchor = Vector2.new(1, 0),
+		z = 4,
+		visible = false,
+	})
+	return { root = root, dot = dot, name = name, hat = hat, vip = vip }
 end
 
 function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
@@ -419,7 +434,8 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		return button
 	end
 	local back = arrow("Back", 20, -1)
-	local forward = arrow("Forward", 18 + WINDOW - 2, 1)
+	-- kept inside the strip: the party column starts right after it
+	local forward = arrow("Forward", 18 + WINDOW - 14, 1)
 
 	-- the party, leader first
 	Sticker.text(face, {
@@ -448,14 +464,46 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 	local list = Sticker.frame(face, {
 		name = "Party",
-		size = UDim2.fromOffset(208, MAX_ROWS * 30),
-		position = UDim2.fromOffset(814, 52),
+		size = UDim2.fromOffset(208, MAX_ROWS * 28),
+		position = UDim2.fromOffset(814, 46),
 		z = 3,
 	})
 	Sticker.list(list, Enum.FillDirection.Vertical, 2)
 	local rows: { Row } = {}
 	for index = 1, MAX_ROWS do
 		rows[index] = partyRow(list, index)
+	end
+
+	-- boosts: one switch each. Any chef can put theirs into the next round.
+	Sticker.text(face, {
+		name = "BoostsTitle",
+		text = "Boosts for the next round",
+		size = UDim2.fromOffset(208, 16),
+		position = UDim2.fromOffset(814, 159),
+		textSize = 13,
+		textColor = UI.inkSoft,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+	local tray: { [string]: Sticker.Button } = {}
+	for index, boost in Store.boosts do
+		tray[boost.id] = Sticker.button(face, {
+			name = "Boost_" .. boost.id,
+			size = UDim2.fromOffset(64, 33),
+			position = UDim2.fromOffset(814 + (index - 1) * 72, 177),
+			color = UI.paperShade,
+			icon = boost.icon,
+			iconSize = 20,
+			text = "+",
+			textSize = 16,
+			radius = 10,
+			depth = 4,
+			stroke = 2,
+			z = 4,
+			onActivated = function()
+				callbacks.onBoost(boost.id)
+			end,
+		})
 	end
 
 	local start = Sticker.button(face, {
@@ -493,6 +541,7 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		forward = forward,
 		centred = "",
 		rows = rows,
+		tray = tray,
 		start = start,
 		status = status,
 		leave = leave,
@@ -544,7 +593,18 @@ function LobbyView.update(view: View, model: Model)
 			row.name.Text = if member.me then member.name .. " (you)" else member.name
 			row.name.TextColor3 = if member.me then UI.ink else UI.inkSoft
 			row.hat.Visible = member.leader
+			row.vip.Visible = member.vip
 		end
+	end
+
+	-- "+" opens the shop, a count means tap to switch on, ON means it goes into the round
+	for _, boost in Store.boosts do
+		local switch = view.tray[boost.id]
+		local have = model.boosts[boost.id] or 0
+		local on = model.armed[boost.id] == true and have > 0
+		switch.setText(if on then "ON" elseif have > 0 then "x" .. have else "+")
+		switch.setColor(if on then boost.color elseif have > 0 then UI.white else UI.paperShade)
+		switch.root:SetAttribute("On", on)
 	end
 
 	view.start.root.Visible = model.leading

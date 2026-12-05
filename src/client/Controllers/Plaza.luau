@@ -36,7 +36,14 @@ local NOTICES: { [string]: string } = {
 	queue_busy = "That table is just leaving",
 	launch_failed = "Couldn't open a kitchen - step off and try again",
 	leave_failed = "Couldn't get back to the plaza - try again",
+	shop_poor = "Not enough coins for that",
+	shop_failed = "The shop didn't answer - try again",
+	shop_bought = "Boost bought!",
+	shop_thanks = "Thank you! It's all yours",
+	boost_failed = "Couldn't use your boost - it's still yours",
 }
+-- Notices that are good news: shown in green, and without the "nope" sound.
+local GOOD: { [string]: boolean } = { shop_bought = true, shop_thanks = true }
 
 export type Queue = {
 	id: number,
@@ -331,8 +338,11 @@ local function onNotice(code: unknown)
 	end
 	local text = NOTICES[code :: string]
 	if text then
-		HubView.showToast(hub, text)
-		Audio.play("wrong", 0.05)
+		local good = GOOD[code :: string] == true
+		HubView.showToast(hub, text, if good then UI.mintDark else nil)
+		if not good then
+			Audio.play("wrong", 0.05)
+		end
 	end
 end
 
