@@ -33,7 +33,9 @@ export type Deps = {
 
 local LEAVE_SLACK = 0.9 -- studs past the pad edge before a chef counts as gone
 local FRIEND_CACHE = 120 -- seconds a friendship answer is reused
+local FRIEND_RETRY = 5 -- seconds before asking again after the lookup itself failed
 local DEPART_TIMEOUT = 25 -- seconds to wait for a launched party to leave the server
+local TELEPORT_RETRIES = 2 -- extra tries for one chef whose teleport fell through
 
 local built: PlazaBuilder.Built? = nil
 local book: QueueBook.QueueBook? = nil
@@ -41,8 +43,11 @@ local deps: Deps
 
 local told: { [number]: string } = {} -- last notice per chef, so each is said once
 local sentAway: { [number]: number } = {} -- pad a chef must step off before rejoining it
-local friendCache: { [string]: { value: boolean, at: number } } = {}
+local friendCache: { [string]: { value: boolean, at: number, life: number, a: number, b: number } } =
+	{}
 local friendPending: { [string]: boolean } = {}
+local retries: { [number]: number } = {} -- teleport retries used, per chef in a launch
+local stranded: { [number]: boolean } = {} -- chefs whose teleport failed for good
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -86,12 +91,19 @@ end
 local function fetchFriendship(a: number, b: number): boolean
 	local key = friendKey(a, b)
 	local cached = friendCache[key]
-	if cached and os.clock() - cached.at < FRIEND_CACHE then
+	if cached and os.clock() - cached.at < cached.life then
 		return cached.value
 	end
 	local ok, value = pcall(deps.friends, a, b)
 	local answer = ok and value == true
-	friendCache[key] = { value = answer, at = os.clock() }
+	-- a lookup that failed says nothing about the friendship: ask again soon
+	friendCache[key] = {
+		value = answer,
+		at = os.clock(),
+		life = if ok then FRIEND_CACHE else FRIEND_RETRY,
+		a = a,
+		b = b,
+	}
 	return answer
 end
 
@@ -99,7 +111,7 @@ end
 local function knownFriendship(a: number, b: number): boolean?
 	local key = friendKey(a, b)
 	local cached = friendCache[key]
-	if cached and os.clock() - cached.at < FRIEND_CACHE then
+	if cached and os.clock() - cached.at < cached.life then
 		return cached.value
 	end
 	if not friendPending[key] then
@@ -124,6 +136,20 @@ local function teleportParty(launch: QueueBook.Launch): boolean
 		return true
 	end
 
+	local reserved, code, serverId = pcall(function()
+		return TeleportService:ReserveServer(game.PlaceId)
+	end)
+	if not reserved or typeof(code) ~= "string" then
+		warn(`[Hub] could not reserve a kitchen server: {code}`)
+		return false
+	end
+	-- the kitchen server learns who leads from this record: no record, no trip
+	if typeof(serverId) ~= "string" or serverId == "" or not Party.save(serverId, record) then
+		warn("[Hub] could not leave the party's details for its kitchen server")
+		return false
+	end
+
+	-- whoever is still here now (the calls above take a moment)
 	local travellers: { Player } = {}
 	for _, userId in launch.members do
 		local player = Players:GetPlayerByUserId(userId)
@@ -133,17 +159,6 @@ local function teleportParty(launch: QueueBook.Launch): boolean
 	end
 	if #travellers == 0 then
 		return false
-	end
-
-	local reserved, code, serverId = pcall(function()
-		return TeleportService:ReserveServer(game.PlaceId)
-	end)
-	if not reserved or typeof(code) ~= "string" then
-		warn(`[Hub] could not reserve a kitchen server: {code}`)
-		return false
-	end
-	if typeof(serverId) == "string" and serverId ~= "" then
-		Party.save(serverId, record)
 	end
 
 	local options = Instance.new("TeleportOptions")
@@ -177,7 +192,7 @@ local function runLaunch(queues: QueueBook.QueueBook, launch: QueueBook.Launch)
 			local positions = deps.positions()
 			local anyoneLeft = false
 			for _, userId in launch.members do
-				if positions[userId] then
+				if positions[userId] and not stranded[userId] then
 					anyoneLeft = true
 				end
 			end
@@ -196,8 +211,13 @@ local function runLaunch(queues: QueueBook.QueueBook, launch: QueueBook.Launch)
 	end
 
 	-- whoever is still standing here steps off before queueing again
+	local positions = deps.positions()
 	for _, userId in launch.members do
-		sentAway[userId] = launch.padId
+		if positions[userId] then
+			sentAway[userId] = launch.padId
+		end
+		retries[userId] = nil
+		stranded[userId] = nil
 	end
 	queues:finish(launch.padId)
 	publishPad(pad)
@@ -299,17 +319,24 @@ local function requestLock(userId: number, value: boolean)
 		publishPad(pad)
 		return
 	end
-	-- friendships have to be asked for, which yields: collect them, then apply
-	local members = table.clone(pad.members)
+	-- friendships have to be asked for, which yields: collect them, then apply. Chefs
+	-- can join while we ask, so keep going until everyone seated has an answer.
 	task.spawn(function()
 		local friendly: { [number]: boolean } = {}
-		for _, member in members do
-			if member ~= userId then
-				friendly[member] = fetchFriendship(member, userId)
+		while true do
+			local asked = false
+			for _, member in table.clone(pad.members) do
+				if member ~= userId and friendly[member] == nil then
+					friendly[member] = fetchFriendship(member, userId)
+					asked = true
+				end
 			end
-		end
-		if book ~= queues or queues:padOf(userId) ~= pad or not queues:isLeader(userId) then
-			return -- things moved on while we were asking
+			if book ~= queues or queues:padOf(userId) ~= pad or not queues:isLeader(userId) then
+				return -- things moved on while we were asking
+			end
+			if not asked then
+				break
+			end
 		end
 		local _, removed = queues:setFriendsOnly(userId, true, function(member)
 			return friendly[member] == true
@@ -426,16 +453,51 @@ function Hub.init()
 	end)
 
 	Chefs.Left:Connect(function(player)
-		told[player.UserId] = nil
-		sentAway[player.UserId] = nil
-	end)
-
-	TeleportService.TeleportInitFailed:Connect(function(player)
-		if built then
-			sentAway[player.UserId] = nil
-			Net.send(player, "Notice", "launch_failed")
+		local userId = player.UserId
+		told[userId] = nil
+		sentAway[userId] = nil
+		for key, entry in friendCache do
+			if entry.a == userId or entry.b == userId then
+				friendCache[key] = nil
+			end
 		end
 	end)
+
+	-- A teleport that was accepted but then fell through for one chef: try that chef
+	-- again with the same ticket, and if it keeps failing stop holding the pad for them.
+	TeleportService.TeleportInitFailed:Connect(
+		function(player, _result, _message, _placeId, options)
+			local queues = book
+			local userId = player.UserId
+			local pad = queues and queues:padOf(userId)
+			if not built or not pad or pad.state ~= "launching" then
+				return
+			end
+			local used = (retries[userId] or 0) + 1
+			retries[userId] = used
+			if
+				used <= TELEPORT_RETRIES
+				and typeof(options) == "Instance"
+				and options:IsA("TeleportOptions")
+			then
+				task.delay(used * 1.5, function()
+					if player.Parent ~= Players or book ~= queues then
+						return
+					end
+					local sent = pcall(function()
+						return TeleportService:TeleportAsync(game.PlaceId, { player }, options)
+					end)
+					if not sent then
+						stranded[userId] = true
+						Net.send(player, "Notice", "launch_failed")
+					end
+				end)
+				return
+			end
+			stranded[userId] = true
+			Net.send(player, "Notice", "launch_failed")
+		end
+	)
 
 	Mode.Changed:Connect(function(kind)
 		if kind == "hub" then

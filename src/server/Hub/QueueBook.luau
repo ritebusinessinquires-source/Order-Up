@@ -130,8 +130,9 @@ function QueueBook.join(
 	return "ok"
 end
 
--- Removes a chef from their queue. The next chef in line becomes the leader; an empty
--- queue forgets its settings. Anyone stepping out stops a countdown.
+-- Removes a chef from their queue. The next chef in line becomes the leader, with the
+-- friends-only lock off (it was about the old leader's friends); an empty queue forgets
+-- its settings. Anyone stepping out stops a countdown.
 function QueueBook.leave(self: QueueBook, userId: number): Pad?
 	local pad = self:padOf(userId)
 	if not pad then
@@ -146,7 +147,12 @@ function QueueBook.leave(self: QueueBook, userId: number): Pad?
 		if pad.state ~= "launching" then
 			clear(pad)
 		end
-	elseif pad.state == "countdown" then
+		return pad
+	end
+	if index == 1 and pad.state ~= "launching" then
+		pad.friendsOnly = false
+	end
+	if pad.state == "countdown" then
 		pad.state = "open"
 		pad.launchAt = 0
 	end

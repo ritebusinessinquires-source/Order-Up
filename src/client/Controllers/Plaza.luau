@@ -362,6 +362,7 @@ function Plaza.init()
 	Local.onViewport(function(viewport)
 		local fit = Sticker.fit(viewport)
 		Sticker.setFit(hub.root, hub.scale, fit)
+		Sticker.setFit(hub.noticeRoot, hub.noticeScale, fit)
 		HubView.setTopInset(hub, topbarHeight() / fit)
 	end)
 

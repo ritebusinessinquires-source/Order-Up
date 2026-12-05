@@ -62,6 +62,7 @@ export type Model = {
 	best: { [string]: { score: number, stars: number } },
 	leading: boolean, -- is this player the party leader?
 	leaderName: string,
+	gathering: boolean, -- nobody leads yet: the party is still arriving
 	party: { Member }, -- leader first
 	note: string, -- how the round is scaled for this party
 }
@@ -407,6 +408,7 @@ function LobbyView.update(view: View, model: Model)
 
 	view.title.Text = if model.leading
 		then "Pick a kitchen"
+		elseif model.gathering then "Getting the party together"
 		else model.leaderName .. " is picking the kitchen"
 	view.sub.Text = model.note
 
@@ -423,7 +425,9 @@ function LobbyView.update(view: View, model: Model)
 
 	view.start.root.Visible = model.leading
 	view.status.Visible = not model.leading
-	view.status.Text = "Waiting for " .. model.leaderName .. " to start"
+	view.status.Text = if model.gathering
+		then "Waiting for your party to arrive"
+		else "Waiting for " .. model.leaderName .. " to start"
 end
 
 -- Slides the panel in from below, or back out.

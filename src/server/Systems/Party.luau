@@ -3,8 +3,9 @@
 -- opened the queue leads; if they leave, the next chef in queue order takes over.
 --
 -- A queue writes the party to a MemoryStore record keyed by the reserved server it is
--- about to send everyone to; that server reads it back here. If the record cannot be
--- read, whoever has been in the server longest leads.
+-- about to send everyone to; that server reads it back here. Nobody leads until the
+-- whole party has arrived (or a short wait is over), so an early arrival cannot start
+-- without the rest. If the record cannot be read, whoever has been here longest leads.
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,10 +31,15 @@ Party.Changed = Signal.new() :: Signal.Signal<>
 local STORE = "OrderUpParties"
 local RECORD_LIFETIME = 900 -- seconds: far longer than a teleport takes
 local MAX_MEMBERS = 8
+local SAVE_ATTEMPTS = 3
+local LOAD_ATTEMPTS = 4
+local GATHER_TIME = 12 -- seconds a kitchen server waits for the whole party to arrive
 
 local record: Record? = nil
 local leader: Player? = nil
 local order: { Player } = {}
+local gathered = true -- false while a kitchen server is still waiting for its party
+local turnedAway: { [number]: boolean } = {} -- chefs being sent out: not in this party
 
 -- Accepts only a well-formed record; anything else (a stale or foreign value) is ignored.
 local function sanitize(value: unknown): Record?
@@ -46,11 +52,11 @@ local function sanitize(value: unknown): Record?
 		return nil
 	end
 	local list: { number } = {}
-	for index, member in members :: { unknown } do
-		if index > MAX_MEMBERS or typeof(member) ~= "number" then
+	for index, member in members :: { [unknown]: unknown } do
+		if typeof(index) ~= "number" or index > MAX_MEMBERS or typeof(member) ~= "number" then
 			return nil
 		end
-		list[index] = member :: number
+		list[index :: number] = member :: number
 	end
 	if #list == 0 or not table.find(list, raw.leader :: number) then
 		return nil
@@ -79,9 +85,30 @@ local function ordering(): { Player }
 	return list
 end
 
+-- Is every chef named in the party record in this server?
+local function everyoneHere(list: { Player }): boolean
+	local current = record
+	if not current then
+		return false
+	end
+	local present: { [number]: boolean } = {}
+	for _, player in list do
+		present[player.UserId] = true
+	end
+	for _, userId in current.members do
+		if not present[userId] then
+			return false
+		end
+	end
+	return true
+end
+
 local function refresh()
 	local list = ordering()
-	local nextLeader = list[1]
+	if not gathered and everyoneHere(list) then
+		gathered = true
+	end
+	local nextLeader = if gathered then list[1] else nil
 	local changed = nextLeader ~= leader or #list ~= #order
 	if not changed then
 		for index, player in list do
@@ -111,11 +138,6 @@ function Party.order(): { Player }
 	return order
 end
 
-function Party.size(): number
-	local current = record
-	return if current then current.size else 0
-end
-
 -- Adopts a party (called by a queue that launches in place, and by the record loader).
 function Party.begin(value: Record)
 	local clean = sanitize(value)
@@ -131,19 +153,42 @@ function Party.clear()
 end
 
 -- Hub side: leave the party's details where the reserved server will look for them.
+-- Yields. False means the record is not there, and the party should not be sent.
 function Party.save(serverId: string, value: Record): boolean
-	local ok, problem = pcall(function()
-		MemoryStoreService:GetHashMap(STORE):SetAsync(serverId, value, RECORD_LIFETIME)
-	end)
-	if not ok then
-		warn(`[Party] could not save the party for {serverId}: {problem}`)
+	for attempt = 1, SAVE_ATTEMPTS do
+		local ok, problem = pcall(function()
+			MemoryStoreService:GetHashMap(STORE):SetAsync(serverId, value, RECORD_LIFETIME)
+		end)
+		if ok then
+			return true
+		end
+		warn(`[Party] could not save the party for {serverId} (attempt {attempt}): {problem}`)
+		if attempt < SAVE_ATTEMPTS then
+			task.wait(attempt * 0.5)
+		end
 	end
-	return ok
+	return false
+end
+
+-- A kitchen server belongs to the party its queue sent. Anyone else who turns up goes
+-- back to the plaza (or, if that fails, out of the game).
+local function admit(player: Player)
+	local current = record
+	if not current or not Mode.isReserved() or table.find(current.members, player.UserId) then
+		return
+	end
+	turnedAway[player.UserId] = true
+	local ok = pcall(function()
+		return TeleportService:TeleportAsync(game.PlaceId, { player })
+	end)
+	if not ok and player.Parent then
+		player:Kick("This kitchen belongs to another party.")
+	end
 end
 
 local function loadRecord()
 	local serverId = game.PrivateServerId
-	for attempt = 1, 4 do
+	for attempt = 1, LOAD_ATTEMPTS do
 		local ok, value = pcall(function()
 			return MemoryStoreService:GetHashMap(STORE):GetAsync(serverId)
 		end)
@@ -152,12 +197,17 @@ local function loadRecord()
 			if clean then
 				record = clean
 				refresh()
+				for _, player in Chefs.list() do
+					task.spawn(admit, player)
+				end
 				return
 			end
 		else
 			warn(`[Party] reading the party failed (attempt {attempt}): {value}`)
 		end
-		task.wait(attempt * 1.5)
+		if attempt < LOAD_ATTEMPTS then
+			task.wait(attempt * 1.5)
+		end
 	end
 	warn("[Party] no party record for this server; the longest-standing chef leads")
 end
@@ -183,24 +233,59 @@ local function sendHome(player: Player)
 end
 
 function Party.init()
-	Chefs.Joined:Connect(refresh)
-	Chefs.Left:Connect(refresh)
+	Chefs.Joined:Connect(function(player)
+		refresh()
+		task.spawn(admit, player)
+	end)
+	Chefs.Left:Connect(function(player)
+		turnedAway[player.UserId] = nil
+		refresh()
+	end)
 
 	Net.handle("Leave", 0.5, 1, function(player)
 		sendHome(player)
 	end)
+
+	-- a teleport that was accepted but then fell through
+	TeleportService.TeleportInitFailed:Connect(function(player)
+		if Mode.get() ~= "party" then
+			return
+		end
+		if turnedAway[player.UserId] then
+			player:Kick("This kitchen belongs to another party.")
+		else
+			Net.send(player, "Notice", "leave_failed")
+		end
+	end)
 end
 
 function Party.start()
-	refresh()
 	if Mode.isReserved() then
+		-- a kitchen server opened by a queue: hold the lead until the party is together
+		gathered = false
 		task.spawn(loadRecord)
+		task.delay(GATHER_TIME, function()
+			if not gathered then
+				gathered = true
+				refresh()
+			end
+		end)
 	end
+	refresh()
 end
 
 -- For tests and tooling.
 function Party._debug()
-	return { sanitize = sanitize, record = record, sendHome = sendHome }
+	return {
+		sanitize = sanitize,
+		record = record,
+		sendHome = sendHome,
+		-- puts the server in (or out of) the "party still arriving" state
+		setGathered = function(value: boolean)
+			gathered = value
+			refresh()
+		end,
+	}
 end
 
 return Party

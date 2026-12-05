@@ -28,6 +28,8 @@ export type Row = {
 export type View = {
 	root: Frame,
 	scale: UIScale,
+	noticeRoot: Frame, -- its own screen: notices also show outside the plaza
+	noticeScale: UIScale,
 	welcome: Frame,
 	panel: Frame,
 	header: Frame,
@@ -132,7 +134,8 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 
 	-- Short notices ("That table is full") -------------------------------------------
-	local toast = Sticker.frame(root, {
+	local noticeRoot, noticeScale = Sticker.screen(parent, "Notice", 20)
+	local toast = Sticker.frame(noticeRoot, {
 		name = "Toast",
 		size = UDim2.fromOffset(440, 46),
 		position = UDim2.new(0.5, 0, 0, 14),
@@ -284,6 +287,8 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	return {
 		root = root,
 		scale = scale,
+		noticeRoot = noticeRoot,
+		noticeScale = noticeScale,
 		welcome = welcome,
 		panel = panel,
 		header = header,

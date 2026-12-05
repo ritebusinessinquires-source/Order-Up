@@ -548,6 +548,44 @@ do
 	buttons.pick("canyon")
 	buttons.start()
 	check("a follower cannot pick or start", #Net.sent == sentBefore)
+
+	-- nobody leads yet: a fresh kitchen server waits for the whole party to arrive
+	roundState:SetAttribute("Leader", 0)
+	task.wait(0.2)
+	check(
+		"gathering title",
+		lobbyView.title.Text == "Getting the party together",
+		lobbyView.title.Text
+	)
+	check(
+		"gathering status",
+		lobbyView.status.Visible
+			and lobbyView.status.Text == "Waiting for your party to arrive"
+			and not lobbyView.start.root.Visible,
+		lobbyView.status.Text
+	)
+	check(
+		"nobody wears the hat yet",
+		not lobbyView.rows[1].hat.Visible and not lobbyView.rows[2].hat.Visible
+	)
+	buttons.pick("canyon")
+	buttons.start()
+	check("nobody can pick or start while gathering", #Net.sent == sentBefore)
+
+	-- notices reach the screen outside the plaza too
+	Net.sendAll("Notice", "leave_failed")
+	task.wait(0.2)
+	do
+		local hubView = Plaza.view()
+		check(
+			"a failed leave is announced in the kitchen",
+			hubView.noticeRoot.Visible
+				and hubView.toast.Visible
+				and string.find(hubView.toastText.Text, "plaza") ~= nil
+				and not hubView.root.Visible,
+			hubView.toastText.Text
+		)
+	end
 	buttons.leave()
 	check("anyone can leave", Net.sent[#Net.sent].name == "Leave")
 	fakeParty(ME)

@@ -314,7 +314,10 @@ check("the server became a kitchen server", Mode.get() == "party", Mode.get())
 check("plaza removed", workspace:FindFirstChild("Plaza") == nil)
 check("kitchen loaded", workspace:FindFirstChild("Kitchen") ~= nil)
 check("lobby phase", state:GetAttribute("Phase") == "lobby", state:GetAttribute("Phase"))
-check("party size is remembered", Party.size() == 1, Party.size())
+do
+	local record = Party._debug().record
+	check("party is remembered", record ~= nil and record.size == 1 and record.leader == 101)
+end
 check(
 	"party list is published",
 	typeof(HttpService:JSONDecode(state:GetAttribute("Party"))) == "table"
@@ -335,6 +338,19 @@ check("good record", sanitize({ leader = 5, members = { 5, 6 }, size = 2 }) ~= n
 check("leader must be a member", sanitize({ leader = 9, members = { 5, 6 } }) == nil)
 check("members must be numbers", sanitize({ leader = 5, members = { 5, "x" } }) == nil)
 check("junk is ignored", sanitize("hello") == nil and sanitize({}) == nil)
+do
+	local ok, value = pcall(sanitize, { leader = 5, members = { a = 5, b = 6 } })
+	check("a members table that is not a list is refused, not an error", ok and value == nil, value)
+end
+
+-- A fresh kitchen server holds the lead until its party is together
+do
+	local debug = Party._debug()
+	debug.setGathered(false)
+	check("nobody leads while the party gathers", Party.leader() == nil)
+	check("no leader is published", state:GetAttribute("Leader") == 0, state:GetAttribute("Leader"))
+	debug.setGathered(true)
+end
 
 out.failures = failures
 return HttpService:JSONEncode(out)

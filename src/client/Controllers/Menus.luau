@@ -98,6 +98,7 @@ local function refreshLobby()
 		best = State.best(),
 		leading = State.leading(),
 		leaderName = leaderName(),
+		gathering = State.leader() == 0,
 		party = members,
 		note = scalingNote(math.max(1, #members)),
 	})
