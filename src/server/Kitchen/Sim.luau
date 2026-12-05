@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Grid = require(Shared.Util.Grid)
 local Items = require(Shared.Items)
+local Levels = require(Shared.Levels)
 local Recipes = require(Shared.Recipes)
 local Types = require(Shared.Types)
 
@@ -45,7 +46,9 @@ export type Station = {
 	dirty: number, -- dirty plates stacked here (return, sink)
 	user: number?, -- player currently chopping / washing here
 	nextBelt: number?, -- belt: station the item travels to
+	prevBelt: number?, -- belt: station that feeds this one (where items go in reverse)
 	beltClock: number,
+	group: number, -- pass windows: which group this one belongs to
 }
 
 export type PlayerState = {
@@ -63,6 +66,8 @@ export type Listener = {
 	playerChanged: (player: PlayerState) -> (),
 	fx: (name: string, stationId: number?, playerId: number?) -> (),
 	served: (playerId: number, stationId: number, contents: { string }) -> (),
+	-- the kitchen's twist moved to phase `phase`, which lasts another `left` seconds
+	twist: (phase: number, left: number) -> (),
 }
 
 export type Sim = typeof(setmetatable(
@@ -76,6 +81,13 @@ export type Sim = typeof(setmetatable(
 		returns: { number }, -- countdowns for plates on their way back from the dining room
 		rackId: number?,
 		returnId: number?,
+		width: number,
+		byCell: { [number]: Station }, -- z * width + x -> station
+		phase: number, -- where the kitchen's twist is in its cycle (1-based)
+		phaseLeft: number,
+		state: Types.TwistState,
+		slideClock: number,
+		chopSpeed: number, -- multiplier on chopping (boosts)
 	},
 	Sim
 ))
@@ -105,7 +117,19 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		returns = {},
 		rackId = nil :: number?,
 		returnId = nil :: number?,
+		width = parsed.width,
+		byCell = {},
+		phase = 1,
+		phaseLeft = 0,
+		state = Levels.twistState(level, 1),
+		slideClock = 0,
+		chopSpeed = 1,
 	}, Sim)
+
+	local phases = level.twist and level.twist.phases
+	if phases and #phases > 0 then
+		self.phaseLeft = phases[1]
+	end
 
 	for _, cell in parsed.stations do
 		local station: Station = {
@@ -124,9 +148,12 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 			dirty = 0,
 			user = nil,
 			nextBelt = nil,
+			prevBelt = nil,
 			beltClock = 0,
+			group = cell.group,
 		}
 		self.stations[cell.id] = station
+		self.byCell[cell.z * parsed.width + cell.x] = station
 		if cell.kind == "rack" and not self.rackId then
 			self.rackId = cell.id
 			station.clean = level.plates
@@ -142,6 +169,7 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 			local nextCell = Grid.stationAt(parsed, station.x + o.x, station.z + o.z)
 			if nextCell and nextCell.kind == "belt" then
 				station.nextBelt = nextCell.id
+				self.stations[nextCell.id].prevBelt = station.id
 			end
 		end
 	end
@@ -162,7 +190,7 @@ end
 -- What the station is doing right now, how far along it is (0-1), and how fast that
 -- fraction is growing per second. Views replicate this only when it changes and let
 -- clients extrapolate, so progress bars cost no per-frame network traffic.
-function Sim.progressOf(_self: Sim, station: Station): (Mode, number, number)
+function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	local item = station.item
 	if station.kind == "sink" then
 		if station.dirty > 0 then
@@ -181,7 +209,8 @@ function Sim.progressOf(_self: Sim, station: Station): (Mode, number, number)
 	if station.kind == "board" then
 		local chopTime = def.chopTime
 		if chopTime and item.state == "raw" and (station.progress > 0 or station.user) then
-			return "chop", station.progress / chopTime, if station.user then 1 / chopTime else 0
+			local rate = if station.user then self.chopSpeed / chopTime else 0
+			return "chop", station.progress / chopTime, rate
 		end
 		return "idle", 0, 0
 	end
@@ -541,6 +570,11 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	end
 
 	if kind == "pass" then
+		local open = self.state.openGroup
+		if open ~= 0 and station.group ~= open then
+			fx("closed", station.id, playerId)
+			return false
+		end
 		if held and held.kind == "plate" and not held.dirty and #held.contents > 0 then
 			local contents = table.clone(held.contents)
 			destroy(self, held)
@@ -638,7 +672,7 @@ local function stepBoard(self: Sim, station: Station, dt: number)
 		self:stopUse(userId)
 		return
 	end
-	station.progress += dt
+	station.progress += dt * self.chopSpeed
 	if station.progress >= chopTime then
 		item.state = "chopped"
 		station.progress = 0
@@ -671,13 +705,116 @@ local function stepSink(self: Sim, station: Station, dt: number)
 	end
 end
 
+-- Twists ---------------------------------------------------------------------
+
+-- Boards chop `multiplier` times as fast (a party boost).
+function Sim.setChopSpeed(self: Sim, multiplier: number)
+	self.chopSpeed = math.clamp(multiplier, 0.25, 4)
+	for _, station in self.stations do
+		if station.kind == "board" and station.user then
+			self.listener.stationChanged(station)
+		end
+	end
+end
+
+-- Every crate hands its ingredient to the next crate along.
+local function shuffleCrates(self: Sim)
+	local crates: { Station } = {}
+	for _, station in self.stations do
+		if station.kind == "crate" then
+			table.insert(crates, station)
+		end
+	end
+	if #crates < 2 then
+		return
+	end
+	local carried = crates[#crates].ingredient
+	for _, crate in crates do
+		crate.ingredient, carried = carried, crate.ingredient
+		self.listener.stationChanged(crate)
+	end
+	self.listener.fx("shuffle", nil, nil)
+end
+
+-- The twist's cycle moved on a phase: work out what that means for the kitchen.
+local function enterPhase(self: Sim)
+	local twist = self.level.twist
+	if not twist then
+		return
+	end
+	local before = self.state
+	local after = Levels.twistState(self.level, self.phase)
+	self.state = after
+	if twist.kind == "shuffle" then
+		shuffleCrates(self)
+	elseif twist.kind == "reverse" and before.reversed ~= after.reversed then
+		for _, station in self.stations do
+			if station.kind == "belt" then
+				station.beltClock = 0
+			end
+		end
+	elseif twist.kind == "tilt" then
+		self.slideClock = 0
+	end
+	self.listener.twist(self.phase, self.phaseLeft)
+end
+
+-- A leaning deck: loose things on plain counters slide one counter downhill, the one
+-- furthest downhill first so a row of them moves together.
+local function slide(self: Sim, lean: number)
+	local movers: { Station } = {}
+	for _, station in self.stations do
+		if station.kind == "counter" and station.item then
+			table.insert(movers, station)
+		end
+	end
+	table.sort(movers, function(a, b)
+		return if lean > 0 then a.x > b.x else a.x < b.x
+	end)
+	local moved = false
+	for _, station in movers do
+		local downhill = self.byCell[station.z * self.width + station.x + lean]
+		local onMap = station.x + lean >= 0 and station.x + lean < self.width
+		if onMap and downhill and downhill.kind == "counter" and not downhill.item then
+			give(self, station.item :: Item, stationHolder(downhill))
+			moved = true
+		end
+	end
+	if moved then
+		self.listener.fx("slide", nil, nil)
+	end
+end
+
+local function stepTwist(self: Sim, dt: number)
+	local twist = self.level.twist
+	local phases = twist and twist.phases
+	if not phases or #phases == 0 then
+		return
+	end
+	self.phaseLeft -= dt
+	while self.phaseLeft <= 0 do
+		self.phase = self.phase % #phases + 1
+		self.phaseLeft += math.max(phases[self.phase], 0.1)
+		enterPhase(self)
+	end
+	if self.state.tilt ~= 0 then
+		self.slideClock += dt
+		if self.slideClock >= Config.SLIDE_STEP then
+			self.slideClock -= Config.SLIDE_STEP
+			slide(self, self.state.tilt)
+		end
+	end
+end
+
 function Sim.step(self: Sim, dt: number)
+	stepTwist(self, dt)
+
 	-- Belts first, far end to near end is not needed: an item that just arrived has a
 	-- fresh clock, so nothing moves twice in one step.
 	for _, station in self.stations do
 		if station.kind == "belt" and station.item then
 			station.beltClock += dt
-			local nextId = station.nextBelt
+			local nextId = if self.state.reversed then station.prevBelt else station.nextBelt
 			if nextId and station.beltClock >= Config.BELT_STEP then
 				local nextStation = self.stations[nextId]
 				if nextStation.item == nil then

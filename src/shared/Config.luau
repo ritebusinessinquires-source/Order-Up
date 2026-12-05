@@ -21,6 +21,7 @@ return table.freeze({
 	CHOP_TIME = 2.2,
 	WASH_TIME = 2.4,
 	BELT_STEP = 1.1,
+	SLIDE_STEP = 0.8, -- seconds between slides of a loose item on a leaning deck
 	PLATE_RETURN_DELAY = 5,
 	BURN_WARN_AT = 0.45, -- fraction of the burn window when the alarm starts
 

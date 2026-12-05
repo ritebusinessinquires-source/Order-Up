@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Grid = require(Shared.Util.Grid)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -35,6 +36,11 @@ type Loaded = {
 local current: Loaded? = nil
 local active = false
 
+local PORTAL_RADIUS = 1.5 -- studs from the middle of a pad
+-- Chefs who have just come out of a portal must step off the pad before any portal
+-- takes them again, or a two-way pair would bounce them back and forth.
+local spent: { [number]: boolean } = {}
+
 -- Fx names that are only useful server-side or too chatty to broadcast.
 local QUIET_FX: { [string]: boolean } = { belt = true }
 
@@ -53,6 +59,110 @@ local function distanceTo(player: Player, loaded: Loaded, stationId: number): nu
 	end
 	local delta = hrp.Position - hit.Position
 	return Vector3.new(delta.X, 0, delta.Z).Magnitude
+end
+
+-- Twists that move chefs -----------------------------------------------------------------
+
+local function near(parsed: Grid.Parsed, pos: Vector3, x: number, z: number): boolean
+	local centre = Grid.cellToWorld(parsed, x, z)
+	local dx, dz = pos.X - centre.X, pos.Z - centre.Z
+	return dx * dx + dz * dz <= PORTAL_RADIUS * PORTAL_RADIUS
+end
+
+-- Moves a body to the middle of a cell, keeping its height and the way it faces.
+local function moveTo(root: BasePart, parsed: Grid.Parsed, x: number, z: number)
+	local centre = Grid.cellToWorld(parsed, x, z)
+	local cf = root.CFrame
+	local target = CFrame.new(centre.X, cf.Position.Y, centre.Z) * cf.Rotation
+	root.AssemblyLinearVelocity = Vector3.zero
+	local body = root.Parent
+	if body and body:IsA("Model") then
+		body:PivotTo(target)
+	else
+		root.CFrame = target
+	end
+end
+
+-- Portals: stand on a pad and come out of its partner. Returns true if the chef moved.
+local function usePortals(loaded: Loaded, userId: number, root: BasePart): boolean
+	local parsed = loaded.built.parsed
+	local pos = root.Position
+	local onPad = false
+	local entry: Grid.Portal? = nil
+	for _, portal in parsed.portals do
+		if near(parsed, pos, portal.x, portal.z) then
+			onPad = true
+			entry = portal
+		end
+	end
+	for _, landing in parsed.landings do
+		onPad = onPad or near(parsed, pos, landing.x, landing.z)
+	end
+	if not onPad then
+		spent[userId] = nil
+		return false
+	end
+	if not entry or spent[userId] then
+		return false
+	end
+	spent[userId] = true
+	moveTo(root, parsed, entry.toX, entry.toZ)
+	Net.sendAll("Fx", "portal", 0, userId)
+	return true
+end
+
+-- The drawbridge is going up: anyone still on it is set down at the nearer end.
+local function clearBridge(loaded: Loaded, root: BasePart): boolean
+	local parsed = loaded.built.parsed
+	local pos = root.Position
+	local cell = Config.CELL
+	local x = math.floor(pos.X / cell + (parsed.width - 1) / 2 + 0.5)
+	local z = math.floor(pos.Z / cell + (parsed.height - 1) / 2 + 0.5)
+	if Grid.charAt(parsed, x, z) ~= "=" then
+		return false
+	end
+	local best: Grid.Cell? = nil
+	local bestDistance = math.huge
+	for _, deck in parsed.bridge do
+		for _, o in Grid.OFFSET do
+			local nx, nz = deck.x + o.x, deck.z + o.z
+			if Grid.isFloor(parsed, nx, nz) and Grid.charAt(parsed, nx, nz) ~= "=" then
+				local distance = (Grid.cellToWorld(parsed, nx, nz) - pos).Magnitude
+				if distance < bestDistance then
+					best, bestDistance = { x = nx, z = nz }, distance
+				end
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+	moveTo(root, parsed, best.x, best.z)
+	return true
+end
+
+-- A little light of their own, for kitchens where the lights go out.
+local function setGlow(player: Player, on: boolean)
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	local glow = root:FindFirstChild("ChefGlow")
+	if on and not glow then
+		local light = Instance.new("PointLight")
+		light.Name = "ChefGlow"
+		light.Color = Color3.fromRGB(255, 226, 170)
+		light.Brightness = 1.3
+		light.Range = 13
+		light.Shadows = false
+		light.Parent = root
+	elseif not on and glow then
+		glow:Destroy()
+	end
+end
+
+local function hasBlackouts(level: Types.LevelDef): boolean
+	return level.twist ~= nil and level.twist.kind == "blackout"
 end
 
 -- One invisible spawn pad per seat, so the engine itself puts a new body in the right
@@ -128,7 +238,9 @@ function Kitchen.unload()
 	current = nil
 	loaded.view:destroy()
 	loaded.built.model:Destroy()
+	table.clear(spent)
 	for _, player in Players:GetPlayers() do
+		setGlow(player, false)
 		player.RespawnLocation = nil -- the seat pads went with the kitchen
 		player:SetAttribute("Held", "")
 		player:SetAttribute("Using", 0)
@@ -164,6 +276,17 @@ function Kitchen.load(level: Types.LevelDef)
 		served = function(playerId, stationId, contents)
 			Kitchen.Served:Fire(Players:GetPlayerByUserId(playerId), stationId, contents)
 		end,
+		twist = function(state)
+			local loaded = current
+			if loaded and not state.bridgeOpen then
+				for _, player in Chefs.list() do
+					local root = rootOf(player)
+					if root then
+						clearBridge(loaded, root)
+					end
+				end
+			end
+		end,
 	})
 	local sim = Sim.new(level, built.parsed, view:listener())
 	view:bind(sim)
@@ -176,6 +299,7 @@ function Kitchen.load(level: Types.LevelDef)
 		sim:addPlayer(player.UserId)
 		assignPad(player, loaded)
 		Kitchen.place(player)
+		setGlow(player, hasBlackouts(level))
 	end
 end
 
@@ -245,6 +369,7 @@ function Kitchen.init()
 	end)
 
 	Chefs.Left:Connect(function(player)
+		spent[player.UserId] = nil
 		local loaded = current
 		if loaded then
 			loaded.sim:removePlayer(player.UserId)
@@ -262,6 +387,7 @@ function Kitchen.init()
 		if loaded then
 			loaded.sim:addPlayer(player.UserId)
 			loaded.view:reattach(player.UserId)
+			setGlow(player, hasBlackouts(loaded.level))
 		end
 	end)
 end
@@ -269,7 +395,18 @@ end
 function Kitchen.start()
 	RunService.Heartbeat:Connect(function(dt)
 		local loaded = current
-		if not loaded or not active then
+		if not loaded then
+			return
+		end
+		if #loaded.built.parsed.portals > 0 then
+			for _, player in Chefs.list() do
+				local root = rootOf(player)
+				if root then
+					usePortals(loaded, player.UserId, root)
+				end
+			end
+		end
+		if not active then
 			return
 		end
 		-- Chefs who wander off stop chopping / washing.
@@ -288,6 +425,10 @@ end
 -- For tests and tooling.
 function Kitchen._current(): Loaded?
 	return current
+end
+
+function Kitchen._debug()
+	return { usePortals = usePortals, clearBridge = clearBridge }
 end
 
 return Kitchen

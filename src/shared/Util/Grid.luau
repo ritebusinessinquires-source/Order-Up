@@ -14,14 +14,23 @@ export type StationCell = {
 	dir: Dir, -- which way the station faces (toward walkable floor), or belt travel direction
 	ingredient: string, -- crates only, "" otherwise
 	reachable: boolean, -- has a floor cell next to it
+	group: number, -- pass windows only: 1 for "P", 2 for "Q"; 0 otherwise
 }
+
+export type Cell = { x: number, z: number }
+
+-- Step on (x, z) and you come out at (toX, toZ).
+export type Portal = { x: number, z: number, toX: number, toZ: number, oneWay: boolean }
 
 export type Parsed = {
 	width: number,
 	height: number,
 	stations: { StationCell },
-	floor: { { x: number, z: number } },
-	spawns: { { x: number, z: number } },
+	floor: { Cell },
+	spawns: { Cell },
+	bridge: { Cell }, -- drawbridge deck: floor only while the bridge is open
+	portals: { Portal },
+	landings: { Cell }, -- where one-way portals let you out
 	cells: { [number]: string }, -- index z * width + x -> map character
 }
 
@@ -37,6 +46,7 @@ local KIND_BY_CHAR: { [string]: Types.StationKind } = {
 	S = "sink",
 	T = "trash",
 	P = "pass",
+	Q = "pass",
 	[">"] = "belt",
 	["<"] = "belt",
 	["^"] = "belt",
@@ -52,8 +62,12 @@ Grid.OFFSET = table.freeze({
 	W = { x = -1, z = 0 },
 })
 
+-- Floor you can stand on: plain floor, spawns, drawbridge deck and portal pads.
+local FLOOR_CHARS =
+	{ ["."] = true, ["="] = true, ["@"] = true, ["&"] = true, ["{"] = true, ["}"] = true }
+
 local function isFloorChar(ch: string): boolean
-	return ch == "." or (ch >= "1" and ch <= "9")
+	return FLOOR_CHARS[ch] == true or (ch >= "1" and ch <= "9")
 end
 
 function Grid.charAt(parsed: Parsed, x: number, z: number): string
@@ -101,6 +115,9 @@ function Grid.parse(level: Types.LevelDef): Parsed
 		stations = {},
 		floor = {},
 		spawns = {},
+		bridge = {},
+		portals = {},
+		landings = {},
 		cells = {},
 	}
 
@@ -115,7 +132,8 @@ function Grid.parse(level: Types.LevelDef): Parsed
 		end
 	end
 
-	local spawnByNumber: { [number]: { x: number, z: number } } = {}
+	local spawnByNumber: { [number]: Cell } = {}
+	local marks: { [string]: Cell } = {} -- portal pads, by map character
 	for z = 0, height - 1 do
 		for x = 0, width - 1 do
 			local ch = Grid.charAt(parsed, x, z)
@@ -124,6 +142,11 @@ function Grid.parse(level: Types.LevelDef): Parsed
 				local n = tonumber(ch)
 				if n then
 					spawnByNumber[n] = { x = x, z = z }
+				elseif ch == "=" then
+					table.insert(parsed.bridge, { x = x, z = z })
+				elseif ch ~= "." then
+					assert(not marks[ch], `level {level.id}: more than one "{ch}" portal pad`)
+					marks[ch] = { x = x, z = z }
 				end
 			elseif ch ~= " " and ch ~= "~" then
 				local kind = KIND_BY_CHAR[ch]
@@ -156,9 +179,30 @@ function Grid.parse(level: Types.LevelDef): Parsed
 					dir = dir,
 					ingredient = ingredient,
 					reachable = reachable,
+					group = if kind == "pass" then (if ch == "Q" then 2 else 1) else 0,
 				})
 			end
 		end
+	end
+
+	-- "@" and "&" are the two ends of a two-way portal; "{" sends you to "}" and not back.
+	local a, b = marks["@"], marks["&"]
+	assert((a == nil) == (b == nil), `level {level.id}: "@" and "&" portal pads come in pairs`)
+	if a and b then
+		table.insert(parsed.portals, { x = a.x, z = a.z, toX = b.x, toZ = b.z, oneWay = false })
+		table.insert(parsed.portals, { x = b.x, z = b.z, toX = a.x, toZ = a.z, oneWay = false })
+	end
+	local entry, landing = marks["{"], marks["}"]
+	assert(
+		(entry == nil) == (landing == nil),
+		`level {level.id}: a "\{" portal needs a "}" to come out of`
+	)
+	if entry and landing then
+		table.insert(
+			parsed.portals,
+			{ x = entry.x, z = entry.z, toX = landing.x, toZ = landing.z, oneWay = true }
+		)
+		table.insert(parsed.landings, landing)
 	end
 
 	for n = 1, 9 do

@@ -108,7 +108,10 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	crate = function(model, _hit, origin, cell, theme)
 		counter(model, origin, theme.counter, theme.top)
 		Kit.mesh(model, "Crate", V3(3.5, 1.15, 3.5), origin * CFrame.new(0, H + 0.575, 0), C.wood)
-		Food.pile(model, origin * CFrame.new(0, H + 0.3, 0), cell.ingredient)
+		local pile = Instance.new("Model")
+		pile.Name = "Pile"
+		Food.pile(pile, origin * CFrame.new(0, H + 0.3, 0), cell.ingredient)
+		pile.Parent = model
 		return H
 	end,
 
@@ -377,6 +380,19 @@ function Stations.socket(model: Model): CFrame
 	local socketY = model:GetAttribute("SocketY")
 	return Stations.origin(model)
 		* CFrame.new(0, if typeof(socketY) == "number" then socketY else H, 0)
+end
+
+-- A crate now holds something else: swap what is piled in it.
+function Stations.setCrate(model: Model, ingredient: string)
+	local old = model:FindFirstChild("Pile")
+	if old then
+		old:Destroy()
+	end
+	local pile = Instance.new("Model")
+	pile.Name = "Pile"
+	Food.pile(pile, Stations.origin(model) * CFrame.new(0, H + 0.3, 0), ingredient)
+	pile.Parent = model
+	model:SetAttribute("Ingredient", ingredient)
 end
 
 -- Plate stacks on racks, returns and sinks.

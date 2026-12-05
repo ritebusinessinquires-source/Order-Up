@@ -42,7 +42,50 @@ export type RecipeDef = {
 	icon: string,
 }
 
-export type ThemeId = "diner" | "market" | "canyon" | "plaza"
+export type ThemeId =
+	"diner"
+	| "market"
+	| "canyon"
+	| "plaza"
+	| "beach"
+	| "drivein"
+	| "space"
+	| "glacier"
+	| "bistro"
+	| "bamboo"
+	| "harbor"
+	| "castle"
+
+-- What makes a kitchen different from the others.
+--   shuffle   the crates swap what they hold           windows  two passes take turns
+--   portal    the pass is only reached through portals  ice      the floor is slippery
+--   blackout  the lights keep going out                 reverse  the belts change direction
+--   tilt      the deck leans and loose things slide     bridge   a drawbridge opens and shuts
+export type TwistKind =
+	"shuffle"
+	| "windows"
+	| "portal"
+	| "ice"
+	| "blackout"
+	| "reverse"
+	| "tilt"
+	| "bridge"
+
+export type TwistDef = {
+	kind: TwistKind,
+	name: string, -- what the picker calls it
+	hint: string, -- one line of advice
+	phases: { number }?, -- seconds of each phase of its cycle, for twists that keep time
+}
+
+-- What a twist is doing in a given phase of its cycle (see Levels.twistState).
+export type TwistState = {
+	tilt: number, -- -1 leaning west, 0 level, 1 leaning east
+	dark: boolean,
+	bridgeOpen: boolean,
+	reversed: boolean, -- belts run backwards
+	openGroup: number, -- which group of pass windows is serving; 0 = all of them
+}
 
 export type LevelDef = {
 	id: string,
@@ -59,6 +102,7 @@ export type LevelDef = {
 	maxOrders: number,
 	stars: { number },
 	crates: { [string]: string },
+	twist: TwistDef?,
 	map: { string },
 }
 

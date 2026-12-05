@@ -18,7 +18,7 @@ local QueueBook = h.require(h.path("ServerScriptService/Server/Hub").QueueBook)
 local function newSim(levelId)
 	local level = Levels.get(levelId)
 	local parsed = Grid.parse(level)
-	local log = { fx = {}, served = {}, created = 0, removed = 0 }
+	local log = { fx = {}, served = {}, phases = {}, created = 0, removed = 0 }
 	local sim = Sim.new(level, parsed, {
 		itemCreated = function()
 			log.created += 1
@@ -35,6 +35,9 @@ local function newSim(levelId)
 		end,
 		served = function(_, _, contents)
 			table.insert(log.served, contents)
+		end,
+		twist = function(phase)
+			table.insert(log.phases, phase)
 		end,
 	})
 	sim:addPlayer(1)
@@ -89,6 +92,14 @@ for _, level in Levels.list do
 				if Grid.isFloor(parsed, x, z) and not seen[key] then
 					seen[key] = true
 					table.insert(queue, { x = x, z = z })
+				end
+			end
+			-- portals count as a way through
+			for _, portal in parsed.portals do
+				local key = portal.toZ * parsed.width + portal.toX
+				if portal.x == c.x and portal.z == c.z and not seen[key] then
+					seen[key] = true
+					table.insert(queue, { x = portal.toX, z = portal.toZ })
 				end
 			end
 		end
@@ -300,6 +311,206 @@ h.test("belts carry items to the far end and queue up", function()
 	h.truthy(sim:grab(1, last.id), "take from the end")
 	run(sim, Config.BELT_STEP + 0.2)
 	h.truthy(last.item, "queue advanced")
+end)
+
+print("twists")
+h.test("every kitchen past the first three has a twist of its own", function()
+	local seen = {}
+	for _, level in Levels.list do
+		if level.index > 3 then
+			h.truthy(level.twist, level.id .. " has a twist")
+			h.eq(seen[level.twist.kind], nil, level.twist.kind .. " is used once")
+			seen[level.twist.kind] = level.id
+		end
+	end
+	local byDifficulty = { 0, 0, 0 }
+	for _, level in Levels.list do
+		byDifficulty[level.difficulty] += 1
+	end
+	h.truthy(byDifficulty[1] >= 3 and byDifficulty[2] >= 3 and byDifficulty[3] >= 3, "a spread")
+end)
+
+h.test("shuffle: crates pass their ingredient along and nothing is lost", function()
+	local sim, _, log = newSim("beach")
+	local crates = findAll(sim, "crate")
+	local before = {}
+	for index, crate in crates do
+		before[index] = crate.ingredient
+	end
+	run(sim, 19)
+	h.eq(crates[1].ingredient, before[1], "not yet")
+	run(sim, 1.5)
+	h.eq(crates[2].ingredient, before[1], "the first crate's ingredient moved to the second")
+	h.eq(crates[1].ingredient, before[#before], "and the last wrapped round to the first")
+	h.truthy(table.find(log.fx, "shuffle"), "announced")
+	-- a crate hands out what it holds now
+	sim:grab(1, crates[2].id)
+	h.eq(sim:getPlayer(1).held.ingredient, before[1], "grab follows the shuffle")
+	run(sim, 20 * (#crates - 1))
+	for index, crate in crates do
+		h.eq(crate.ingredient, before[index], "back where they started after a full turn")
+	end
+end)
+
+h.test("windows: only the open window takes a dish", function()
+	local sim, _, log = newSim("drivein")
+	local first, second
+	for _, s in sim.stations do
+		if s.kind == "pass" and s.group == 1 then
+			first = first or s
+		elseif s.kind == "pass" and s.group == 2 then
+			second = second or s
+		end
+	end
+	h.truthy(first and second, "two groups of windows")
+	local function dish()
+		sim:grab(1, find(sim, "rack").id)
+		local grill = find(sim, "grill")
+		local board = find(sim, "board")
+		-- a street taco: tortilla + chopped, grilled steak
+		sim:grab(1, find(sim, "crate", "tortilla").id)
+		local plate = sim:getPlayer(1).held
+		h.truthy(plate and #plate.contents == 1, "tortilla straight onto the plate")
+		local spare = find(sim, "counter")
+		sim:grab(1, spare.id)
+		sim:grab(1, find(sim, "crate", "steak").id)
+		sim:grab(1, board.id)
+		sim:use(1, board.id)
+		run(sim, 2.4)
+		sim:grab(1, board.id)
+		sim:grab(1, grill.id)
+		run(sim, 7.2)
+		sim:grab(1, spare.id) -- pick the plate back up
+		sim:grab(1, grill.id) -- steak onto the plate
+		h.eq(#sim:getPlayer(1).held.contents, 2, "taco built")
+	end
+	dish()
+	h.eq(sim.state.openGroup, 1, "window one opens first")
+	h.eq(sim:grab(1, second.id), false, "the shut window refuses")
+	h.truthy(table.find(log.fx, "closed"), "and says so")
+	h.truthy(sim:getPlayer(1).held, "the dish stays in hand")
+	h.truthy(sim:grab(1, first.id), "the open window takes it")
+	h.eq(#log.served, 1, "served")
+	run(sim, 6) -- into the second phase (15 s in total by now)
+	h.eq(sim.state.openGroup, 2, "then they swap")
+end)
+
+h.test("reverse: the belt carries things back the way they came", function()
+	local sim = newSim("bamboo")
+	local start
+	for _, s in sim.stations do
+		if s.kind == "belt" and s.reachable and s.dir == "E" then
+			start = s
+			break
+		end
+	end
+	h.truthy(start, "a belt to load")
+	sim:grab(1, find(sim, "crate", "noodles").id)
+	sim:grab(1, start.id)
+	local item = sim:getPlayer(1).held
+	h.eq(item, nil, "placed")
+	run(sim, Config.BELT_STEP * 3 + 0.3)
+	local forward = sim:getStation(sim:getStation(sim:getStation(start.nextBelt).nextBelt).nextBelt)
+	h.truthy(forward.item, "three cells along after three steps")
+	run(sim, 14 - (Config.BELT_STEP * 3 + 0.3)) -- phase two: reversed
+	h.eq(sim.state.reversed, true, "reversed")
+	local at
+	for _, s in sim.stations do
+		if s.kind == "belt" and s.item then
+			at = s
+		end
+	end
+	run(sim, Config.BELT_STEP + 0.2)
+	h.eq(at.item, nil, "it moved on")
+	h.truthy(sim:getStation(at.prevBelt).item, "to the cell it came from")
+end)
+
+h.test("tilt: loose food slides downhill along the counters and stops at the end", function()
+	local sim, _, log = newSim("harbor")
+	-- the long counter in the middle of the deck
+	local row = {}
+	for _, s in sim.stations do
+		if s.kind == "counter" and s.z == 2 then
+			table.insert(row, s)
+		end
+	end
+	table.sort(row, function(a, b)
+		return a.x < b.x
+	end)
+	h.truthy(#row >= 8, "a long run of counters")
+	local middle = row[4]
+	sim:grab(1, find(sim, "crate", "bun").id)
+	h.truthy(sim:grab(1, middle.id), "bun on the counter")
+	local board = find(sim, "board")
+	sim:grab(1, find(sim, "crate", "lettuce").id)
+	sim:grab(1, board.id)
+
+	-- exact steps: the deck is calm for 7 s, leans east for 6, calm for 7, leans west
+	local function advance(seconds)
+		for _ = 1, math.floor(seconds / 0.05 + 0.5) do
+			sim:step(0.05)
+		end
+	end
+	local slideTime = Config.SLIDE_STEP
+	advance(6.5)
+	h.eq(sim.state.tilt, 0, "calm at first")
+	h.truthy(middle.item, "nothing moves on a level deck")
+	advance(0.5 + slideTime * 2.5) -- two and a half slides into the lean
+	h.eq(sim.state.tilt, 1, "leaning east")
+	h.eq(middle.item, nil, "the bun slid away")
+	h.truthy(row[6].item, "two counters east after two slides")
+	h.truthy(board.item, "things on a board stay put")
+	advance(6 - slideTime * 2.5 + 0.5) -- to the end of the lean and a little beyond
+	h.truthy(row[#row].item, "it stops at the end of the counter")
+	h.truthy(table.find(log.fx, "slide"), "slides are announced")
+	advance(6.5 + slideTime * 3.5) -- the rest of the calm, then three and a half slides west
+	h.eq(sim.state.tilt, -1, "leaning west")
+	h.truthy(row[#row - 3].item, "three counters back west")
+end)
+
+h.test("bridge and blackout keep time", function()
+	local sim, _, log = newSim("castle")
+	h.eq(sim.state.bridgeOpen, true, "the bridge starts down")
+	run(sim, 10.2)
+	h.eq(sim.state.bridgeOpen, false, "up after ten seconds")
+	run(sim, 10)
+	h.eq(sim.state.bridgeOpen, true, "down again")
+	h.eq(#log.phases, 2, "each change is announced")
+
+	local dark = newSim("bistro")
+	h.eq(dark.state.dark, false, "lights on")
+	run(dark, 16.2)
+	h.eq(dark.state.dark, true, "lights out")
+	run(dark, 7)
+	h.eq(dark.state.dark, false, "and back")
+end)
+
+h.test("portals pair up, and one-way portals only go one way", function()
+	local space = Grid.parse(Levels.get("space"))
+	h.eq(#space.portals, 2, "a two-way pair is two doors")
+	h.eq(space.portals[1].toX, space.portals[2].x, "each leads to the other")
+	h.eq(space.portals[2].toX, space.portals[1].x, "and back")
+	h.eq(#space.landings, 0, "no one-way exits")
+
+	local castle = Grid.parse(Levels.get("castle"))
+	h.eq(#castle.portals, 1, "one way in")
+	h.eq(castle.portals[1].oneWay, true, "marked one-way")
+	h.eq(#castle.landings, 1, "one way out")
+	h.eq(#castle.bridge, 5, "a five-plank bridge")
+	local keepSide = castle.portals[1].x > castle.bridge[#castle.bridge].x
+	h.truthy(keepSide, "the way back starts on the far side of the bridge")
+end)
+
+h.test("a chopping boost speeds up the boards", function()
+	local sim = newSim("diner")
+	local board = find(sim, "board")
+	sim:setChopSpeed(1.5)
+	sim:grab(1, find(sim, "crate", "lettuce").id)
+	sim:grab(1, board.id)
+	sim:use(1, board.id)
+	local chopTime = Items.get("lettuce").chopTime
+	run(sim, chopTime / 1.5 + 0.15)
+	h.eq(board.item.state, "chopped", "done in two thirds of the time")
 end)
 
 h.test("a leaving chef returns their plate to circulation", function()

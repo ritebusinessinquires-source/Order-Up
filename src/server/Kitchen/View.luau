@@ -13,6 +13,7 @@ local World = script.Parent.Parent.World
 local Food = require(World.Food)
 local LevelBuilder = require(World.LevelBuilder)
 local Stations = require(World.Stations)
+local Twists = require(World.Twists)
 local Sim = require(script.Parent.Sim)
 
 local View = {}
@@ -24,6 +25,8 @@ export type Host = {
 	setPlayerState: (playerId: number, held: string, using: number) -> (),
 	fx: (name: string, stationId: number, playerId: number) -> (),
 	served: (playerId: number, stationId: number, contents: { string }) -> (),
+	-- the kitchen's twist changed (bridge shut, lights out, ...): chefs may need moving
+	twist: (state: Types.TwistState) -> (),
 }
 
 export type View = typeof(setmetatable(
@@ -187,7 +190,21 @@ local function syncStation(self: View, station: Sim.Station)
 		end
 	elseif kind == "grill" or kind == "pot" then
 		Stations.setHeat(model, mode)
+	elseif kind == "crate" and model:GetAttribute("Ingredient") ~= station.ingredient then
+		Stations.setCrate(model, station.ingredient)
 	end
+end
+
+-- Publishes where the kitchen's twist is in its cycle and moves its parts to match.
+local function syncTwist(self: View, phase: number, left: number, instant: boolean)
+	local sim = self.sim
+	if not sim then
+		return
+	end
+	local model = self.built.model
+	model:SetAttribute("TwistPhase", phase)
+	model:SetAttribute("TwistEndsAt", Workspace:GetServerTimeNow() + left)
+	Twists.apply(self.built.twists, sim.state, instant)
 end
 
 local function syncPlayer(self: View, player: Sim.PlayerState)
@@ -246,6 +263,13 @@ function View.listener(self: View): Sim.Listener
 		served = function(playerId, stationId, contents)
 			self.host.served(playerId, stationId, contents)
 		end,
+		twist = function(phase, left)
+			syncTwist(self, phase, left, false)
+			local sim = self.sim
+			if sim then
+				self.host.twist(sim.state)
+			end
+		end,
 	}
 end
 
@@ -255,6 +279,7 @@ function View.bind(self: View, sim: Sim.Sim)
 	for _, station in sim.stations do
 		syncStation(self, station)
 	end
+	syncTwist(self, sim.phase, sim.phaseLeft, true)
 end
 
 -- A chef got a new body: put whatever they were holding back in their hands.
@@ -286,6 +311,7 @@ end
 
 function View.destroy(self: View)
 	self.sim = nil
+	Twists.destroy(self.built.twists)
 	for _, slide in self.slides do
 		slide:Cancel()
 	end

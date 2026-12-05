@@ -13,6 +13,7 @@ local Types = require(Shared.Types)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Stations = require(script.Parent.Stations)
+local Twists = require(script.Parent.Twists)
 
 local LevelBuilder = {}
 
@@ -22,6 +23,7 @@ export type Built = {
 	items: Folder,
 	spawns: { CFrame },
 	parsed: Grid.Parsed,
+	twists: Twists.Rig,
 }
 
 local C = Palette.food
@@ -46,7 +48,10 @@ local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 		-- one flat collider per run of cells, so chefs never catch on tile seams
 		local runStart: number? = nil
 		for x = 0, parsed.width do
-			local filled = x < parsed.width and not Grid.isVoid(parsed, x, z)
+			-- (drawbridge deck is built separately: it comes and goes)
+			local filled = x < parsed.width
+				and not Grid.isVoid(parsed, x, z)
+				and Grid.charAt(parsed, x, z) ~= "="
 			if filled and not runStart then
 				runStart = x
 			elseif not filled and runStart then
@@ -63,7 +68,7 @@ local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 		end
 
 		for x = 0, parsed.width - 1 do
-			if not Grid.isVoid(parsed, x, z) then
+			if not Grid.isVoid(parsed, x, z) and Grid.charAt(parsed, x, z) ~= "=" then
 				local pos = Grid.cellToWorld(parsed, x, z)
 				local bridge = Grid.isChasmColumn(parsed, x)
 				local color = if bridge
@@ -160,9 +165,10 @@ local function buildRails(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 
 	for _, cell in parsed.floor do
 		local pos = Grid.cellToWorld(parsed, cell.x, cell.z)
+		local deck = Grid.charAt(parsed, cell.x, cell.z) == "=" -- has rails of its own
 		for dir, edge in EDGE do
 			local o = Grid.OFFSET[dir]
-			if Grid.isVoid(parsed, cell.x + o.x, cell.z + o.z) then
+			if not deck and Grid.isVoid(parsed, cell.x + o.x, cell.z + o.z) then
 				local mid = pos + edge.offset
 				local facing = CFrame.lookAt(mid, mid + edge.along)
 				-- invisible wall: tall enough that nothing gets over it
@@ -202,6 +208,7 @@ local function buildScenery(
 	local scenery = Instance.new("Model")
 	scenery.Name = "Scenery"
 	local rng = Random.new(level.index * 977)
+	local scene = theme.scene
 
 	local hx = parsed.width * CELL / 2
 	local hz = parsed.height * CELL / 2
@@ -235,15 +242,40 @@ local function buildScenery(
 			local jitter = V3(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
 			local pos = spot + jitter
 			local far = spot.Z < 0 -- the far side can hold tall things without hiding the kitchen
-			if level.theme == "diner" then
-				if far and index % 4 == 1 then
+			if scene == "garden" then
+				if far and index % 4 == 1 and theme.tables then
 					diningTable(scenery, pos + V3(0, 0, -0.5), theme, 3)
 				elseif far or math.abs(spot.X) > hx then
-					tree(scenery, pos, rng:NextNumber(0.85, 1.15), rgb(88, 186, 108))
+					tree(scenery, pos, rng:NextNumber(0.85, 1.15), theme.foliage)
 				else
-					bush(scenery, pos, rng:NextNumber(0.8, 1.1), rgb(104, 196, 112))
+					bush(
+						scenery,
+						pos,
+						rng:NextNumber(0.8, 1.1),
+						theme.foliage:Lerp(rgb(255, 255, 255), 0.12)
+					)
 				end
-			elseif level.theme == "market" then
+			elseif scene == "space" then
+				if index % 3 == 0 then
+					local crystal = Kit.mesh(
+						scenery,
+						"Cone",
+						V3(1.6, rng:NextNumber(3, 5.5), 1.6),
+						CFrame.new(pos + V3(0, 1.8, 0)) * yaw(rng:NextNumber(0, 90)),
+						theme.accent2,
+						{ material = Enum.Material.Neon, shadow = false }
+					)
+					crystal.Transparency = 0.15
+				else
+					rock(
+						scenery,
+						pos,
+						rng:NextNumber(0.8, 1.4),
+						theme.groundEdge,
+						rng:NextNumber(0, 360)
+					)
+				end
+			elseif scene == "night" then
 				if index % 3 == 0 then
 					lanternPost(
 						scenery,
@@ -290,9 +322,11 @@ local function buildScenery(
 		local radius = rng:NextNumber(hx + 34, hx + 110)
 		local pos =
 			V3(math.cos(angle) * radius, rng:NextNumber(-55, -18), math.sin(angle) * radius * 0.8)
-		if level.theme == "diner" then
+		if scene == "garden" then
 			cloud(scenery, pos, rng:NextNumber(1.2, 2.6), rgb(255, 255, 255))
-		elseif level.theme == "market" then
+		elseif scene == "space" then
+			rock(scenery, pos, rng:NextNumber(2.5, 6), theme.groundEdge, rng:NextNumber(0, 360))
+		elseif scene == "night" then
 			local glow = if i % 2 == 0 then rgb(255, 196, 110) else rgb(255, 120, 150)
 			local orb = Kit.mesh(scenery, "Lantern", V3(5, 6.2, 5), CFrame.new(pos), glow, {
 				material = Enum.Material.Neon,
@@ -312,7 +346,7 @@ local function buildScenery(
 		end
 	end
 
-	if level.theme == "market" then
+	if scene == "night" or scene == "space" then
 		for _ = 1, 70 do
 			local pos = V3(rng:NextNumber(-260, 260), -86, rng:NextNumber(-220, 220))
 			Kit.ball(scenery, rng:NextNumber(0.8, 2), CFrame.new(pos), rgb(255, 244, 200), {
@@ -331,15 +365,25 @@ local function buildScenery(
 		)
 	end
 
+	-- kitchens that sit in water (a beach, a boat, a castle in its moat)
+	local water = theme.water
+	if water then
+		Kit.block(scenery, V3(4000, 1, 4000), CFrame.new(0, -6.5, 0), water, {
+			name = "Water",
+			shadow = false,
+			reflectance = 0.08,
+		})
+	end
+
 	scenery.Parent = model
 end
 
 -- "ORDER UP!" hatch above the pass, facing the kitchen.
-local function buildPassSign(model: Model, parsed: Grid.Parsed, theme: Palette.Theme)
+local function buildPassSign(model: Model, parsed: Grid.Parsed, theme: Palette.Theme, group: number)
 	local sum, count = V3(0, 0, 0), 0
 	local dir: Grid.Dir = "S"
 	for _, station in parsed.stations do
-		if station.kind == "pass" then
+		if station.kind == "pass" and station.group == group then
 			sum += Grid.cellToWorld(parsed, station.x, station.z)
 			count += 1
 			dir = station.dir
@@ -355,7 +399,7 @@ local function buildPassSign(model: Model, parsed: Grid.Parsed, theme: Palette.T
 	local width = count * CELL + 1.2
 
 	local sign = Instance.new("Model")
-	sign.Name = "PassSign"
+	sign.Name = "PassSign" .. group
 	for _, side in { -1, 1 } do
 		Kit.mesh(
 			sign,
@@ -482,7 +526,8 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	buildGround(model, parsed, theme)
 	buildRails(model, parsed, theme)
 	buildScenery(model, parsed, level, theme)
-	buildPassSign(model, parsed, theme)
+	buildPassSign(model, parsed, theme, 1)
+	buildPassSign(model, parsed, theme, 2)
 
 	local stationFolder = Instance.new("Folder")
 	stationFolder.Name = "Stations"
@@ -498,6 +543,8 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 		)
 	end
 
+	local twists = Twists.build(model, parsed, level, theme, stations)
+
 	local items = Instance.new("Folder")
 	items.Name = "Items"
 	items.Parent = model
@@ -511,7 +558,14 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	LevelBuilder.applyLighting(theme)
 	model.Parent = parent
 
-	return { model = model, stations = stations, items = items, spawns = spawns, parsed = parsed }
+	return {
+		model = model,
+		stations = stations,
+		items = items,
+		spawns = spawns,
+		parsed = parsed,
+		twists = twists,
+	}
 end
 
 return LevelBuilder
