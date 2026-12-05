@@ -103,6 +103,13 @@ Palette.food = table.freeze({
 	ember = rgb(255, 120, 40),
 })
 
+-- Lighting values are calibrated against a capture of the diner in the live client. With
+-- the sun nearly overhead, an upward face renders at about
+--   albedo * (ambient share + 0.93 * sun share)
+-- and the original numbers (brightness 2.6, ambient ~155) put that at ~1.5, clipping every
+-- floor and counter top to white, while camera-facing sides sat at ~0.97. These aim for
+-- ~0.95 on tops and ~0.72 on sides. Lower suns light west faces hardest, hence the earlier
+-- clock times than "dusk" would suggest; the colour grade carries the mood instead.
 local THEMES: { [Types.ThemeId]: Theme } = {
 	diner = {
 		floorA = rgb(255, 244, 222),
@@ -119,13 +126,13 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 		signature = rgb(236, 96, 88),
 		lighting = {
 			clockTime = 13.4,
-			brightness = 2.6,
-			ambient = rgb(150, 146, 160),
-			outdoorAmbient = rgb(160, 158, 170),
+			brightness = 1.2,
+			ambient = rgb(120, 116, 122),
+			outdoorAmbient = rgb(128, 126, 132),
 			colorShiftTop = rgb(255, 244, 220),
-			exposure = 0.05,
-			saturation = 0.18,
-			contrast = 0.06,
+			exposure = 0,
+			saturation = 0.16,
+			contrast = 0.04,
 			tint = rgb(255, 252, 246),
 			haze = 0.6,
 			hazeColor = rgb(214, 238, 250),
@@ -147,14 +154,14 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 		-- Dusk, not night: the sun stays up so the kitchen keeps its shadows and
 		-- reads clearly, and the colour grade supplies the evening mood.
 		lighting = {
-			clockTime = 15.6,
-			brightness = 2.0,
-			ambient = rgb(156, 142, 200),
-			outdoorAmbient = rgb(150, 138, 196),
+			clockTime = 15.0,
+			brightness = 1.3,
+			ambient = rgb(117, 107, 150),
+			outdoorAmbient = rgb(112, 104, 147),
 			colorShiftTop = rgb(214, 188, 255),
-			exposure = 0.05,
-			saturation = 0.2,
-			contrast = 0.08,
+			exposure = 0,
+			saturation = 0.18,
+			contrast = 0.05,
 			tint = rgb(240, 232, 255),
 			haze = 1.4,
 			hazeColor = rgb(96, 78, 150),
@@ -174,14 +181,14 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 		rail = rgb(160, 104, 64),
 		signature = rgb(232, 138, 72),
 		lighting = {
-			clockTime = 16.2,
-			brightness = 2.7,
-			ambient = rgb(170, 140, 130),
-			outdoorAmbient = rgb(176, 150, 140),
+			clockTime = 14.8,
+			brightness = 1.3,
+			ambient = rgb(122, 101, 94),
+			outdoorAmbient = rgb(127, 108, 101),
 			colorShiftTop = rgb(255, 206, 150),
-			exposure = 0.05,
-			saturation = 0.2,
-			contrast = 0.06,
+			exposure = 0,
+			saturation = 0.18,
+			contrast = 0.04,
 			tint = rgb(255, 246, 236),
 			haze = 0.8,
 			hazeColor = rgb(255, 214, 180),

@@ -47,21 +47,21 @@
     "Lighting": {
       "$properties": {
         "Ambient": [
-          0.55,
-          0.52,
-          0.6
+          0.47,
+          0.455,
+          0.48
         ],
         "OutdoorAmbient": [
-          0.6,
-          0.58,
-          0.62
+          0.5,
+          0.495,
+          0.52
         ],
-        "Brightness": 2.4,
-        "ClockTime": 13.2,
+        "Brightness": 1.2,
+        "ClockTime": 13.4,
         "GeographicLatitude": 28,
         "GlobalShadows": true,
-        "EnvironmentDiffuseScale": 0.6,
-        "EnvironmentSpecularScale": 0.4,
+        "EnvironmentDiffuseScale": 0.4,
+        "EnvironmentSpecularScale": 0.25,
         "ShadowSoftness": 0.6
       }
     },

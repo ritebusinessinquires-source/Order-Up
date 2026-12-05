@@ -543,8 +543,8 @@ function LevelBuilder.applyLighting(theme: Palette.Theme)
 	Lighting.ExposureCompensation = look.exposure
 	Lighting.GlobalShadows = true
 	Lighting.ShadowSoftness = 0.55
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.35
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.EnvironmentSpecularScale = 0.25
 	Lighting.FogEnd = 100000
 
 	local grade: ColorCorrectionEffect = effect("ColorCorrectionEffect", "OrderUpGrade")
@@ -553,12 +553,12 @@ function LevelBuilder.applyLighting(theme: Palette.Theme)
 	grade.TintColor = look.tint
 
 	local bloom: BloomEffect = effect("BloomEffect", "OrderUpBloom")
-	bloom.Intensity = 0.35
+	bloom.Intensity = 0.25
 	bloom.Size = 22
 	bloom.Threshold = 1.6
 
 	local atmosphere: Atmosphere = effect("Atmosphere", "OrderUpAir")
-	atmosphere.Density = 0.16
+	atmosphere.Density = 0.1 -- the camera sits ~100 studs back: more than this greys the kitchen
 	atmosphere.Offset = 0.3
 	atmosphere.Color = look.hazeColor
 	atmosphere.Decay = look.hazeColor
