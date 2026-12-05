@@ -1,0 +1,84 @@
+{
+  "name": "OrderUp",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Assets": {
+        "$className": "Folder",
+        "MeshKit": {
+          "$path": "assets/roblox/MeshKit.rbxm"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterUseJumpPower": true,
+        "CharacterJumpPower": 0,
+        "CharacterWalkSpeed": 19,
+        "EnableMouseLockOption": false,
+        "CameraMaxZoomDistance": 60,
+        "AutoJumpEnabled": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": true,
+        "RespawnTime": 1
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [
+          0.55,
+          0.52,
+          0.6
+        ],
+        "OutdoorAmbient": [
+          0.6,
+          0.58,
+          0.62
+        ],
+        "Brightness": 2.4,
+        "ClockTime": 13.2,
+        "GeographicLatitude": 28,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.4,
+        "ShadowSoftness": 0.6
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
+    "ServerStorage": {
+      "Dev": {
+        "$path": "src/dev"
+      }
+    }
+  }
+}

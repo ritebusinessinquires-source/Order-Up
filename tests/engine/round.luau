@@ -1,0 +1,172 @@
+-- Engine check (python3 tools/oc.py run tests/engine/round.luau): boots the real server
+-- systems in a headless session and walks one round: lobby -> countdown -> service
+-- (cook and serve the first order through the real Sim/View/OrderBook) -> results.
+-- There are no players in a Luau Execution session, so the round is driven through
+-- Round._debug() rather than through remotes.
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Shared = ReplicatedStorage.Shared
+local Server = ServerScriptService.Server
+local Items = require(Shared.Items)
+local Levels = require(Shared.Levels)
+local Net = require(Shared.Net)
+local Recipes = require(Shared.Recipes)
+
+local failures = {}
+local function check(label, ok, detail)
+	if not ok then
+		table.insert(failures, label .. (if detail then ": " .. tostring(detail) else ""))
+	end
+end
+
+Net.setup()
+local systems = {}
+for _, name in { "Chefs", "Data", "Kitchen", "Round" } do
+	systems[name] = require(Server.Systems[name])
+end
+for _, name in { "Chefs", "Data", "Kitchen", "Round" } do
+	systems[name].init()
+end
+-- Round.start() is skipped: its Heartbeat sends an empty server back to the lobby.
+for _, name in { "Chefs", "Data", "Kitchen" } do
+	task.spawn(systems[name].start)
+end
+local Round, Kitchen = systems.Round, systems.Kitchen
+
+local beats = 0
+local conn = RunService.Heartbeat:Connect(function()
+	beats += 1
+end)
+task.wait(0.5)
+conn:Disconnect()
+
+local state = ReplicatedStorage:FindFirstChild("RoundState")
+check("RoundState folder", state ~= nil)
+local remotes = {}
+for _, d in ReplicatedStorage:GetDescendants() do
+	if d:IsA("RemoteEvent") then
+		table.insert(remotes, d.Name)
+	end
+end
+table.sort(remotes)
+
+Round._debug().toLobby()
+check("lobby phase", state:GetAttribute("Phase") == "lobby", state:GetAttribute("Phase"))
+check("practice kitchen active", workspace.Kitchen:GetAttribute("Active") == true)
+
+local out = { beats = beats, remotes = remotes, levels = {} }
+
+local function find(sim, kind, ingredient)
+	for _, s in sim.stations do
+		if s.kind == kind and s.reachable and (not ingredient or s.ingredient == ingredient) then
+			return s
+		end
+	end
+	error("no " .. kind .. " " .. tostring(ingredient))
+end
+local function run(sim, seconds)
+	local t = 0
+	while t < seconds do
+		sim:step(0.05)
+		t += 0.05
+	end
+end
+
+for _, level in Levels.list do
+	local dbg = Round._debug()
+	dbg.beginRound(level)
+	check(
+		level.id .. " countdown",
+		state:GetAttribute("Phase") == "countdown",
+		state:GetAttribute("Phase")
+	)
+	check(level.id .. " kitchen frozen", workspace.Kitchen:GetAttribute("Active") == false)
+	check(level.id .. " level attr", workspace.Kitchen:GetAttribute("LevelId") == level.id)
+	dbg.startService()
+	check(level.id .. " playing", state:GetAttribute("Phase") == "playing")
+
+	local book = Round._debug().book
+	local loaded = Kitchen._current()
+	local sim = loaded.sim
+	sim:addPlayer(1)
+	-- first order shows up after the opening delay
+	local events = {}
+	for _ = 1, 60 do
+		for _, e in book:step(0.05) do
+			table.insert(events, e.kind .. ":" .. e.order.recipe)
+		end
+	end
+	check(level.id .. " first order", #book.orders >= 1, #book.orders)
+
+	local served = {}
+	for round = 1, 2 do
+		local order = book.orders[1]
+		if not order then
+			break
+		end
+		local recipe = Recipes.get(order.recipe)
+		local rack = find(sim, "rack")
+		check(level.id .. " plate", sim:grab(1, rack.id))
+		local spot = find(sim, "counter")
+		check(level.id .. " plate down", sim:grab(1, spot.id))
+		for _, part in recipe.parts do
+			local def = Items.get(part)
+			check(level.id .. " take " .. part, sim:grab(1, find(sim, "crate", part).id))
+			if def.chopTime then
+				local board = find(sim, "board")
+				sim:grab(1, board.id)
+				sim:use(1, board.id)
+				run(sim, def.chopTime + 0.3)
+				sim:grab(1, board.id)
+			end
+			if def.cook then
+				local cooker = find(sim, def.cook.station)
+				sim:grab(1, cooker.id)
+				run(sim, def.cook.time + 0.3)
+				sim:grab(1, cooker.id)
+			end
+			check(level.id .. " plate " .. part, sim:grab(1, spot.id))
+		end
+		check(level.id .. " lift dish", sim:grab(1, spot.id))
+		local before = book.score
+		check(level.id .. " serve", sim:grab(1, find(sim, "pass").id))
+		table.insert(served, { recipe = order.recipe, gained = book.score - before })
+		check(level.id .. " scored", book.score > before, book.score)
+		for _ = 1, 140 do
+			book:step(0.05)
+		end
+		run(sim, 7) -- plate comes back
+	end
+
+	check(
+		level.id .. " score attr",
+		state:GetAttribute("Score") == book.score,
+		state:GetAttribute("Score")
+	)
+	local rack = find(sim, "rack")
+	local plateInfo = { clean = rack.clean, dirty = rack.dirty }
+	for _, s in sim.stations do
+		if s.kind == "return" then
+			plateInfo.returned = s.dirty
+		end
+	end
+
+	dbg.finish()
+	check(level.id .. " results phase", state:GetAttribute("Phase") == "results")
+	local results = HttpService:JSONDecode(state:GetAttribute("Results"))
+	out.levels[level.id] = {
+		served = served,
+		results = results,
+		thresholds = HttpService:JSONDecode(state:GetAttribute("Thresholds")),
+		plates = plateInfo,
+		events = events,
+	}
+end
+
+Round._debug().toLobby()
+check("back to lobby", state:GetAttribute("Phase") == "lobby")
+out.failures = failures
+return out

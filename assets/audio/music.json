@@ -1,0 +1,11 @@
+{
+	"title": "Short Order Shuffle",
+	"file": "music.ogg",
+	"length": 45.0,
+	"bpm": 128,
+	"key": "C major",
+	"bars": 24,
+	"form": "A(8) A'(8) B(8)",
+	"loop": true,
+	"volume": 0.3
+}

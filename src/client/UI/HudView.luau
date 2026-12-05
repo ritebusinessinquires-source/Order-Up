@@ -1,0 +1,476 @@
+--!strict
+-- The in-round heads-up display: order rail, score with star progress, clock, streak
+-- chip, centre banner and the control hints. Builds instances and exposes small update
+-- functions; the Hud controller decides when to call them.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Palette = require(Shared.Palette)
+local Types = require(Shared.Types)
+local Sticker = require(script.Parent.Sticker)
+local Ticket = require(script.Parent.Ticket)
+
+local HudView = {}
+
+local UI = Palette.ui
+local MARGIN = 16
+
+export type Hint = { key: string, text: string }
+
+export type View = {
+	root: Frame,
+	scale: UIScale,
+	topInset: number,
+	roundVisible: boolean,
+	rail: Frame,
+	tickets: { [number]: Ticket.Ticket },
+	scoreCard: Frame,
+	scoreLabel: TextLabel,
+	starBar: Sticker.Bar,
+	stars: { ImageLabel },
+	shownScore: number,
+	streakChip: Frame,
+	streakLabel: TextLabel,
+	timerCard: Frame,
+	timerFace: Frame,
+	timerLabel: TextLabel,
+	music: Sticker.Button,
+	banner: TextLabel,
+	bannerSub: TextLabel,
+	bannerScale: UIScale,
+	hints: Frame,
+	bannerToken: number,
+}
+
+local function formatClock(seconds: number): string
+	local whole = math.max(0, math.ceil(seconds))
+	return string.format("%d:%02d", whole // 60, whole % 60)
+end
+
+function HudView.build(parent: Instance?): View
+	local root, scale = Sticker.screen(parent, "Hud")
+
+	-- Score -----------------------------------------------------------------------
+	local scoreCard, scoreFace = Sticker.card(root, {
+		name = "Score",
+		size = UDim2.fromOffset(214, 92),
+		position = UDim2.fromOffset(MARGIN, MARGIN),
+		radius = 16,
+	})
+	Sticker.icon(scoreFace, "coin", {
+		name = "Coin",
+		size = UDim2.fromOffset(40, 40),
+		position = UDim2.fromOffset(10, 6),
+		z = 3,
+	})
+	local scoreLabel = Sticker.text(scoreFace, {
+		name = "Value",
+		text = "0",
+		size = UDim2.fromOffset(150, 40),
+		position = UDim2.fromOffset(56, 6),
+		textSize = 36,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+	local starBar = Sticker.bar(scoreFace, {
+		name = "StarBar",
+		size = UDim2.fromOffset(182, 10),
+		position = UDim2.fromOffset(14, 64),
+		fillColor = UI.sun,
+		z = 3,
+	})
+	local stars: { ImageLabel } = {}
+	for index = 1, 3 do
+		stars[index] = Sticker.icon(starBar.root, "star_empty", {
+			name = "Star" .. index,
+			size = UDim2.fromOffset(26, 26),
+			position = UDim2.fromScale(index / 3, 0.5),
+			anchor = Vector2.new(0.5, 0.5),
+			z = 6,
+		})
+	end
+
+	local streakChip, streakFace = Sticker.card(root, {
+		name = "Streak",
+		size = UDim2.fromOffset(150, 40),
+		position = UDim2.fromOffset(MARGIN, MARGIN + 100),
+		color = UI.tomato,
+		radius = 18,
+		depth = 4,
+		visible = false,
+	})
+	Sticker.icon(streakFace, "flame", {
+		name = "Flame",
+		size = UDim2.fromOffset(28, 28),
+		position = UDim2.fromOffset(8, 4),
+		z = 3,
+	})
+	local streakLabel = Sticker.text(streakFace, {
+		name = "Value",
+		text = "",
+		size = UDim2.new(1, -44, 1, 0),
+		position = UDim2.fromOffset(40, 0),
+		textSize = 20,
+		textColor = UI.white,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+
+	-- Clock -----------------------------------------------------------------------
+	local timerCard, timerFace = Sticker.card(root, {
+		name = "Timer",
+		size = UDim2.fromOffset(156, 66),
+		position = UDim2.new(1, -MARGIN, 0, MARGIN),
+		anchor = Vector2.new(1, 0),
+		radius = 16,
+	})
+	Sticker.icon(timerFace, "clock", {
+		name = "Clock",
+		size = UDim2.fromOffset(40, 40),
+		position = UDim2.fromOffset(10, 10),
+		z = 3,
+	})
+	local timerLabel = Sticker.text(timerFace, {
+		name = "Value",
+		text = "0:00",
+		size = UDim2.fromOffset(96, 60),
+		position = UDim2.fromOffset(54, 0),
+		textSize = 34,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+
+	local music = Sticker.button(root, {
+		name = "Music",
+		size = UDim2.fromOffset(48, 50),
+		position = UDim2.new(1, -MARGIN, 0, MARGIN + 76),
+		anchor = Vector2.new(1, 0),
+		color = UI.paper,
+		icon = "music_on",
+		iconSize = 30,
+		radius = 14,
+		depth = 5,
+	})
+
+	-- Order rail ------------------------------------------------------------------
+	local rail = Sticker.frame(root, {
+		name = "Rail",
+		size = UDim2.new(1, -2 * (214 + MARGIN * 2), 0, Ticket.HEIGHT + 14),
+		position = UDim2.new(0.5, 0, 0, 2),
+		anchor = Vector2.new(0.5, 0),
+	})
+	Sticker.list(
+		rail,
+		Enum.FillDirection.Horizontal,
+		8,
+		Enum.HorizontalAlignment.Center,
+		Enum.VerticalAlignment.Top
+	)
+	-- the wire the tickets hang from
+	local wire = Sticker.frame(root, {
+		name = "Wire",
+		size = UDim2.new(1, -2 * (214 + MARGIN * 2) - 40, 0, 5),
+		position = UDim2.new(0.5, 0, 0, 9),
+		anchor = Vector2.new(0.5, 0),
+		color = UI.ink,
+	})
+	Sticker.corner(wire, 3)
+
+	-- Banner ----------------------------------------------------------------------
+	local banner = Sticker.text(root, {
+		name = "Banner",
+		text = "",
+		size = UDim2.new(1, 0, 0, 130),
+		position = UDim2.fromScale(0.5, 0.4),
+		anchor = Vector2.new(0.5, 0.5),
+		textSize = 110,
+		textColor = UI.white,
+		font = Sticker.TITLE,
+		outline = 7,
+		z = 20,
+		visible = false,
+	})
+	local bannerScale = Instance.new("UIScale")
+	bannerScale.Parent = banner
+	local bannerSub = Sticker.text(banner, {
+		name = "Sub",
+		text = "",
+		size = UDim2.new(1, 0, 0, 40),
+		position = UDim2.new(0.5, 0, 1, 4),
+		anchor = Vector2.new(0.5, 0),
+		textSize = 30,
+		textColor = UI.sun,
+		font = Sticker.TITLE,
+		outline = 4,
+		z = 20,
+	})
+
+	-- Control hints -----------------------------------------------------------------
+	local hints = Sticker.frame(root, {
+		name = "Hints",
+		size = UDim2.fromOffset(600, 40),
+		position = UDim2.new(0, MARGIN, 1, -MARGIN),
+		anchor = Vector2.new(0, 1),
+	})
+	Sticker.list(
+		hints,
+		Enum.FillDirection.Horizontal,
+		8,
+		Enum.HorizontalAlignment.Left,
+		Enum.VerticalAlignment.Bottom
+	)
+
+	return {
+		root = root,
+		scale = scale,
+		topInset = 0,
+		roundVisible = true,
+		rail = rail,
+		tickets = {},
+		scoreCard = scoreCard,
+		scoreLabel = scoreLabel,
+		starBar = starBar,
+		stars = stars,
+		shownScore = 0,
+		streakChip = streakChip,
+		streakLabel = streakLabel,
+		timerCard = timerCard,
+		timerFace = timerFace,
+		timerLabel = timerLabel,
+		music = music,
+		banner = banner,
+		bannerSub = bannerSub,
+		bannerScale = bannerScale,
+		hints = hints,
+		bannerToken = 0,
+	}
+end
+
+-- Shows the round widgets (score, clock, rail) or hides them for the lobby.
+function HudView.setRoundVisible(view: View, visible: boolean)
+	view.scoreCard.Visible = visible
+	view.timerCard.Visible = visible
+	view.rail.Visible = visible
+	local wire = view.root:FindFirstChild("Wire")
+	if wire and wire:IsA("GuiObject") then
+		wire.Visible = visible
+	end
+	if not visible then
+		view.streakChip.Visible = false
+	end
+	-- In the lobby the bottom of the screen belongs to the kitchen picker, and the
+	-- score corner is free: the control legend moves up there.
+	view.roundVisible = visible
+	-- the music button drops below the clock while a round is on, and takes its corner otherwise
+	view.music.root.Position = UDim2.new(1, -MARGIN, 0, if visible then MARGIN + 76 else MARGIN)
+	view.hints.AnchorPoint = if visible then Vector2.new(0, 1) else Vector2.zero
+	view.hints.Position = if visible
+		then UDim2.new(0, MARGIN, 1, -MARGIN)
+		else UDim2.fromOffset(MARGIN, MARGIN + view.topInset)
+	local layout = view.hints:FindFirstChildOfClass("UIListLayout")
+	if layout then
+		layout.VerticalAlignment = if visible
+			then Enum.VerticalAlignment.Bottom
+			else Enum.VerticalAlignment.Top
+	end
+end
+
+-- Roblox keeps its own buttons in the top-left corner. `inset` is how far down they
+-- reach, in this view's own (scaled) units: the score corner starts below them.
+function HudView.setTopInset(view: View, inset: number)
+	view.topInset = inset
+	view.scoreCard.Position = UDim2.fromOffset(MARGIN, MARGIN + inset)
+	view.streakChip.Position = UDim2.fromOffset(MARGIN, MARGIN + inset + 100)
+	if not view.roundVisible then
+		view.hints.Position = UDim2.fromOffset(MARGIN, MARGIN + inset)
+	end
+end
+
+function HudView.setScore(view: View, score: number, thresholds: { number })
+	if score ~= view.shownScore then
+		local gained = score > view.shownScore
+		view.shownScore = score
+		view.scoreLabel.Text = tostring(score)
+		if gained then
+			Sticker.pop(view.scoreLabel, 1.25)
+		end
+	end
+	local top = thresholds[#thresholds] or 1
+	view.starBar.set(score / math.max(top, 1), UI.sun)
+	for index, star in view.stars do
+		local need = thresholds[index]
+		if need then
+			star.Position = UDim2.fromScale(math.clamp(need / math.max(top, 1), 0, 1), 0.5)
+			local earned = score >= need
+			local name = if earned then "star_full" else "star_empty"
+			if star:GetAttribute("Icon") ~= name then
+				Sticker.setIcon(star, name)
+				if earned then
+					Sticker.pop(star, 1.8)
+				end
+			end
+		end
+	end
+end
+
+function HudView.setStreak(view: View, streak: number)
+	local shown = streak >= 2
+	if shown then
+		local bonus = Config.STREAK_STEP * math.min(streak, Config.STREAK_MAX)
+		view.streakLabel.Text = string.format("x%d  +%d%%", streak, math.floor(bonus * 100 + 0.5))
+		if not view.streakChip.Visible then
+			Sticker.pop(view.streakChip, 1.3)
+		end
+	end
+	view.streakChip.Visible = shown
+end
+
+function HudView.setTimer(view: View, seconds: number, now: number)
+	view.timerLabel.Text = formatClock(seconds)
+	local low = seconds <= Config.TIME_LOW and seconds > 0
+	local pulse = low and (now % 1) < 0.5
+	view.timerFace.BackgroundColor3 = if pulse then UI.tomato else UI.paper
+	view.timerLabel.TextColor3 = if pulse then UI.white else UI.ink
+end
+
+-- Brings the rail in line with the server's open orders. Returns how many tickets
+-- were added (so the caller can decide whether to make a sound).
+function HudView.syncOrders(view: View, orders: { Types.OrderView }): number
+	local open: { [number]: boolean } = {}
+	local added = 0
+	for _, order in orders do
+		open[order.id] = true
+		local ticket = view.tickets[order.id]
+		if ticket then
+			ticket.expiresAt = order.expiresAt
+			ticket.duration = order.duration
+		else
+			local created =
+				Ticket.new(view.rail, order.id, order.recipe, order.duration, order.expiresAt)
+			view.tickets[order.id] = created
+			Ticket.enter(created)
+			added += 1
+		end
+	end
+	for id, ticket in view.tickets do
+		if not open[id] then
+			view.tickets[id] = nil
+			Ticket.close(ticket, "gone")
+		end
+	end
+	return added
+end
+
+-- An order was resolved: colour its ticket before the next sync removes it.
+function HudView.resolveOrder(view: View, orderId: number, verdict: "served" | "expired")
+	local ticket = view.tickets[orderId]
+	if ticket then
+		view.tickets[orderId] = nil
+		Ticket.close(ticket, verdict)
+	end
+end
+
+function HudView.tick(view: View, now: number)
+	for _, ticket in view.tickets do
+		Ticket.update(ticket, now)
+	end
+end
+
+-- Big centre lettering ("3", "Order up!", "Time!"). Replaces any banner still showing.
+function HudView.showBanner(view: View, text: string, sub: string?, color: Color3?, hold: number?)
+	view.bannerToken += 1
+	local token = view.bannerToken
+	local banner = view.banner
+	banner.Text = text
+	banner.TextColor3 = color or UI.white
+	banner.TextTransparency = 0
+	view.bannerSub.Text = sub or ""
+	view.bannerSub.TextTransparency = 0
+	banner.Visible = true
+	for _, label in { banner, view.bannerSub } do
+		local stroke = label:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Transparency = 0
+		end
+	end
+	view.bannerScale.Scale = 0.3
+	Sticker.tween(view.bannerScale, Sticker.POP, { Scale = 1 })
+	task.delay(hold or 0.8, function()
+		if view.bannerToken ~= token then
+			return
+		end
+		for _, label in { banner, view.bannerSub } do
+			Sticker.tween(label, Sticker.SMOOTH, { TextTransparency = 1 })
+			local stroke = label:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				Sticker.tween(stroke, Sticker.SMOOTH, { Transparency = 1 })
+			end
+		end
+		task.delay(0.32, function()
+			if view.bannerToken == token then
+				banner.Visible = false
+			end
+		end)
+	end)
+end
+
+-- Bottom-left legend: one chip per control. An empty list hides it (touch devices).
+function HudView.setHints(view: View, list: { Hint })
+	for _, child in view.hints:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	for index, hint in list do
+		local chip, face = Sticker.card(view.hints, {
+			name = "Hint" .. index,
+			size = UDim2.fromOffset(0, 36),
+			radius = 12,
+			depth = 4,
+			stroke = 2.5,
+			order = index,
+		})
+		chip.AutomaticSize = Enum.AutomaticSize.X
+		Sticker.list(
+			face,
+			Enum.FillDirection.Horizontal,
+			6,
+			Enum.HorizontalAlignment.Left,
+			Enum.VerticalAlignment.Center
+		)
+		Sticker.pad(face, 8, 0, 12, 0)
+		face.AutomaticSize = Enum.AutomaticSize.X
+		face.Size = UDim2.new(0, 0, 1, -4)
+		local key = Sticker.text(face, {
+			name = "Key",
+			text = hint.key,
+			size = UDim2.fromOffset(0, 22),
+			textSize = 14,
+			textColor = UI.white,
+			font = Sticker.TITLE,
+			order = 1,
+			z = 3,
+		})
+		key.BackgroundColor3 = UI.ink
+		key.BackgroundTransparency = 0
+		key.AutomaticSize = Enum.AutomaticSize.X
+		Sticker.corner(key, 6)
+		Sticker.pad(key, 7, 0)
+		local text = Sticker.text(face, {
+			name = "Text",
+			text = hint.text,
+			size = UDim2.fromOffset(0, 22),
+			textSize = 16,
+			order = 2,
+			z = 3,
+		})
+		text.AutomaticSize = Enum.AutomaticSize.X
+	end
+end
+
+return HudView

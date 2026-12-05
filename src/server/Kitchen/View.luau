@@ -1,0 +1,233 @@
+--!strict
+-- Mirrors the kitchen simulation into the world: item models, plate stacks, burner
+-- effects, and the attributes clients read to draw progress bars and button hints.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared.Types)
+
+local World = script.Parent.Parent.World
+local Food = require(World.Food)
+local LevelBuilder = require(World.LevelBuilder)
+local Stations = require(World.Stations)
+local Sim = require(script.Parent.Sim)
+
+local View = {}
+View.__index = View
+
+-- How the view reaches the outside world (kept as callbacks so it can be driven by tests).
+export type Host = {
+	getCharacter: (playerId: number) -> Model?,
+	setPlayerState: (playerId: number, held: string, using: number) -> (),
+	fx: (name: string, stationId: number, playerId: number) -> (),
+	served: (playerId: number, stationId: number, contents: { string }) -> (),
+}
+
+export type View = typeof(setmetatable(
+	{} :: {
+		built: LevelBuilder.Built,
+		level: Types.LevelDef,
+		host: Host,
+		sim: Sim.Sim?,
+		models: { [number]: Model },
+		stacks: { [number]: string },
+	},
+	View
+))
+
+local CARRY_OFFSET = CFrame.new(0, 0.3, -1.95)
+local BELT_TWEEN = TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local LIMBO = CFrame.new(0, -400, 0)
+
+-- Compact description of an item for client hints: "i:tomato:raw" or "p:0:bun,patty".
+local function describe(item: Sim.Item?): string
+	if not item then
+		return ""
+	end
+	if item.kind == "plate" then
+		return `p:{if item.dirty then 1 else 0}:{table.concat(item.contents, ",")}`
+	end
+	return `i:{item.ingredient}:{item.state}`
+end
+
+function View.new(built: LevelBuilder.Built, level: Types.LevelDef, host: Host): View
+	return setmetatable({
+		built = built,
+		level = level,
+		host = host,
+		sim = nil :: Sim.Sim?,
+		models = {},
+		stacks = {},
+	}, View)
+end
+
+local function carryWeld(root: BasePart): Weld?
+	local weld = root:FindFirstChild("Carry")
+	return if weld and weld:IsA("Weld") then weld else nil
+end
+
+local function place(self: View, item: Sim.Item, from: Sim.Holder?)
+	local model = self.models[item.id]
+	local root = model and model.PrimaryPart
+	if not model or not root then
+		return
+	end
+	local holder = item.holder
+	local old = carryWeld(root)
+
+	if holder.kind == "station" then
+		local stationModel = self.built.stations[holder.id]
+		if not stationModel then
+			return
+		end
+		if old then
+			old:Destroy()
+		end
+		local target = Stations.socket(stationModel)
+		local fromBelt = from
+			and from.kind == "station"
+			and self.built.stations[from.id]
+			and self.built.stations[from.id]:GetAttribute("Kind") == "belt"
+		root.Anchored = true
+		if fromBelt and stationModel:GetAttribute("Kind") == "belt" then
+			TweenService:Create(root, BELT_TWEEN, { CFrame = target }):Play()
+		else
+			root.CFrame = target
+		end
+	elseif holder.kind == "player" then
+		local character = self.host.getCharacter(holder.id)
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if old then
+			old:Destroy()
+		end
+		if hrp and hrp:IsA("BasePart") then
+			root.CFrame = hrp.CFrame * CARRY_OFFSET
+			local weld = Instance.new("Weld")
+			weld.Name = "Carry"
+			weld.Part0 = hrp
+			weld.Part1 = root
+			weld.C0 = CARRY_OFFSET
+			weld.Parent = root
+			root.Anchored = false
+		else
+			-- no body right now (respawning): keep the item out of sight until reattach()
+			root.Anchored = true
+			root.CFrame = LIMBO
+		end
+	end
+end
+
+local function syncStation(self: View, station: Sim.Station)
+	local sim = self.sim
+	local model = self.built.stations[station.id]
+	if not sim or not model then
+		return
+	end
+
+	local mode, fraction, rate = sim:progressOf(station)
+	model:SetAttribute("Mode", mode)
+	model:SetAttribute("Prog", fraction)
+	model:SetAttribute("Rate", rate)
+	model:SetAttribute("Stamp", Workspace:GetServerTimeNow())
+	model:SetAttribute("User", station.user or 0)
+	model:SetAttribute("Item", describe(station.item))
+
+	local kind = station.kind
+	if kind == "rack" or kind == "return" or kind == "sink" then
+		local key = `{station.clean}/{station.dirty}`
+		if self.stacks[station.id] ~= key then
+			self.stacks[station.id] = key
+			Stations.setStacks(model, station.clean, station.dirty, self.level.dish)
+		end
+	elseif kind == "grill" or kind == "pot" then
+		Stations.setHeat(model, mode)
+	end
+end
+
+local function syncPlayer(self: View, player: Sim.PlayerState)
+	self.host.setPlayerState(player.id, describe(player.held), player.using or 0)
+end
+
+function View.listener(self: View): Sim.Listener
+	return {
+		itemCreated = function(item)
+			local model = Food.create(item, self.level.dish)
+			self.models[item.id] = model
+			-- Parent first: welds only hold the visual to its root once the model is
+			-- in the world, so placing an unparented model would leave the food behind.
+			model.Parent = self.built.items
+			place(self, item, nil)
+		end,
+		itemChanged = function(item)
+			local model = self.models[item.id]
+			if model then
+				Food.refresh(model, item, self.level.dish)
+			end
+			local holder = item.holder
+			local sim = self.sim
+			if sim and holder.kind == "station" then
+				local station = sim:getStation(holder.id)
+				if station then
+					syncStation(self, station)
+				end
+			elseif sim and holder.kind == "player" then
+				local player = sim:getPlayer(holder.id)
+				if player then
+					syncPlayer(self, player)
+				end
+			end
+		end,
+		itemMoved = function(item, from)
+			place(self, item, from)
+		end,
+		itemRemoved = function(item)
+			local model = self.models[item.id]
+			if model then
+				self.models[item.id] = nil
+				model:Destroy()
+			end
+		end,
+		stationChanged = function(station)
+			syncStation(self, station)
+		end,
+		playerChanged = function(player)
+			syncPlayer(self, player)
+		end,
+		fx = function(name, stationId, playerId)
+			self.host.fx(name, stationId or 0, playerId or 0)
+		end,
+		served = function(playerId, stationId, contents)
+			self.host.served(playerId, stationId, contents)
+		end,
+	}
+end
+
+-- Call once the Sim exists: publishes the starting state of every station.
+function View.bind(self: View, sim: Sim.Sim)
+	self.sim = sim
+	for _, station in sim.stations do
+		syncStation(self, station)
+	end
+end
+
+-- A chef got a new body: put whatever they were holding back in their hands.
+function View.reattach(self: View, playerId: number)
+	local sim = self.sim
+	local player = sim and sim:getPlayer(playerId)
+	if player then
+		if player.held then
+			place(self, player.held, nil)
+		end
+		syncPlayer(self, player)
+	end
+end
+
+function View.destroy(self: View)
+	self.sim = nil
+	table.clear(self.models)
+end
+
+return View

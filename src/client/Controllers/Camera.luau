@@ -1,0 +1,165 @@
+--!strict
+-- Fixed, tilted "diorama" camera. It frames the whole kitchen inside the part of the
+-- screen the HUD leaves free, for any screen shape, and glides when the framing changes
+-- (new kitchen, lobby panel opening, window resized).
+
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+
+local Local = require(script.Parent.Parent.Local)
+local State = require(script.Parent.Parent.State)
+local World = require(script.Parent.World)
+
+local Camera = {}
+
+local FOV = 32
+local PITCH = math.rad(57) -- below the horizon
+local HEADROOM = 6.5 -- tallest thing to keep in frame (a chef carrying a plate)
+local APRON = 2.5 -- studs of floor shown around the kitchen
+
+-- Fractions of the screen kept clear of the kitchen: { left, top, right, bottom }.
+local MARGIN_PLAY = { 0.03, 0.21, 0.03, 0.05 }
+local MARGIN_LOBBY = { 0.03, 0.05, 0.03, 0.37 }
+
+local goal: CFrame? = nil
+local current: CFrame? = nil
+local goalDistance = 80
+local blur: DepthOfFieldEffect? = nil
+
+local BACK = Vector3.new(0, math.sin(PITCH), math.cos(PITCH))
+
+local function frameFor(target: Vector3, distance: number): CFrame
+	return CFrame.lookAt(target + BACK * distance, target)
+end
+
+-- Screen-space bounds (in -1..1 units) of the kitchen's bounding box seen from `cf`.
+local function project(
+	cf: CFrame,
+	width: number,
+	depth: number,
+	aspect: number
+): (number, number, number, number)
+	local tanV = math.tan(math.rad(FOV) / 2)
+	local tanH = tanV * aspect
+	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+	local halfW, halfD = width / 2 + APRON, depth / 2 + APRON
+	for _, x in { -halfW, halfW } do
+		for _, z in { -halfD, halfD } do
+			for _, y in { 0, HEADROOM } do
+				local v = cf:PointToObjectSpace(Vector3.new(x, y, z))
+				local forward = math.max(-v.Z, 0.1)
+				local sx, sy = v.X / (forward * tanH), v.Y / (forward * tanV)
+				minX, maxX = math.min(minX, sx), math.max(maxX, sx)
+				minY, maxY = math.min(minY, sy), math.max(maxY, sy)
+			end
+		end
+	end
+	return minX, maxX, minY, maxY
+end
+
+-- Closest camera that fits the kitchen inside the safe area, centred in it.
+function Camera.fit(
+	width: number,
+	depth: number,
+	viewport: Vector2,
+	margins: { number }
+): (CFrame, number)
+	local aspect = math.max(viewport.X, 1) / math.max(viewport.Y, 1)
+	local safeW = 2 * (1 - margins[1] - margins[3])
+	local safeH = 2 * (1 - margins[2] - margins[4])
+	local centreX = margins[1] - margins[3]
+	local centreY = margins[4] - margins[2]
+
+	local target = Vector3.new(0, 1.5, 0)
+	local distance = 80
+	for _ = 1, 6 do
+		-- distance: bisect until the box just fits
+		local near, far = 10, 600
+		for _ = 1, 22 do
+			local mid = (near + far) / 2
+			local minX, maxX, minY, maxY = project(frameFor(target, mid), width, depth, aspect)
+			if maxX - minX <= safeW and maxY - minY <= safeH then
+				far = mid
+			else
+				near = mid
+			end
+		end
+		distance = far
+		-- target: slide along the floor until the box sits in the middle of the safe area
+		local cf = frameFor(target, distance)
+		local minX, maxX, minY, maxY = project(cf, width, depth, aspect)
+		local offX = (minX + maxX) / 2 - centreX
+		local offY = (minY + maxY) / 2 - centreY
+		local tanV = math.tan(math.rad(FOV) / 2)
+		-- one screen unit is about distance * tan(fov/2) studs at the target
+		local right = offX * distance * tanV * aspect
+		local up = offY * distance * tanV / math.sin(PITCH)
+		target += Vector3.new(right, 0, -up)
+	end
+	return frameFor(target, distance), distance
+end
+
+function Camera.goal(): CFrame?
+	return goal
+end
+
+local function refit()
+	if not World.kitchen() then
+		return
+	end
+	local width, depth = World.size()
+	local margins = if State.phase() == "lobby" then MARGIN_LOBBY else MARGIN_PLAY
+	local cf, distance = Camera.fit(width, depth, Local.viewport(), margins)
+	goal = cf
+	goalDistance = distance
+end
+
+function Camera.init()
+	World.KitchenChanged:Connect(refit)
+	State.Changed:Connect(function(name)
+		if name == "Phase" then
+			refit()
+		end
+	end)
+end
+
+function Camera.start()
+	Local.onViewport(function()
+		refit()
+	end)
+
+	if RunService:IsClient() then
+		-- Soft focus beyond the kitchen sells the miniature look (high graphics only).
+		local effect = Instance.new("DepthOfFieldEffect")
+		effect.Name = "OrderUpFocus"
+		effect.NearIntensity = 0
+		effect.FarIntensity = 0.35
+		effect.InFocusRadius = 45
+		effect.FocusDistance = goalDistance
+		effect.Parent = Lighting
+		blur = effect
+	end
+
+	Local.Frame:Connect(function(dt: number)
+		local wanted = goal
+		if not wanted then
+			return
+		end
+		local camera = Local.camera()
+		local now = current
+		if not now then
+			now = wanted
+		else
+			now = now:Lerp(wanted, 1 - math.exp(-7 * dt))
+		end
+		current = now
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = FOV
+		camera.CFrame = now
+		if blur then
+			blur.FocusDistance = goalDistance
+		end
+	end)
+end
+
+return Camera

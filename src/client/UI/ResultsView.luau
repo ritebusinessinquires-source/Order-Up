@@ -1,0 +1,313 @@
+--!strict
+-- End-of-service card: stars, score, a few stats, and what to do next.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Palette = require(Shared.Palette)
+local Types = require(Shared.Types)
+local Sticker = require(script.Parent.Sticker)
+
+local ResultsView = {}
+
+local UI = Palette.ui
+
+export type Callbacks = {
+	onRetry: () -> (),
+	onLobby: () -> (),
+	onStar: (index: number) -> (), -- a star just landed (for sound)
+}
+
+export type View = {
+	root: Frame,
+	scale: UIScale,
+	dim: Frame,
+	card: Frame,
+	cardScale: UIScale,
+	title: TextLabel,
+	stars: { ImageLabel },
+	score: TextLabel,
+	ribbon: Frame,
+	served: TextLabel,
+	missed: TextLabel,
+	streak: TextLabel,
+	nextStar: TextLabel,
+	retry: Sticker.Button,
+	lobby: Sticker.Button,
+	callbacks: Callbacks,
+	token: number,
+	shown: boolean,
+}
+
+local function stat(parent: Instance, icon: string, caption: string, order: number): TextLabel
+	local holder = Sticker.frame(parent, {
+		name = caption,
+		size = UDim2.fromOffset(136, 64),
+		order = order,
+		color = UI.paperShade,
+		z = 3,
+	})
+	Sticker.corner(holder, 14)
+	Sticker.stroke(holder, 2)
+	Sticker.icon(holder, icon, {
+		name = "Icon",
+		size = UDim2.fromOffset(34, 34),
+		position = UDim2.fromOffset(8, 15),
+		z = 4,
+	})
+	local value = Sticker.text(holder, {
+		name = "Value",
+		text = "0",
+		size = UDim2.fromOffset(84, 34),
+		position = UDim2.fromOffset(46, 4),
+		textSize = 30,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
+	Sticker.text(holder, {
+		name = "Caption",
+		text = caption,
+		size = UDim2.fromOffset(84, 20),
+		position = UDim2.fromOffset(46, 38),
+		textSize = 14,
+		textColor = UI.inkSoft,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
+	return value
+end
+
+function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
+	local root, scale = Sticker.screen(parent, "Results")
+	root.Visible = false
+
+	-- The dimmer ignores the UIScale by being sized far beyond the screen.
+	local dim = Sticker.frame(root, {
+		name = "Dim",
+		size = UDim2.fromScale(4, 4),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		color = UI.night,
+		transparency = 1,
+	})
+
+	local card, face = Sticker.card(root, {
+		name = "Card",
+		size = UDim2.fromOffset(500, 474),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		radius = 26,
+		depth = 9,
+		z = 2,
+	})
+	local cardScale = Instance.new("UIScale")
+	cardScale.Parent = card
+
+	local title = Sticker.text(face, {
+		name = "Title",
+		text = "",
+		size = UDim2.new(1, -40, 0, 40),
+		position = UDim2.fromOffset(20, 16),
+		textSize = 30,
+		font = Sticker.TITLE,
+		z = 3,
+	})
+
+	local stars: { ImageLabel } = {}
+	for index = 1, 3 do
+		stars[index] = Sticker.icon(face, "star_empty", {
+			name = "Star" .. index,
+			size = UDim2.fromOffset(if index == 2 then 104 else 88, if index == 2 then 104 else 88),
+			position = UDim2.new(0.5, (index - 2) * 108, 0, if index == 2 then 112 else 122),
+			anchor = Vector2.new(0.5, 0.5),
+			z = 4,
+		})
+	end
+
+	local score = Sticker.text(face, {
+		name = "Score",
+		text = "0",
+		size = UDim2.new(1, 0, 0, 74),
+		position = UDim2.fromOffset(0, 168),
+		textSize = 72,
+		font = Sticker.TITLE,
+		z = 3,
+	})
+
+	local ribbon = Sticker.frame(face, {
+		name = "NewBest",
+		size = UDim2.fromOffset(150, 34),
+		position = UDim2.new(1, 18, 0, 196),
+		anchor = Vector2.new(1, 0),
+		color = UI.tomato,
+		z = 6,
+		visible = false,
+	})
+	ribbon.Rotation = -8
+	Sticker.corner(ribbon, 10)
+	Sticker.stroke(ribbon, 3)
+	Sticker.text(ribbon, {
+		name = "Text",
+		text = "New best!",
+		textSize = 20,
+		textColor = UI.white,
+		font = Sticker.TITLE,
+		z = 7,
+	})
+
+	local stats = Sticker.frame(face, {
+		name = "Stats",
+		size = UDim2.new(1, -40, 0, 64),
+		position = UDim2.fromOffset(20, 252),
+		z = 3,
+	})
+	Sticker.list(stats, Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Center)
+	local served = stat(stats, "check", "served", 1)
+	local missed = stat(stats, "cross", "missed", 2)
+	local streak = stat(stats, "flame", "best streak", 3)
+
+	local nextStar = Sticker.text(face, {
+		name = "NextStar",
+		text = "",
+		size = UDim2.new(1, -40, 0, 24),
+		position = UDim2.fromOffset(20, 324),
+		textSize = 16,
+		textColor = UI.inkSoft,
+		z = 3,
+	})
+
+	local retry = Sticker.button(face, {
+		name = "Retry",
+		size = UDim2.fromOffset(220, 74),
+		position = UDim2.fromOffset(22, 366),
+		color = UI.sun,
+		text = "Again!",
+		textSize = 30,
+		radius = 18,
+		depth = 8,
+		onActivated = callbacks.onRetry,
+	})
+	local lobby = Sticker.button(face, {
+		name = "Lobby",
+		size = UDim2.fromOffset(220, 74),
+		position = UDim2.fromOffset(258, 366),
+		color = UI.sky,
+		text = "Kitchens",
+		textSize = 30,
+		radius = 18,
+		depth = 8,
+		onActivated = callbacks.onLobby,
+	})
+
+	return {
+		root = root,
+		scale = scale,
+		dim = dim,
+		card = card,
+		cardScale = cardScale,
+		title = title,
+		stars = stars,
+		score = score,
+		ribbon = ribbon,
+		served = served,
+		missed = missed,
+		streak = streak,
+		nextStar = nextStar,
+		retry = retry,
+		lobby = lobby,
+		callbacks = callbacks,
+		token = 0,
+		shown = false,
+	}
+end
+
+-- Plays the reveal: card pops in, score counts up, stars land one by one.
+function ResultsView.show(view: View, results: Types.ResultsView, levelName: string)
+	view.token += 1
+	local token = view.token
+	view.shown = true
+
+	view.title.Text = levelName
+	view.served.Text = tostring(results.served)
+	view.missed.Text = tostring(results.missed)
+	view.streak.Text = tostring(results.bestStreak)
+	view.ribbon.Visible = false
+	view.score.Text = "0"
+	for _, star in view.stars do
+		Sticker.setIcon(star, "star_empty")
+	end
+
+	local nextNeed: number? = nil
+	for _, need in results.thresholds do
+		if results.score < need then
+			nextNeed = need
+			break
+		end
+	end
+	view.nextStar.Text = if nextNeed
+		then string.format("%d more for the next star", nextNeed - results.score)
+		else "Every star earned. The kitchen is yours!"
+
+	view.retry.setEnabled(false)
+	view.lobby.setEnabled(false)
+
+	view.root.Visible = true
+	view.dim.BackgroundTransparency = 1
+	Sticker.tween(view.dim, Sticker.SMOOTH, { BackgroundTransparency = 0.45 })
+	view.cardScale.Scale = 0.5
+	Sticker.tween(view.cardScale, Sticker.POP, { Scale = 1 })
+
+	task.spawn(function()
+		-- score count-up
+		local steps = 24
+		for step = 1, steps do
+			task.wait(0.03)
+			if view.token ~= token then
+				return
+			end
+			view.score.Text = tostring(math.floor(results.score * step / steps + 0.5))
+		end
+		Sticker.pop(view.score, 1.2)
+		for index = 1, math.clamp(results.stars, 0, 3) do
+			task.wait(0.35)
+			if view.token ~= token then
+				return
+			end
+			Sticker.setIcon(view.stars[index], "star_full")
+			Sticker.pop(view.stars[index], 2)
+			view.callbacks.onStar(index)
+		end
+		if results.newBest then
+			task.wait(0.3)
+			if view.token ~= token then
+				return
+			end
+			view.ribbon.Visible = true
+			Sticker.pop(view.ribbon, 1.8)
+		end
+	end)
+end
+
+function ResultsView.setButtonsEnabled(view: View, enabled: boolean)
+	view.retry.setEnabled(enabled)
+	view.lobby.setEnabled(enabled)
+end
+
+function ResultsView.hide(view: View)
+	if not view.shown then
+		return
+	end
+	view.shown = false
+	view.token += 1
+	local token = view.token
+	Sticker.tween(view.dim, Sticker.SMOOTH, { BackgroundTransparency = 1 })
+	Sticker.tween(view.cardScale, Sticker.SMOOTH, { Scale = 0 })
+	task.delay(0.32, function()
+		if view.token == token then
+			view.root.Visible = false
+		end
+	end)
+end
+
+return ResultsView

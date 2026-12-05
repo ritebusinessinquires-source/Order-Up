@@ -1,0 +1,290 @@
+{
+ "FredokaOne|400": {
+  "em": 0.8255,
+  "k": 0.476,
+  "lineHeight": 1,
+  "standIn": "Fredoka One"
+ },
+ "Nunito|400": {
+  "em": 0.7363,
+  "k": 0.248,
+  "lineHeight": 1,
+  "standIn": "Nunito"
+ },
+ "Nunito|600": {
+  "em": 0.735,
+  "k": 0.311,
+  "lineHeight": 1,
+  "standIn": "Nunito"
+ },
+ "Nunito|700": {
+  "em": 0.7319,
+  "k": 0.363,
+  "lineHeight": 1,
+  "standIn": "Nunito"
+ },
+ "Nunito|800": {
+  "em": 0.7309,
+  "k": 0.386,
+  "lineHeight": 1,
+  "standIn": "Nunito"
+ },
+ "Nunito|900": {
+  "em": 0.7312,
+  "k": 0.44,
+  "lineHeight": 1,
+  "standIn": "Nunito"
+ },
+ "GothamSSm|400": {
+  "em": 0.8218,
+  "k": 0.399,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "GothamSSm|500": {
+  "em": 0.8206,
+  "k": 0.467,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "GothamSSm|700": {
+  "em": 0.8252,
+  "k": 0.367,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "GothamSSm|900": {
+  "em": 0.8251,
+  "k": 0.36,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|400": {
+  "em": 0.8218,
+  "k": 0.399,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|500": {
+  "em": 0.8206,
+  "k": 0.467,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|600": {
+  "em": 0.8218,
+  "k": 0.442,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|700": {
+  "em": 0.8252,
+  "k": 0.367,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|800": {
+  "em": 0.8264,
+  "k": 0.348,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "Montserrat|900": {
+  "em": 0.8251,
+  "k": 0.36,
+  "lineHeight": 1,
+  "standIn": "Montserrat"
+ },
+ "BuilderSans|400": {
+  "em": 0.7377,
+  "k": 0.438,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "BuilderSans|500": {
+  "em": 0.7436,
+  "k": 0.395,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "BuilderSans|600": {
+  "em": 0.7494,
+  "k": 0.345,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "BuilderSans|700": {
+  "em": 0.7522,
+  "k": 0.403,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "BuilderSans|800": {
+  "em": 0.7692,
+  "k": 0.435,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "BuilderSans|900": {
+  "em": 0.736,
+  "k": 0.397,
+  "lineHeight": 1,
+  "standIn": "Inter"
+ },
+ "LuckiestGuy|400": {
+  "em": 0.9983,
+  "k": 0.537,
+  "lineHeight": 1,
+  "standIn": "Luckiest Guy"
+ },
+ "Bangers|400": {
+  "em": 0.947,
+  "k": 0.221,
+  "lineHeight": 1,
+  "standIn": "Bangers"
+ },
+ "SourceSansPro|300": {
+  "em": 0.7978,
+  "k": 0.275,
+  "lineHeight": 1,
+  "standIn": "Source Sans 3"
+ },
+ "SourceSansPro|400": {
+  "em": 0.7945,
+  "k": 0.338,
+  "lineHeight": 1,
+  "standIn": "Source Sans 3"
+ },
+ "SourceSansPro|600": {
+  "em": 0.7991,
+  "k": 0.328,
+  "lineHeight": 1,
+  "standIn": "Source Sans 3"
+ },
+ "SourceSansPro|700": {
+  "em": 0.7984,
+  "k": 0.322,
+  "lineHeight": 1,
+  "standIn": "Source Sans 3"
+ },
+ "Roboto|400": {
+  "em": 0.8531,
+  "k": 0.402,
+  "lineHeight": 1,
+  "standIn": "Roboto"
+ },
+ "Roboto|500": {
+  "em": 0.8575,
+  "k": 0.317,
+  "lineHeight": 1,
+  "standIn": "Roboto"
+ },
+ "Roboto|700": {
+  "em": 0.8573,
+  "k": 0.313,
+  "lineHeight": 1,
+  "standIn": "Roboto"
+ },
+ "LegacyArial|400": {
+  "em": 1.3077,
+  "k": 0.355,
+  "lineHeight": 1.5,
+  "standIn": "Arimo"
+ },
+ "Arial|400": {
+  "em": 0.8763,
+  "k": 0.248,
+  "lineHeight": 1,
+  "standIn": "Arimo"
+ },
+ "Arial|700": {
+  "em": 0.8766,
+  "k": 0.275,
+  "lineHeight": 1,
+  "standIn": "Arimo"
+ },
+ "Ubuntu|400": {
+  "em": 0.8711,
+  "k": 0.335,
+  "lineHeight": 1,
+  "standIn": "Ubuntu"
+ },
+ "Ubuntu|500": {
+  "em": 0.869,
+  "k": 0.391,
+  "lineHeight": 1,
+  "standIn": "Ubuntu"
+ },
+ "Ubuntu|700": {
+  "em": 0.8694,
+  "k": 0.409,
+  "lineHeight": 1,
+  "standIn": "Ubuntu"
+ },
+ "TitilliumWeb|400": {
+  "em": 0.6535,
+  "k": 0.351,
+  "lineHeight": 1,
+  "standIn": "Titillium Web"
+ },
+ "TitilliumWeb|600": {
+  "em": 0.655,
+  "k": 0.333,
+  "lineHeight": 1,
+  "standIn": "Titillium Web"
+ },
+ "TitilliumWeb|700": {
+  "em": 0.659,
+  "k": 0.301,
+  "lineHeight": 1,
+  "standIn": "Titillium Web"
+ },
+ "Oswald|400": {
+  "em": 0.672,
+  "k": 0.293,
+  "lineHeight": 1,
+  "standIn": "Oswald"
+ },
+ "Oswald|600": {
+  "em": 0.6834,
+  "k": 0.221,
+  "lineHeight": 1,
+  "standIn": "Oswald"
+ },
+ "Oswald|700": {
+  "em": 0.6841,
+  "k": 0.169,
+  "lineHeight": 1,
+  "standIn": "Oswald"
+ },
+ "PermanentMarker|400": {
+  "em": 0.6863,
+  "k": 0.303,
+  "lineHeight": 1,
+  "standIn": "Permanent Marker"
+ },
+ "ComicNeueAngular|400": {
+  "em": 0.8849,
+  "k": 0.497,
+  "lineHeight": 1,
+  "standIn": "Comic Neue"
+ },
+ "ComicNeueAngular|700": {
+  "em": 0.8867,
+  "k": 0.483,
+  "lineHeight": 1,
+  "standIn": "Comic Neue"
+ },
+ "PatrickHand|400": {
+  "em": 0.7408,
+  "k": 0.282,
+  "lineHeight": 1,
+  "standIn": "Patrick Hand"
+ },
+ "PressStart2P|400": {
+  "em": 0.5438,
+  "k": 0.355,
+  "lineHeight": 1,
+  "standIn": "Press Start 2P"
+ }
+}

@@ -1,0 +1,763 @@
+--!strict
+-- Everything drawn in the world on top of what the server builds: the highlight and
+-- button prompt on the station you are facing, progress bars, crate labels, the
+-- ingredient bubble over each plate, score pop-ups, particles and the sounds that go
+-- with them. All of it is driven by replicated attributes, so it is right for late
+-- joiners too.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Items = require(Shared.Items)
+local Net = require(Shared.Net)
+local Palette = require(Shared.Palette)
+local Recipes = require(Shared.Recipes)
+local Types = require(Shared.Types)
+
+local Local = require(script.Parent.Parent.Local)
+local State = require(script.Parent.Parent.State)
+local Sticker = require(script.Parent.Parent.UI.Sticker)
+local Audio = require(script.Parent.Audio)
+local Input = require(script.Parent.Input)
+local World = require(script.Parent.World)
+
+local WorldFx = {}
+
+local UI = Palette.ui
+
+type StationFx = {
+	station: World.Station,
+	anchor: Attachment,
+	bar: BillboardGui?,
+	fill: Frame?,
+	badge: ImageLabel?,
+	label: BillboardGui?,
+	knifeHome: CFrame?,
+	lastTick: number,
+	connections: { RBXScriptConnection },
+}
+
+type ItemFx = {
+	model: Model,
+	bubble: BillboardGui?,
+	connections: { RBXScriptConnection },
+}
+
+local guiFolder: Instance? = nil
+local anchors: Instance? = nil
+local stationFx: { [Model]: StationFx } = {}
+local itemFx: { [Model]: ItemFx } = {}
+local highlight: Highlight? = nil
+local promptGui: BillboardGui? = nil
+local promptRows: { [string]: { row: Frame, key: TextLabel, text: TextLabel } } = {}
+local burst: Part? = nil
+local emitters: { [string]: ParticleEmitter } = {}
+
+local KEYS: { [Input.Device]: { grab: string, use: string } } = {
+	keyboard = { grab = "E", use = "F" },
+	gamepad = { grab = "A", use = "X" },
+	touch = { grab = "", use = "" },
+}
+
+-- Billboards ---------------------------------------------------------------------------
+
+-- A billboard sized in studs, so it scales with the kitchen rather than the screen.
+local function billboard(
+	name: string,
+	adornee: Instance,
+	width: number,
+	height: number,
+	lift: number
+): BillboardGui
+	local gui = Instance.new("BillboardGui")
+	gui.Name = name
+	gui.Adornee = adornee
+	gui.Size = UDim2.fromScale(width, height)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, lift, 0)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = guiFolder
+	return gui
+end
+
+local function scaleCorner(target: Instance, scale: number)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(scale, 0)
+	corner.Parent = target
+end
+
+local function ensureBar(fx: StationFx): (Frame, ImageLabel)
+	local fill, badge = fx.fill, fx.badge
+	if fx.bar and fill and badge then
+		return fill, badge
+	end
+	local gui = billboard("Progress", fx.anchor, 3.3, 0.9, 2.5)
+	local track = Sticker.frame(gui, {
+		name = "Track",
+		size = UDim2.fromScale(0.74, 0.62),
+		position = UDim2.fromScale(1, 0.5),
+		anchor = Vector2.new(1, 0.5),
+		color = UI.ink,
+	})
+	scaleCorner(track, 0.5)
+	local inner = Sticker.frame(track, {
+		name = "Inner",
+		size = UDim2.new(1, -6, 1, -6),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		color = UI.paper,
+		clip = true,
+	})
+	scaleCorner(inner, 0.5)
+	local newFill =
+		Sticker.frame(inner, { name = "Fill", size = UDim2.fromScale(0, 1), color = UI.mint })
+	local newBadge = Sticker.icon(gui, "clock", {
+		name = "Badge",
+		size = UDim2.fromScale(0.27, 1),
+		position = UDim2.fromScale(0, 0.5),
+		anchor = Vector2.new(0, 0.5),
+	})
+	fx.bar, fx.fill, fx.badge = gui, newFill, newBadge
+	return newFill, newBadge
+end
+
+local function clearBar(fx: StationFx)
+	if fx.bar then
+		fx.bar:Destroy()
+	end
+	fx.bar, fx.fill, fx.badge = nil, nil, nil
+end
+
+-- Stations -----------------------------------------------------------------------------
+
+local function attrNumber(model: Model, name: string): number
+	local value = model:GetAttribute(name)
+	return if typeof(value) == "number" then value else 0
+end
+
+local function modeOf(model: Model): string
+	local value = model:GetAttribute("Mode")
+	return if typeof(value) == "string" then value else "idle"
+end
+
+-- Progress right now: the server sends a value, a rate and a timestamp, not a stream.
+local function progressOf(model: Model): number
+	local elapsed = State.now() - attrNumber(model, "Stamp")
+	return math.clamp(attrNumber(model, "Prog") + attrNumber(model, "Rate") * elapsed, 0, 1)
+end
+
+local function refreshLoops()
+	local sizzle, boil = 0, 0
+	for _, fx in stationFx do
+		local mode = modeOf(fx.station.model)
+		if mode == "cook" or mode == "ready" then
+			if fx.station.kind == "grill" then
+				sizzle += 1
+			elseif fx.station.kind == "pot" then
+				boil += 1
+			end
+		end
+	end
+	Audio.loop("sizzle", sizzle)
+	Audio.loop("boil", boil)
+end
+
+local function restKnife(fx: StationFx)
+	local home = fx.knifeHome
+	local knife = fx.station.model:FindFirstChild("Knife")
+	if home and knife and knife:IsA("Model") then
+		knife:PivotTo(home)
+	end
+end
+
+local function onModeChanged(fx: StationFx)
+	local mode = modeOf(fx.station.model)
+	if mode == "idle" then
+		clearBar(fx)
+		restKnife(fx)
+	end
+	refreshLoops()
+end
+
+local function updateStation(fx: StationFx, now: number)
+	local model = fx.station.model
+	local mode = modeOf(model)
+	if mode == "idle" then
+		return
+	end
+	local fill, badge = ensureBar(fx)
+	local progress = progressOf(model)
+
+	if mode == "chop" or mode == "wash" then
+		Sticker.setIcon(badge, if mode == "chop" then "knife" else "bubbles")
+		fill.BackgroundColor3 = UI.mint
+		fill.Size = UDim2.fromScale(progress, 1)
+		local working = attrNumber(model, "Rate") > 0
+		if working and now - fx.lastTick > (if mode == "chop" then 0.24 else 0.5) then
+			fx.lastTick = now
+			Audio.play(if mode == "chop" then "chop" else "wash", 0.12)
+		end
+		if mode == "chop" then
+			local knife = model:FindFirstChild("Knife")
+			if knife and knife:IsA("Model") then
+				local home = fx.knifeHome
+				if not home then
+					home = knife:GetPivot()
+					fx.knifeHome = home
+				end
+				if working then
+					-- stood on its edge over the board, bobbing up and down
+					local swing = math.abs(math.sin(now * 13))
+					local right = fx.station.face:Cross(Vector3.yAxis)
+					local shift = right * -1.45 + Vector3.new(0, 0.7 + 0.5 * swing, 0)
+					knife:PivotTo(
+						CFrame.new(shift) * (home :: CFrame) * CFrame.Angles(0, 0, math.rad(-90))
+					)
+				else
+					knife:PivotTo(home :: CFrame)
+				end
+			end
+		end
+	elseif mode == "cook" then
+		Sticker.setIcon(badge, if fx.station.kind == "pot" then "pot" else "pan")
+		fill.BackgroundColor3 = UI.sun
+		fill.Size = UDim2.fromScale(progress, 1)
+	elseif mode == "ready" then
+		-- cooked: the bar now counts down to burning
+		local alarm = progress >= Config.BURN_WARN_AT
+		Sticker.setIcon(badge, if alarm then "warning" else "check")
+		fill.BackgroundColor3 = if alarm then UI.tomato else UI.mint
+		fill.Size = UDim2.fromScale(1 - progress, 1)
+		badge.ImageTransparency = if alarm and (now * 4) % 1 < 0.4 then 0.6 else 0
+	elseif mode == "burnt" then
+		Sticker.setIcon(badge, "burnt")
+		badge.ImageTransparency = 0
+		fill.BackgroundColor3 = UI.ink
+		fill.Size = UDim2.fromScale(1, 1)
+	end
+end
+
+local function addStation(station: World.Station)
+	local parent = anchors
+	if not parent or stationFx[station.model] then
+		return
+	end
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "Station_" .. station.id
+	anchor.WorldPosition = station.pos
+	anchor.Parent = parent
+
+	local fx: StationFx = {
+		station = station,
+		anchor = anchor,
+		bar = nil,
+		fill = nil,
+		badge = nil,
+		label = nil,
+		knifeHome = nil,
+		lastTick = 0,
+		connections = {},
+	}
+	stationFx[station.model] = fx
+
+	if station.kind == "crate" and station.ingredient ~= "" then
+		-- what is in the crate, readable from across the kitchen
+		local gui = billboard("Crate", anchor, 1.9, 1.9, 2.2)
+		local back = Sticker.frame(gui, { name = "Back", color = UI.paper })
+		scaleCorner(back, 0.3)
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2.5
+		stroke.Color = UI.ink
+		stroke.Parent = back
+		Sticker.icon(back, Items.icon(station.ingredient, "raw"), {
+			name = "Icon",
+			size = UDim2.fromScale(0.86, 0.86),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchor = Vector2.new(0.5, 0.5),
+		})
+		fx.label = gui
+	end
+
+	table.insert(
+		fx.connections,
+		station.model:GetAttributeChangedSignal("Mode"):Connect(function()
+			onModeChanged(fx)
+		end)
+	)
+	refreshLoops()
+end
+
+local function removeStation(station: World.Station)
+	local fx = stationFx[station.model]
+	if not fx then
+		return
+	end
+	stationFx[station.model] = nil
+	for _, connection in fx.connections do
+		connection:Disconnect()
+	end
+	clearBar(fx)
+	if fx.label then
+		fx.label:Destroy()
+	end
+	fx.anchor:Destroy()
+	refreshLoops()
+end
+
+-- Plates -------------------------------------------------------------------------------
+
+local function refreshItem(fx: ItemFx)
+	local model = fx.model
+	local contents = model:GetAttribute("Contents")
+	local list = if typeof(contents) == "string" and contents ~= ""
+		then string.split(contents, ",")
+		else {}
+	local show = model:GetAttribute("Kind") == "plate"
+		and model:GetAttribute("Dirty") ~= true
+		and #list > 0
+	if fx.bubble then
+		fx.bubble:Destroy()
+		fx.bubble = nil
+	end
+	local root = model:FindFirstChild("Root")
+	if not show or not root then
+		return
+	end
+
+	local gui = billboard("Plate", root, 0.95 * #list + 0.3, 1.2, 2.3)
+	local complete = Recipes.match(State.level().recipes, list) ~= nil
+	local back =
+		Sticker.frame(gui, { name = "Back", color = if complete then UI.mint else UI.paper })
+	scaleCorner(back, 0.4)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2.5
+	stroke.Color = UI.ink
+	stroke.Parent = back
+	local row = Sticker.frame(back, { name = "Row" })
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	for index, ingredient in list do
+		local icon = Sticker.icon(row, Items.platedIcon(ingredient), {
+			name = ingredient,
+			size = UDim2.fromScale(0.92 / #list, 0.86),
+			order = index,
+		})
+		local square = Instance.new("UIAspectRatioConstraint")
+		square.Parent = icon
+	end
+	fx.bubble = gui
+end
+
+local function addItem(instance: Instance)
+	if not instance:IsA("Model") or itemFx[instance] or not instance:IsDescendantOf(Workspace) then
+		return
+	end
+	local fx: ItemFx = { model = instance, bubble = nil, connections = {} }
+	itemFx[instance] = fx
+	for _, name in { "Contents", "Dirty", "Kind" } do
+		table.insert(
+			fx.connections,
+			instance:GetAttributeChangedSignal(name):Connect(function()
+				refreshItem(fx)
+			end)
+		)
+	end
+	-- the root part can arrive a moment after the model itself
+	task.spawn(function()
+		if not instance:FindFirstChild("Root") then
+			instance:WaitForChild("Root", 5)
+		end
+		if itemFx[instance] == fx then
+			refreshItem(fx)
+		end
+	end)
+end
+
+local function removeItem(instance: Instance)
+	local fx = itemFx[instance :: Model]
+	if not fx then
+		return
+	end
+	itemFx[instance :: Model] = nil
+	for _, connection in fx.connections do
+		connection:Disconnect()
+	end
+	if fx.bubble then
+		fx.bubble:Destroy()
+	end
+end
+
+-- Target highlight and button prompt ---------------------------------------------------------
+
+local function promptRow(parent: Instance, name: string, order: number)
+	local row = Sticker.frame(
+		parent,
+		{ name = name, size = UDim2.fromScale(1, 0.46), order = order, color = UI.paper }
+	)
+	scaleCorner(row, 0.5)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2.5
+	stroke.Color = UI.ink
+	stroke.Parent = row
+	local key = Sticker.text(row, {
+		name = "Key",
+		text = "",
+		size = UDim2.fromScale(0.26, 0.8),
+		position = UDim2.fromScale(0.03, 0.5),
+		anchor = Vector2.new(0, 0.5),
+		textColor = UI.white,
+		font = Sticker.TITLE,
+	})
+	key.BackgroundColor3 = UI.ink
+	key.BackgroundTransparency = 0
+	key.TextScaled = true
+	scaleCorner(key, 0.35)
+	local text = Sticker.text(row, {
+		name = "Text",
+		text = "",
+		size = UDim2.fromScale(0.66, 0.74),
+		position = UDim2.fromScale(0.31, 0.5),
+		anchor = Vector2.new(0, 0.5),
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+	})
+	text.TextScaled = true
+	promptRows[name] = { row = row, key = key, text = text }
+end
+
+local function refreshPrompt()
+	local gui = promptGui
+	local station = Input.target()
+	if not gui then
+		return
+	end
+	local device = Input.device()
+	if not station or device == "touch" then
+		gui.Enabled = false
+		return
+	end
+	local prompt = Input.prompt()
+	local keys = KEYS[device]
+	local grab, use = promptRows.Grab, promptRows.Use
+	grab.row.Visible = prompt.grab ~= nil
+	grab.key.Text = keys.grab
+	grab.text.Text = prompt.grab or ""
+	use.row.Visible = prompt.use ~= nil
+	use.key.Text = keys.use
+	use.text.Text = prompt.use or ""
+
+	local fx = stationFx[station.model]
+	gui.Adornee = if fx then fx.anchor else nil
+	-- sit above the progress bar when there is one
+	gui.StudsOffsetWorldSpace = Vector3.new(0, if fx and fx.bar then 4.2 else 3.1, 0)
+	gui.Enabled = fx ~= nil and (prompt.grab ~= nil or prompt.use ~= nil)
+end
+
+local function onTargetChanged(station: World.Station?)
+	local glow = highlight
+	if not glow or glow.Parent == nil then
+		-- the previous one went down with the kitchen it was parented to
+		local created = Instance.new("Highlight")
+		created.Name = "OrderUpTarget"
+		created.FillColor = UI.white
+		created.FillTransparency = 0.7
+		created.OutlineColor = UI.white
+		created.OutlineTransparency = 0
+		created.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow = created
+		highlight = created
+	end
+	local shine = glow :: Highlight
+	if station then
+		shine.Adornee = station.model
+		shine.Parent = station.model
+		shine.Enabled = true
+	else
+		shine.Enabled = false
+	end
+	refreshPrompt()
+end
+
+-- Bursts and pop-ups -------------------------------------------------------------------
+
+local function emitter(
+	name: string,
+	texture: string,
+	color: ColorSequence,
+	setup: (ParticleEmitter) -> ()
+)
+	local host = burst
+	if not host then
+		return
+	end
+	local created = Instance.new("ParticleEmitter")
+	created.Name = name
+	created.Texture = texture
+	created.Color = color
+	created.Enabled = false
+	created.LightEmission = 0.3
+	created.SpreadAngle = Vector2.new(180, 180)
+	setup(created)
+	created.Parent = host
+	emitters[name] = created
+end
+
+local function emit(name: string, position: Vector3, count: number)
+	local host, particles = burst, emitters[name]
+	if host and particles then
+		host.CFrame = CFrame.new(position)
+		particles:Emit(count)
+	end
+end
+
+local function popup(position: Vector3, text: string, sub: string?, color: Color3)
+	local parent = anchors
+	if not parent then
+		return
+	end
+	local anchor = Instance.new("Attachment")
+	anchor.WorldPosition = position
+	anchor.Parent = parent
+	local gui = billboard("Popup", anchor, 7, 2.6, 2.5)
+	local main = Sticker.text(gui, {
+		name = "Main",
+		text = text,
+		size = UDim2.fromScale(1, 0.62),
+		textColor = color,
+		font = Sticker.TITLE,
+		outline = 3,
+	})
+	main.TextScaled = true
+	local labels = { main }
+	if sub then
+		local second = Sticker.text(gui, {
+			name = "Sub",
+			text = sub,
+			size = UDim2.fromScale(1, 0.36),
+			position = UDim2.fromScale(0, 0.64),
+			textColor = UI.white,
+			font = Sticker.TITLE,
+			outline = 2.5,
+		})
+		second.TextScaled = true
+		table.insert(labels, second)
+	end
+	Sticker.tween(gui, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		StudsOffsetWorldSpace = Vector3.new(0, 6, 0),
+	})
+	task.delay(0.7, function()
+		for _, label in labels do
+			Sticker.tween(label, Sticker.SMOOTH, { TextTransparency = 1 })
+			local stroke = label:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				Sticker.tween(stroke, Sticker.SMOOTH, { Transparency = 1 })
+			end
+		end
+		task.delay(0.4, function()
+			gui:Destroy()
+			anchor:Destroy()
+		end)
+	end)
+end
+
+local function characterOf(userId: number): Model?
+	if userId == Local.userId() then
+		return Local.character()
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	return if player then player.Character else nil
+end
+
+local SOUNDS: { [string]: string } = {
+	grab = "grab",
+	place = "place",
+	plate_add = "plate_add",
+	plate_back = "place",
+	trash = "trash",
+	cook_done = "cook_done",
+	burn_warn = "burn_warn",
+	burnt = "burnt",
+	chop_done = "chop_done",
+	wash_done = "wash_done",
+	serve = "serve",
+	wrong = "wrong",
+	order_new = "order_new",
+	order_expire = "order_expire",
+	dash = "dash",
+}
+
+local function onFx(name: unknown, stationId: unknown, playerId: unknown)
+	if typeof(name) ~= "string" then
+		return
+	end
+	local station = if typeof(stationId) == "number" then World.station(stationId) else nil
+	local mine = playerId == Local.userId()
+
+	if name == "deny" then
+		-- only the chef who tried hears the "nope"
+		if mine then
+			Audio.play("wrong", 0.1)
+		end
+		return
+	end
+	local sound = SOUNDS[name]
+	if sound then
+		Audio.play(sound)
+	end
+
+	if station then
+		local above = station.pos + Vector3.new(0, 1, 0)
+		if name == "serve" or name == "cook_done" or name == "chop_done" or name == "wash_done" then
+			emit("Sparkle", above, if name == "serve" then 26 else 10)
+		elseif name == "trash" or name == "burnt" then
+			emit("Puff", above, 10)
+		end
+	end
+	if name == "dash" and typeof(playerId) == "number" then
+		local character = characterOf(playerId)
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			emit("Puff", hrp.Position - Vector3.new(0, 2.4, 0), 8)
+		end
+	end
+end
+
+local function onScore(payload: unknown)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	local view = payload :: Types.ScoreView
+	local station = if typeof(view.stationId) == "number"
+		then World.station(view.stationId)
+		else nil
+	if not station then
+		return
+	end
+	if view.reason == "serve" then
+		local tip = if view.tip > 0 then string.format("+%d tip", view.tip) else nil
+		popup(station.pos, "+" .. tostring(view.delta), tip, UI.sun)
+		if view.streak >= 2 then
+			Audio.play("streak")
+		end
+	elseif view.reason == "wrong" then
+		popup(station.pos, "Not on the menu!", nil, UI.tomato)
+	end
+end
+
+-- Lifecycle ----------------------------------------------------------------------------
+
+function WorldFx.init()
+	local folder = Instance.new("Folder")
+	folder.Name = "OrderUpWorld"
+	folder.Parent = Local.gui()
+	guiFolder = folder
+
+	local holder = Instance.new("Folder")
+	holder.Name = "OrderUpAnchors"
+	holder.Parent = Workspace.Terrain
+	anchors = holder
+
+	local host = Instance.new("Part")
+	host.Name = "OrderUpBurst"
+	host.Anchored = true
+	host.CanCollide = false
+	host.CanQuery = false
+	host.CanTouch = false
+	host.Transparency = 1
+	host.Size = Vector3.new(0.5, 0.5, 0.5)
+	host.Parent = holder
+	burst = host
+	emitter(
+		"Sparkle",
+		"rbxasset://textures/particles/sparkles_main.dds",
+		ColorSequence.new(UI.sun, UI.white),
+		function(p)
+			p.Lifetime = NumberRange.new(0.4, 0.8)
+			p.Speed = NumberRange.new(8, 16)
+			p.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.9),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			p.Acceleration = Vector3.new(0, -18, 0)
+			p.LightEmission = 0.8
+		end
+	)
+	emitter(
+		"Puff",
+		"rbxasset://textures/particles/smoke_main.dds",
+		ColorSequence.new(UI.paper, UI.paperShade),
+		function(p)
+			p.Lifetime = NumberRange.new(0.35, 0.6)
+			p.Speed = NumberRange.new(3, 7)
+			p.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.8),
+				NumberSequenceKeypoint.new(1, 2.2),
+			})
+			p.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.3),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			p.LightEmission = 0
+		end
+	)
+
+	-- the prompt over the station you are facing
+	local gui = billboard("Prompt", host, 5.2, 2.5, 3.1)
+	gui.Enabled = false
+	local stack = Sticker.frame(gui, { name = "Stack" })
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Padding = UDim.new(0.06, 0)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = stack
+	promptRows = {}
+	promptRow(stack, "Use", 1)
+	promptRow(stack, "Grab", 2)
+	promptGui = gui
+
+	World.StationAdded:Connect(addStation)
+	World.StationRemoved:Connect(removeStation)
+	Input.TargetChanged:Connect(onTargetChanged)
+	Input.DeviceChanged:Connect(refreshPrompt)
+	Net.on("Fx", onFx)
+	Net.on("Score", onScore)
+end
+
+function WorldFx.start()
+	for _, station in World.stations do
+		addStation(station)
+	end
+	CollectionService:GetInstanceAddedSignal(Config.TAG_ITEM):Connect(addItem)
+	CollectionService:GetInstanceRemovedSignal(Config.TAG_ITEM):Connect(removeItem)
+	for _, instance in CollectionService:GetTagged(Config.TAG_ITEM) do
+		addItem(instance)
+	end
+
+	local sinceRefresh = 0
+	Local.Frame:Connect(function(dt: number)
+		local now = State.now()
+		for _, fx in stationFx do
+			updateStation(fx, now)
+		end
+		-- what the buttons do depends on attributes that change under you; re-read a few times a second
+		sinceRefresh += dt
+		if sinceRefresh > 0.15 then
+			sinceRefresh = 0
+			refreshPrompt()
+		end
+	end)
+end
+
+return WorldFx

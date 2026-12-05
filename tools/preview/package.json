@@ -1,0 +1,9 @@
+{
+  "name": "order-up-preview",
+  "private": true,
+  "type": "module",
+  "description": "Offline three.js previewer for Order Up! scene dumps and the mesh kit",
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}

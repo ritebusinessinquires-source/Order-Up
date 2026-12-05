@@ -1,0 +1,124 @@
+--!strict
+-- The client's picture of the kitchen: which model is loaded and where its stations
+-- are. Stations are found through their CollectionService tag, so this works no matter
+-- what order the kitchen replicates in, and survives the kitchen being rebuilt.
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Signal = require(Shared.Util.Signal)
+
+local World = {}
+
+export type Station = {
+	id: number,
+	model: Model,
+	kind: string,
+	ingredient: string,
+	pos: Vector3, -- where an item rests on it
+	face: Vector3, -- unit vector towards the side chefs stand on
+	reachable: boolean,
+}
+
+World.stations = {} :: { [number]: Station }
+World.StationAdded = Signal.new() :: Signal.Signal<Station>
+World.StationRemoved = Signal.new() :: Signal.Signal<Station>
+World.KitchenChanged = Signal.new() :: Signal.Signal<>
+
+local kitchen: Model? = nil
+
+function World.kitchen(): Model?
+	return kitchen
+end
+
+-- False while the kitchen is frozen (countdown, results).
+function World.active(): boolean
+	return kitchen ~= nil and kitchen:GetAttribute("Active") == true
+end
+
+-- Footprint of the loaded kitchen in studs (width along X, depth along Z).
+function World.size(): (number, number)
+	local width = if kitchen then kitchen:GetAttribute("Width") else nil
+	local depth = if kitchen then kitchen:GetAttribute("Depth") else nil
+	return if typeof(width) == "number" then width else 52,
+		if typeof(depth) == "number" then depth else 28
+end
+
+function World.station(id: number): Station?
+	return World.stations[id]
+end
+
+local function addStation(instance: Instance)
+	if not instance:IsA("Model") or not instance:IsDescendantOf(Workspace) then
+		return
+	end
+	local id = instance:GetAttribute("StationId")
+	local pos = instance:GetAttribute("Pos")
+	local kind = instance:GetAttribute("Kind")
+	if typeof(id) ~= "number" or typeof(pos) ~= "Vector3" or typeof(kind) ~= "string" then
+		return
+	end
+	local ingredient = instance:GetAttribute("Ingredient")
+	local face = instance:GetAttribute("Face")
+	local station: Station = {
+		id = id,
+		model = instance,
+		kind = kind,
+		ingredient = if typeof(ingredient) == "string" then ingredient else "",
+		pos = pos,
+		face = if typeof(face) == "Vector3" then face else Vector3.zAxis,
+		reachable = instance:GetAttribute("Reachable") == true,
+	}
+	World.stations[id] = station
+	World.StationAdded:Fire(station)
+end
+
+local function removeStation(instance: Instance)
+	for id, station in World.stations do
+		if station.model == instance then
+			World.stations[id] = nil
+			World.StationRemoved:Fire(station)
+			return
+		end
+	end
+end
+
+local function watchKitchen(child: Instance)
+	if child:IsA("Model") and child.Name == "Kitchen" then
+		kitchen = child
+		World.KitchenChanged:Fire()
+		for _, name in { "Width", "Depth", "Active" } do
+			child:GetAttributeChangedSignal(name):Connect(function()
+				if kitchen == child then
+					World.KitchenChanged:Fire()
+				end
+			end)
+		end
+	end
+end
+
+function World.init()
+	CollectionService:GetInstanceAddedSignal(Config.TAG_STATION):Connect(addStation)
+	CollectionService:GetInstanceRemovedSignal(Config.TAG_STATION):Connect(removeStation)
+	Workspace.ChildAdded:Connect(watchKitchen)
+	Workspace.ChildRemoved:Connect(function(child)
+		if child == kitchen then
+			kitchen = nil
+			World.KitchenChanged:Fire()
+		end
+	end)
+end
+
+function World.start()
+	for _, child in Workspace:GetChildren() do
+		watchKitchen(child)
+	end
+	for _, instance in CollectionService:GetTagged(Config.TAG_STATION) do
+		addStation(instance)
+	end
+end
+
+return World

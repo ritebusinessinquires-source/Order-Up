@@ -1,0 +1,158 @@
+{
+	"grab": {
+		"start": 0.1,
+		"end": 0.22,
+		"loop": false,
+		"volume": 0.5
+	},
+	"place": {
+		"start": 0.42,
+		"end": 0.54,
+		"loop": false,
+		"volume": 0.5
+	},
+	"plate_add": {
+		"start": 0.74,
+		"end": 0.89,
+		"loop": false,
+		"volume": 0.45
+	},
+	"chop": {
+		"start": 1.09,
+		"end": 1.2,
+		"loop": false,
+		"volume": 0.55
+	},
+	"chop_done": {
+		"start": 1.4,
+		"end": 1.75,
+		"loop": false,
+		"volume": 0.5
+	},
+	"sizzle": {
+		"start": 1.95,
+		"end": 3.95,
+		"loop": true,
+		"volume": 0.22
+	},
+	"boil": {
+		"start": 4.15,
+		"end": 6.15,
+		"loop": true,
+		"volume": 0.28
+	},
+	"cook_done": {
+		"start": 6.35,
+		"end": 6.95,
+		"loop": false,
+		"volume": 0.55
+	},
+	"burn_warn": {
+		"start": 7.15,
+		"end": 7.65,
+		"loop": false,
+		"volume": 0.3
+	},
+	"burnt": {
+		"start": 7.85,
+		"end": 8.55,
+		"loop": false,
+		"volume": 0.5
+	},
+	"wash": {
+		"start": 8.75,
+		"end": 9.25,
+		"loop": false,
+		"volume": 0.4
+	},
+	"wash_done": {
+		"start": 9.45,
+		"end": 9.8,
+		"loop": false,
+		"volume": 0.45
+	},
+	"trash": {
+		"start": 10.0,
+		"end": 10.3,
+		"loop": false,
+		"volume": 0.5
+	},
+	"dash": {
+		"start": 10.5,
+		"end": 10.75,
+		"loop": false,
+		"volume": 0.35
+	},
+	"serve": {
+		"start": 10.95,
+		"end": 11.85,
+		"loop": false,
+		"volume": 0.7
+	},
+	"wrong": {
+		"start": 12.05,
+		"end": 12.45,
+		"loop": false,
+		"volume": 0.35
+	},
+	"order_new": {
+		"start": 12.65,
+		"end": 13.1,
+		"loop": false,
+		"volume": 0.5
+	},
+	"order_expire": {
+		"start": 13.3,
+		"end": 14.0,
+		"loop": false,
+		"volume": 0.35
+	},
+	"ui_click": {
+		"start": 14.2,
+		"end": 14.28,
+		"loop": false,
+		"volume": 0.4
+	},
+	"ui_hover": {
+		"start": 14.48,
+		"end": 14.53,
+		"loop": false,
+		"volume": 0.2
+	},
+	"countdown": {
+		"start": 14.73,
+		"end": 14.98,
+		"loop": false,
+		"volume": 0.45
+	},
+	"go": {
+		"start": 15.18,
+		"end": 15.98,
+		"loop": false,
+		"volume": 0.6
+	},
+	"time_low": {
+		"start": 16.18,
+		"end": 16.33,
+		"loop": false,
+		"volume": 0.4
+	},
+	"round_end": {
+		"start": 16.53,
+		"end": 18.13,
+		"loop": false,
+		"volume": 0.6
+	},
+	"star": {
+		"start": 18.33,
+		"end": 18.83,
+		"loop": false,
+		"volume": 0.6
+	},
+	"streak": {
+		"start": 19.03,
+		"end": 19.43,
+		"loop": false,
+		"volume": 0.5
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "atlas": {
+    "assetId": "110632370037026",
+    "type": "Image",
+    "file": "assets/images/atlas.png",
+    "moderation": "Approved"
+  },
+  "logo": {
+    "assetId": "88717843005012",
+    "type": "Image",
+    "file": "assets/images/logo.png",
+    "moderation": "Approved"
+  },
+  "sfx": {
+    "assetId": "119669120707985",
+    "type": "Audio",
+    "file": "assets/audio/sfx.ogg",
+    "moderation": "Approved"
+  },
+  "music": {
+    "assetId": "124764191485079",
+    "type": "Audio",
+    "file": "assets/audio/music.ogg",
+    "moderation": "Approved"
+  },
+  "meshkit": {
+    "assetId": "135753663434538",
+    "type": "Model",
+    "file": "assets/meshes/kit_roblox.glb",
+    "moderation": "Approved"
+  }
+}

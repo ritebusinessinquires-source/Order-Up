@@ -1,0 +1,13 @@
+{
+  "name": "order-up-art",
+  "private": true,
+  "type": "module",
+  "description": "SVG sources and build scripts for the Order Up! icon atlas, logo and experience icon",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fontsource/lilita-one": "^5.0.0",
+    "@fontsource/titan-one": "^5.0.0"
+  }
+}

@@ -1,0 +1,198 @@
+--!strict
+-- Drives the HUD from round state: tickets, score, clock, the countdown and
+-- "time's up" banners, the control legend, and the music button.
+
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Palette = require(Shared.Palette)
+local Types = require(Shared.Types)
+
+local Local = require(script.Parent.Parent.Local)
+local State = require(script.Parent.Parent.State)
+local HudView = require(script.Parent.Parent.UI.HudView)
+local Sticker = require(script.Parent.Parent.UI.Sticker)
+local Audio = require(script.Parent.Audio)
+local Input = require(script.Parent.Input)
+
+local Hud = {}
+
+local UI = Palette.ui
+
+-- Used where the engine cannot say how tall its top bar is (headless test sessions).
+local TOPBAR_FALLBACK = 58
+
+local view: HudView.View? = nil
+local lastPhase: Types.Phase? = nil
+local lastCount = -1
+local lastLowTick = -1
+
+local HINTS: { [Input.Device]: { HudView.Hint } } = {
+	keyboard = {
+		{ key = "WASD", text = "Move" },
+		{ key = "E", text = "Pick up / put down" },
+		{ key = "F", text = "Chop / wash" },
+		{ key = "Shift", text = "Dash" },
+	},
+	gamepad = {
+		{ key = "A", text = "Pick up / put down" },
+		{ key = "X", text = "Chop / wash" },
+		{ key = "B", text = "Dash" },
+	},
+	touch = {},
+}
+
+function Hud.view(): HudView.View?
+	return view
+end
+
+local function refreshScore()
+	local hud = view
+	if hud then
+		HudView.setScore(hud, State.score(), State.thresholds())
+		HudView.setStreak(hud, if State.phase() == "playing" then State.streak() else 0)
+	end
+end
+
+local function refreshOrders()
+	local hud = view
+	if hud then
+		HudView.syncOrders(hud, State.orders())
+	end
+end
+
+local function onPhase()
+	local hud = view
+	if not hud then
+		return
+	end
+	local phase = State.phase()
+	local previous = lastPhase
+	lastPhase = phase
+	HudView.setRoundVisible(hud, phase ~= "lobby")
+	refreshScore()
+	refreshOrders()
+	if phase == previous then
+		return
+	end
+	lastCount = -1
+	lastLowTick = -1
+	if phase == "countdown" then
+		HudView.showBanner(hud, State.level().name, "Aprons on!", UI.white, 1.2)
+	elseif phase == "playing" and previous == "countdown" then
+		HudView.showBanner(hud, "Order up!", nil, UI.sun, 0.9)
+		Audio.play("go", 0)
+	elseif phase == "results" and previous == "playing" then
+		HudView.showBanner(hud, "Time!", "Knives down", UI.tomato, 1.4)
+		Audio.play("round_end", 0)
+	end
+end
+
+local function onScore(payload: unknown)
+	local hud = view
+	if not hud or typeof(payload) ~= "table" then
+		return
+	end
+	local score = payload :: Types.ScoreView
+	if typeof(score.orderId) == "number" then
+		HudView.resolveOrder(
+			hud,
+			score.orderId,
+			if score.reason == "serve" then "served" else "expired"
+		)
+	end
+end
+
+-- Height in screen pixels of the strip Roblox keeps its menu and chat buttons in.
+local function topbarHeight(): number
+	local ok, inset = pcall(function(): Rect
+		return GuiService.TopbarInset
+	end)
+	local height = if ok then inset.Height else 0
+	return if height > 0 then height else TOPBAR_FALLBACK
+end
+
+function Hud.init()
+	local gui = Local.screen("OrderUpHud", 5)
+	local hud = HudView.build(gui)
+	view = hud
+	Local.onViewport(function(viewport)
+		local fit = Sticker.fit(viewport)
+		Sticker.setFit(hud.root, hud.scale, fit)
+		HudView.setTopInset(hud, topbarHeight() / fit)
+	end)
+
+	hud.music.root.Activated:Connect(function()
+		local on = not Audio.musicOn()
+		Audio.setMusic(on)
+		if hud.music.icon then
+			Sticker.setIcon(hud.music.icon, if on then "music_on" else "music_off")
+		end
+	end)
+
+	State.Changed:Connect(function(name)
+		if name == "Phase" or name == "LevelId" then
+			onPhase()
+		elseif name == "Score" or name == "Streak" or name == "Thresholds" then
+			refreshScore()
+		elseif name == "Orders" then
+			refreshOrders()
+		end
+	end)
+	Net.on("Score", onScore)
+	Input.DeviceChanged:Connect(function(device)
+		HudView.setHints(hud, HINTS[device])
+	end)
+end
+
+function Hud.start()
+	local hud = view
+	if not hud then
+		return
+	end
+	if RunService:IsClient() then
+		-- the stock widgets sit exactly where the score and clock go
+		for _, kind in
+			{
+				Enum.CoreGuiType.PlayerList,
+				Enum.CoreGuiType.Backpack,
+				Enum.CoreGuiType.Health,
+				Enum.CoreGuiType.EmotesMenu,
+			}
+		do
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, kind, false)
+		end
+	end
+	HudView.setHints(hud, HINTS[Input.device()])
+	onPhase()
+
+	Local.Frame:Connect(function()
+		local now = State.now()
+		local phase = State.phase()
+		HudView.tick(hud, now)
+
+		local remaining = State.endsAt() - now
+		if phase == "playing" then
+			HudView.setTimer(hud, remaining, now)
+			local whole = math.ceil(remaining)
+			if whole <= 10 and whole > 0 and whole ~= lastLowTick then
+				lastLowTick = whole
+				Audio.play("time_low", 0)
+			end
+		elseif phase == "countdown" then
+			HudView.setTimer(hud, State.duration(), now)
+			local whole = math.ceil(remaining)
+			if whole ~= lastCount and whole >= 1 and whole <= 3 then
+				lastCount = whole
+				HudView.showBanner(hud, tostring(whole), nil, UI.white, 0.55)
+				Audio.play("countdown", 0)
+			end
+		end
+	end)
+end
+
+return Hud
