@@ -41,8 +41,10 @@ keeps out - and moves on - anyone who is not their Roblox friend, and can press
 launches on its own.
 
 A launch reserves a private server of this same place, stores who is in the party (and
-who leads it) for that server, and teleports the party there. The kitchen server shows
-the party list, with a chef's hat next to the leader. The leader picks the kitchen (the
+who leads it) for that server, and teleports the party there. The kitchen server waits
+for the whole party to arrive (up to 12 seconds) before anyone leads, sends anyone who
+is not in the party back to the plaza, and shows the party list with a chef's hat next
+to the leader. The leader picks the kitchen (the
 picked one is open for practice straight away), starts the round, and decides between
 **Again** and **Kitchens** afterwards; anyone can leave to the plaza.
 
