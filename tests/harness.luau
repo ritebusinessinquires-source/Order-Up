@@ -6,12 +6,25 @@
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local task = require("@lune/task")
 
 local PLACE = "build/OrderUp.rbxl"
 
 local harness = {}
+
+-- Always build first: a place left over from an earlier build would quietly run the
+-- tests against old code.
+do
+	if not fs.isDir("build") then
+		fs.writeDir("build")
+	end
+	local built = process.exec("rojo", { "build", "default.project.json", "-o", PLACE })
+	if not built.ok then
+		error("rojo build failed:\n" .. built.stderr .. built.stdout)
+	end
+end
 
 pcall(function()
 	roblox.implementMethod("Instance", "WaitForChild", function(self, name)

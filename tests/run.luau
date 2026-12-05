@@ -1,5 +1,5 @@
 --!nocheck
--- Headless logic tests:  rojo build -o build/OrderUp.rbxl && lune run tests/run
+-- Headless logic tests:  lune run tests/run  (the harness builds the place first)
 local process = require("@lune/process")
 local h = require("./harness")
 

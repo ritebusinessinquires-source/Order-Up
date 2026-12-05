@@ -110,6 +110,9 @@ selene src && stylua --check src tests tools/engine
 lune run tests/run
 ```
 
+The unit tests load the modules out of the built place, so the test harness runs
+`rojo build` itself before anything else.
+
 For live editing, run `rojo serve` and connect from the Rojo plugin in Studio.
 
 ## Open Cloud helper
