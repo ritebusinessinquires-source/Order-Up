@@ -164,6 +164,17 @@ function OrderBook.step(self: OrderBook, dt: number): { Event }
 	return events
 end
 
+-- Customers wait `multiplier` times as long (a party boost). Tickets already on the rail
+-- are stretched by the same amount, so it does not matter when in the round this lands.
+function OrderBook.stretchPatience(self: OrderBook, multiplier: number)
+	local factor = math.clamp(multiplier, 0.25, 4)
+	self.patience *= factor
+	for _, order in self.orders do
+		order.duration *= factor
+		order.remaining *= factor
+	end
+end
+
 -- A plate arrived at the pass. Matches the most urgent open order for that dish.
 function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 	local recipe = Recipes.match(self.level.recipes, contents)

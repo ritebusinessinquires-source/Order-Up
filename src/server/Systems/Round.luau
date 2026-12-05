@@ -22,6 +22,7 @@ local Chefs = require(script.Parent.Chefs)
 local Data = require(script.Parent.Data)
 local Kitchen = require(script.Parent.Kitchen)
 local Party = require(script.Parent.Party)
+local Shop = require(script.Parent.Shop)
 
 local Round = {}
 
@@ -43,6 +44,12 @@ local results: Types.ResultsView? = nil
 local starters: { [number]: boolean } = {}
 local peakChefs = 1
 local allowEmpty = false -- headless test sessions run rounds with nobody in the server
+local standIns: { number } = {} -- ...and may name chefs who are not really there
+-- Boosts the party put into this round, in the order they took effect. A boost is paid
+-- for with a write, so it can land a few seconds after the round it was armed for began;
+-- `serial` is how a late one tells whether that round is still the one being played.
+local boosts: { string } = {}
+local serial = 0
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -65,12 +72,41 @@ local function publishOrders()
 	stateFolder:SetAttribute("Orders", HttpService:JSONEncode(list))
 end
 
+local function has(boostId: string): boolean
+	return table.find(boosts, boostId) ~= nil
+end
+
+-- How long service lasts this round.
+local function serviceTime(): number
+	return level.duration + (if has("time") then Config.BOOST_TIME else 0)
+end
+
+-- User ids of the chefs in the kitchen, leader first.
+local function chefIds(): { number }
+	local ids: { number } = {}
+	for _, player in Party.order() do
+		table.insert(ids, player.UserId)
+	end
+	for _, player in Chefs.list() do
+		if not table.find(ids, player.UserId) then
+			table.insert(ids, player.UserId)
+		end
+	end
+	for _, userId in standIns do
+		if not table.find(ids, userId) then
+			table.insert(ids, userId)
+		end
+	end
+	return ids
+end
+
 local function publish()
 	local open = book
 	-- Phase goes last: clients react to it and expect everything else to be current.
 	stateFolder:SetAttribute("LevelId", level.id)
 	stateFolder:SetAttribute("EndsAt", endsAt)
-	stateFolder:SetAttribute("Duration", level.duration)
+	stateFolder:SetAttribute("Duration", serviceTime())
+	stateFolder:SetAttribute("Boosts", HttpService:JSONEncode(boosts))
 	stateFolder:SetAttribute("Score", if open then open.score else 0)
 	stateFolder:SetAttribute("Streak", if open then open.streak else 0)
 	stateFolder:SetAttribute("Thresholds", HttpService:JSONEncode(thresholds))
@@ -90,8 +126,16 @@ local function setPhase(nextPhase: Types.Phase)
 	phaseStarted = now()
 end
 
+-- Forgets the round that was: its boosts, and what it paid.
+local function clearRound()
+	serial += 1
+	table.clear(boosts)
+	Shop.clearEarned()
+end
+
 local function toLobby()
 	setPhase("lobby")
+	clearRound()
 	book = nil
 	results = nil
 	endsAt = 0
@@ -110,6 +154,7 @@ end
 -- The plaza: no kitchen, no round.
 local function toHub()
 	setPhase("hub")
+	clearRound()
 	book = nil
 	results = nil
 	endsAt = 0
@@ -119,10 +164,38 @@ local function toHub()
 	publishOrders()
 end
 
+-- A boost the party armed has been paid for. Returns false if its round is gone.
+local function applyBoost(boostId: string): boolean
+	if phase ~= "countdown" and phase ~= "playing" then
+		return false
+	end
+	if has(boostId) then
+		return true
+	end
+	table.insert(boosts, boostId)
+	if boostId == "time" then
+		if phase == "playing" then
+			endsAt += Config.BOOST_TIME -- during the countdown, service simply starts longer
+		end
+	elseif boostId == "patience" then
+		local open = book
+		if open then
+			open:stretchPatience(Config.BOOST_PATIENCE)
+			publishOrders()
+		end
+	elseif boostId == "prep" then
+		Kitchen.setPrepSpeed(Config.BOOST_PREP)
+	end
+	publish()
+	Net.sendAll("Fx", "boost", 0, 0)
+	return true
+end
+
 local function beginRound(nextLevel: Types.LevelDef)
 	level = nextLevel
 	book = nil
 	results = nil
+	clearRound()
 	Kitchen.setActive(false)
 	Kitchen.load(level)
 	setPhase("countdown")
@@ -130,19 +203,30 @@ local function beginRound(nextLevel: Types.LevelDef)
 	thresholds = Levels.thresholds(level, math.max(1, Chefs.count()), Config.EXTRA_PLAYER_SCORE)
 	publish()
 	publishOrders()
+
+	local mine = serial
+	local ids = chefIds()
+	Shop.recheck(ids)
+	Shop.spend(ids, function(boostId)
+		return mine == serial and applyBoost(boostId)
+	end)
 end
 
 local function startService()
 	local count = math.max(1, Chefs.count())
-	book = OrderBook.new(level, count, os.time() + level.index * 7919)
+	local open = OrderBook.new(level, count, os.time() + level.index * 7919)
+	if has("patience") then
+		open:stretchPatience(Config.BOOST_PATIENCE)
+	end
+	book = open
 	thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
 	peakChefs = count
 	table.clear(starters)
-	for _, player in Chefs.list() do
-		starters[player.UserId] = true
+	for _, userId in chefIds() do
+		starters[userId] = true
 	end
 	setPhase("playing")
-	endsAt = now() + level.duration
+	endsAt = now() + serviceTime()
 	Kitchen.setActive(true)
 	publish()
 	publishOrders()
@@ -160,6 +244,12 @@ local function finish()
 	for _, player in Chefs.list() do
 		if starters[player.UserId] and Data.record(player, level.id, open.score, stars) then
 			newBest = true
+		end
+	end
+	-- coins for everyone who was there from the first order
+	for _, userId in chefIds() do
+		if starters[userId] then
+			Shop.payout(userId, open.score, stars)
 		end
 	end
 	results = {
@@ -347,6 +437,9 @@ function Round._debug()
 		step = step,
 		setAllowEmpty = function(value: boolean)
 			allowEmpty = value
+		end,
+		setStandIns = function(userIds: { number })
+			standIns = userIds
 		end,
 	}
 end

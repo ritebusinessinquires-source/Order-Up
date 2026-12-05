@@ -14,6 +14,8 @@ local Config = h.require(Shared.Config)
 local Sim = h.require(Kitchen.Sim)
 local OrderBook = h.require(Kitchen.OrderBook)
 local QueueBook = h.require(h.path("ServerScriptService/Server/Hub").QueueBook)
+local Ledger = h.require(h.path("ServerScriptService/Server/Shop").Ledger)
+local Store = h.require(Shared.Store)
 
 local function newSim(levelId)
 	local level = Levels.get(levelId)
@@ -501,10 +503,10 @@ h.test("portals pair up, and one-way portals only go one way", function()
 	h.truthy(keepSide, "the way back starts on the far side of the bridge")
 end)
 
-h.test("a chopping boost speeds up the boards", function()
+h.test("a prep boost speeds up the boards", function()
 	local sim = newSim("diner")
 	local board = find(sim, "board")
-	sim:setChopSpeed(1.5)
+	sim:setPrepSpeed(1.5)
 	sim:grab(1, find(sim, "crate", "lettuce").id)
 	sim:grab(1, board.id)
 	sim:use(1, board.id)
@@ -793,6 +795,229 @@ h.test("a chef who quits mid-launch does not hold the queue", function()
 	q:finish(2)
 	h.eq(q:pad(2).state, "open", "then free")
 	h.eq(q:join(2, 3, 6, true), "ok", "usable again")
+end)
+
+-- Prep speed, patience, wallet ----------------------------------------------------
+
+h.test("a prep boost speeds up washing too, and a chef's own pace stacks on it", function()
+	local sim = newSim("market")
+	local board = find(sim, "board")
+	sim:addPlayer(2)
+	sim:setPrepSpeed(Config.BOOST_PREP)
+	sim:setPlayerSpeed(2, Config.PRO_KNIVES)
+	sim:grab(2, find(sim, "crate", "scallion").id)
+	sim:grab(2, board.id)
+	sim:use(2, board.id)
+	local chopTime = Items.get("scallion").chopTime
+	local _, _, rate = sim:progressOf(board)
+	h.truthy(math.abs(rate - Config.BOOST_PREP * Config.PRO_KNIVES / chopTime) < 1e-6, "rate")
+	run(sim, chopTime / (Config.BOOST_PREP * Config.PRO_KNIVES) + 0.15)
+	h.eq(board.item.state, "chopped", "both multipliers applied")
+
+	local sink = find(sim, "sink")
+	sink.dirty = 1
+	sim:use(1, sink.id)
+	local _, _, washRate = sim:progressOf(sink)
+	h.truthy(math.abs(washRate - Config.BOOST_PREP / Config.WASH_TIME) < 1e-6, "chef 1 has no pass")
+	run(sim, Config.WASH_TIME / Config.BOOST_PREP + 0.15)
+	h.eq(sink.clean, 1, "washed in two thirds of the time")
+end)
+
+h.test("patient customers wait longer, including the ones already waiting", function()
+	local level = Levels.get("diner")
+	local book = OrderBook.new(level, 2, 7)
+	book:step(Config.FIRST_ORDER_DELAY + 0.1)
+	local first = book.orders[1]
+	local before, left = first.duration, first.remaining
+	book:stretchPatience(Config.BOOST_PATIENCE)
+	h.eq(first.duration, before * Config.BOOST_PATIENCE, "open ticket stretched")
+	h.eq(first.remaining, left * Config.BOOST_PATIENCE, "and what is left of it")
+	local plain = OrderBook.new(level, 2, 7)
+	plain:step(Config.FIRST_ORDER_DELAY + 0.1)
+	plain:step(Config.SECOND_ORDER_DELAY + 0.1)
+	book:step(Config.SECOND_ORDER_DELAY + 0.1)
+	h.truthy(book.orders[2].duration > plain.orders[2].duration, "new tickets wait longer too")
+end)
+
+h.test("the shop sells what the brief asked for, and says what it does", function()
+	h.truthy(#Store.products >= 5 and #Store.products <= 10, "5 to 10 products")
+	h.truthy(#Store.passes >= 2 and #Store.passes <= 3, "2 to 3 passes")
+	local seen = {}
+	for _, product in Store.products do
+		h.truthy(product.id > 0 and not seen[product.id], product.key .. " has its own id")
+		seen[product.id] = true
+		h.truthy(product.price >= 1, product.key .. " has a price")
+		local grants = product.coins
+		for id, count in product.boosts do
+			h.truthy(Store.boost(id), product.key .. " grants a real boost")
+			grants += count
+		end
+		h.truthy(grants > 0, product.key .. " grants something")
+		h.eq(Store.productById(product.id), product, "found by id")
+	end
+	for _, pass in Store.passes do
+		h.truthy(pass.id > 0 and not seen[pass.id], pass.key .. " has its own id")
+		seen[pass.id] = true
+		h.eq(Store.passById(pass.id), pass, "found by id")
+	end
+	-- the numbers on the labels are the numbers the game uses
+	h.truthy(string.find(Store.boost("time").text, tostring(Config.BOOST_TIME), 1, true), "time")
+	local patience = math.floor((Config.BOOST_PATIENCE - 1) * 100 + 0.5) .. "%"
+	h.truthy(string.find(Store.boost("patience").text, patience, 1, true), "patience")
+	local prep = math.floor((Config.BOOST_PREP - 1) * 100 + 0.5) .. "%"
+	h.truthy(string.find(Store.boost("prep").text, prep, 1, true), "prep")
+	local knives = math.floor((Config.PRO_KNIVES - 1) * 100 + 0.5) .. "%"
+	h.truthy(string.find(Store.pass("pro_knives").perk, knives, 1, true), "pro knives")
+	local vip = math.floor((Config.VIP_COINS - 1) * 100 + 0.5) .. "%"
+	h.truthy(string.find(Store.pass("vip").perk, vip, 1, true), "vip")
+	h.truthy(
+		string.find(Store.pass("double_coins").perk, Config.DOUBLE_COINS .. "x", 1, true),
+		"x2"
+	)
+end)
+
+h.test("a purchase is granted exactly once however often its receipt arrives", function()
+	local pack = Store.productById(Store.products[2].id)
+	local bundle
+	for _, product in Store.products do
+		if product.key == "boost_bundle" then
+			bundle = product
+		end
+	end
+	local wallet = Ledger.new()
+	h.eq(Ledger.grant(wallet, "p-1", pack), true, "first delivery")
+	h.eq(wallet.coins, pack.coins, "coins granted")
+	h.eq(Ledger.grant(wallet, "p-1", pack), false, "same receipt again")
+	h.eq(wallet.coins, pack.coins, "nothing added")
+	h.eq(Ledger.grant(wallet, "p-2", pack), true, "a second purchase of the same pack")
+	h.eq(wallet.coins, pack.coins * 2, "is a different receipt")
+	h.eq(Ledger.grant(wallet, "p-3", bundle), true, "bundle")
+	h.eq(Ledger.count(wallet, "time"), 2, "two of each")
+	h.eq(Ledger.count(wallet, "patience"), 2, "two of each")
+	h.eq(Ledger.count(wallet, "prep"), 2, "two of each")
+
+	-- survives a trip through storage, and the receipt list stays bounded
+	local back = Ledger.read(Ledger.write(wallet, nil))
+	h.eq(back.coins, wallet.coins, "coins stored")
+	h.eq(Ledger.grant(back, "p-3", bundle), false, "receipts stored")
+	for i = 1, Ledger.MAX_RECEIPTS + 20 do
+		Ledger.grant(back, "bulk-" .. i, pack)
+	end
+	h.eq(#back.receipts, Ledger.MAX_RECEIPTS, "bounded")
+	h.eq(Ledger.hasReceipt(back, "bulk-" .. (Ledger.MAX_RECEIPTS + 20)), true, "newest kept")
+end)
+
+h.test("boosts are bought with coins and used one at a time", function()
+	local time = Store.boost("time")
+	local wallet = Ledger.new()
+	h.eq(Ledger.buyBoost(wallet, time), false, "cannot afford it")
+	h.eq(wallet.coins, 0, "nothing taken")
+	Ledger.earn(wallet, time.cost * 2 + 5)
+	h.eq(Ledger.buyBoost(wallet, time), true, "bought")
+	h.eq(Ledger.buyBoost(wallet, time), true, "bought another")
+	h.eq(Ledger.buyBoost(wallet, time), false, "out of coins")
+	h.eq(wallet.coins, 5, "change left")
+	h.eq(Ledger.count(wallet, "time"), 2, "two in the bag")
+
+	local used = Ledger.useBoosts(wallet, { "time", "prep", "time" })
+	h.eq(#used, 1, "only what it has, and never two of one kind")
+	h.eq(used[1], "time", "time used")
+	h.eq(Ledger.count(wallet, "time"), 1, "one left")
+	Ledger.useBoosts(wallet, { "time" })
+	h.eq(#Ledger.useBoosts(wallet, { "time" }), 0, "none left to use")
+	h.eq(wallet.boosts.time, nil, "an empty slot is not stored")
+	Ledger.refund(wallet, { "time" })
+	h.eq(Ledger.count(wallet, "time"), 1, "handed back")
+end)
+
+h.test("two servers writing one wallet cannot duplicate or lose anything", function()
+	local time = Store.boost("time")
+	local pack = Store.products[1]
+	local function buy(): any
+		return {
+			apply = function(wallet)
+				return Ledger.buyBoost(wallet, time)
+			end,
+		}
+	end
+	local function receipt(id: string): any
+		return {
+			apply = function(wallet)
+				Ledger.grant(wallet, id, pack)
+				return Ledger.hasReceipt(wallet, id)
+			end,
+		}
+	end
+
+	-- both servers believe the chef has 100 coins; each lets them buy a boost
+	local stored = Ledger.write({ coins = 100, boosts = {}, receipts = {} }, nil)
+	local a, b = buy(), buy()
+	stored = Ledger.commit(stored, 0, { a })
+	stored = Ledger.commit(stored, 0, { b })
+	h.eq(a.result, true, "the first write buys it")
+	h.eq(b.result, false, "the second finds the coins gone")
+	h.eq(stored.coins, 100 - time.cost, "paid for once")
+	h.eq(stored.boosts.time, 1, "got one")
+
+	-- earnings from both servers add up, whatever the order
+	stored = Ledger.commit(stored, 40, {})
+	stored = Ledger.commit(stored, 25, {})
+	h.eq(stored.coins, 100 - time.cost + 65, "both rounds counted")
+
+	-- the same receipt handled on two servers at once
+	local r1, r2 = receipt("dup"), receipt("dup")
+	stored = Ledger.commit(stored, 0, { r1 })
+	stored = Ledger.commit(stored, 0, { r2 })
+	h.eq(r1.result, true, "granted")
+	h.eq(r2.result, true, "and reported as granted again")
+	h.eq(stored.coins, 100 - time.cost + 65 + pack.coins, "but added once")
+
+	-- a transform that is retried starts again from what is stored
+	local retry = buy()
+	Ledger.commit(stored, 0, { retry })
+	local after = Ledger.commit(stored, 0, { retry })
+	h.eq(after.coins, stored.coins - time.cost, "one purchase, not two")
+
+	-- fields a newer build stored are passed through untouched
+	stored.future = { anything = true }
+	h.eq(Ledger.commit(stored, 0, {}).future.anything, true, "unknown fields kept")
+end)
+
+h.test("stored wallets are cleaned up on the way in", function()
+	local wallet = Ledger.read({
+		coins = -50,
+		boosts = { time = 2.9, prep = -1, [7] = 3, patience = 0 / 0, mystery = 4 },
+		receipts = { "a", 5, "b" },
+	})
+	h.eq(wallet.coins, 0, "no negative balance")
+	h.eq(wallet.boosts.time, 2, "whole numbers")
+	h.eq(wallet.boosts.prep, nil, "no negative counts")
+	h.eq(wallet.boosts.patience, nil, "no NaN")
+	h.eq(wallet.boosts.mystery, 4, "boosts from a newer build survive")
+	h.eq(#wallet.receipts, 2, "only strings")
+	h.eq(Ledger.read(nil).coins, 0, "a new chef starts empty")
+	h.eq(Ledger.read("junk").coins, 0, "junk reads as empty")
+	h.eq(Ledger.read({ coins = 1e30 }).coins, Ledger.MAX_COINS, "capped")
+end)
+
+h.test("coins follow the score, the stars and the passes", function()
+	h.eq(Ledger.payout(0, 0, 1), 0, "nothing for nothing")
+	h.eq(
+		Ledger.payout(240, 2, 1),
+		240 // Config.COINS_SCORE_DIVISOR + 2 * Config.COINS_PER_STAR,
+		"base"
+	)
+	h.eq(Ledger.multiplier({}), 1, "no passes")
+	h.eq(Ledger.multiplier({ vip = true }), Config.VIP_COINS, "vip")
+	h.eq(
+		Ledger.multiplier({ vip = true, double_coins = true }),
+		Config.VIP_COINS * Config.DOUBLE_COINS,
+		"stack"
+	)
+	local base = Ledger.payout(240, 2, 1)
+	h.eq(Ledger.payout(240, 2, Config.DOUBLE_COINS), base * 2, "doubled")
+	h.eq(Ledger.payout(-10, 9, 1), 3 * Config.COINS_PER_STAR, "clamped")
+	h.eq(Ledger.payout(0 / 0, 1, 1), 0, "NaN pays nothing")
 end)
 
 process.exit(h.finish())

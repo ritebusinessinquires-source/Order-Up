@@ -25,7 +25,7 @@ local function check(label, ok, detail)
 end
 
 Net.setup()
-local ORDER = { "Chefs", "Data", "Kitchen", "Party", "Round", "Hub" }
+local ORDER = { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Party", "Round", "Hub" }
 local systems = {}
 for _, name in ORDER do
 	systems[name] = require(Server.Systems[name])
@@ -33,6 +33,7 @@ end
 for _, name in ORDER do
 	systems[name].init()
 end
+systems.Wallet._debug().useMemory()
 -- Round.start and Hub.start are skipped: the test drives their steps itself.
 for _, name in { "Chefs", "Data", "Kitchen", "Party" } do
 	task.spawn(systems[name].start)

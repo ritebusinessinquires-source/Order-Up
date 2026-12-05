@@ -35,6 +35,7 @@ type Loaded = {
 
 local current: Loaded? = nil
 local active = false
+local paces: { [number]: number } = {} -- user id -> that chef's own prep speed, when not 1
 
 local PORTAL_RADIUS = 1.5 -- studs from the middle of a pad
 -- Chefs who have just come out of a portal must step off the pad before any portal
@@ -233,6 +234,24 @@ function Kitchen.setActive(value: boolean)
 	end
 end
 
+-- Everyone in the kitchen chops and washes `multiplier` times as fast (a party boost).
+-- Lasts as long as the kitchen that is loaded now.
+function Kitchen.setPrepSpeed(multiplier: number)
+	local loaded = current
+	if loaded then
+		loaded.sim:setPrepSpeed(multiplier)
+	end
+end
+
+-- One chef's own pace (a game pass). Follows them from kitchen to kitchen.
+function Kitchen.setChefSpeed(userId: number, multiplier: number)
+	paces[userId] = if multiplier ~= 1 then multiplier else nil
+	local loaded = current
+	if loaded then
+		loaded.sim:setPlayerSpeed(userId, multiplier)
+	end
+end
+
 function Kitchen.unload()
 	local loaded = current
 	if not loaded then
@@ -297,6 +316,9 @@ function Kitchen.load(level: Types.LevelDef)
 		{ level = level, built = built, sim = sim, view = view, pads = buildPads(built) }
 	current = loaded
 	built.model:SetAttribute("Active", active)
+	for userId, multiplier in paces do
+		sim:setPlayerSpeed(userId, multiplier)
+	end
 
 	for _, player in Chefs.list() do
 		sim:addPlayer(player.UserId)

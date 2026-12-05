@@ -11,7 +11,7 @@ Net.setup()
 local Systems = script:WaitForChild("Systems")
 
 -- Explicit order: later systems depend on earlier ones.
-local ORDER = { "Chefs", "Data", "Kitchen", "Party", "Round", "Hub" }
+local ORDER = { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Party", "Round", "Hub" }
 
 local loaded: { { name: string, system: any } } = {}
 for _, name in ORDER do

@@ -18,6 +18,8 @@ export type RemoteName =
 	| "Leave"
 	| "QueueLock"
 	| "QueueStart"
+	| "BuyBoost"
+	| "Arm"
 	-- server -> client
 	| "Fx"
 	| "Score"
@@ -33,6 +35,8 @@ local NAMES: { RemoteName } = {
 	"Leave",
 	"QueueLock",
 	"QueueStart",
+	"BuyBoost",
+	"Arm",
 	"Fx",
 	"Score",
 	"Notice",

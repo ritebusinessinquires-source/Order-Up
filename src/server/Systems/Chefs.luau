@@ -21,6 +21,8 @@ Chefs.CharacterGone = Signal.new() :: Signal.Signal<Player>
 Chefs.Joined = Signal.new() :: Signal.Signal<Player>
 Chefs.Left = Signal.new() :: Signal.Signal<Player>
 
+local VIP_GOLD = Color3.fromRGB(255, 200, 64)
+
 local FALL_Y = -25 -- kitchens sit at y = 0: anyone this far down has left the floor
 local FALL_CHECK = 0.25
 
@@ -80,6 +82,28 @@ local function weldTo(anchor: BasePart, part: BasePart)
 	weld.Parent = part
 end
 
+-- A slow drift of sparkles off a VIP's golden hat.
+local function sparkle(hat: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Sparkle"
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 244, 196), VIP_GOLD)
+	emitter.LightEmission = 0.7
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.25, 0.42),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Lifetime = NumberRange.new(0.7, 1.1)
+	emitter.Rate = 4
+	emitter.Speed = NumberRange.new(0.6, 1.4)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-60, 60)
+	emitter.LockedToPart = false
+	emitter.Parent = hat
+end
+
 local function dress(player: Player, character: Model)
 	local head = character:FindFirstChild("Head")
 	local hrp = character:FindFirstChild("HumanoidRootPart")
@@ -100,13 +124,17 @@ local function dress(player: Player, character: Model)
 	outfit.Name = "ChefOutfit"
 
 	local top = head.CFrame * CFrame.new(0, head.Size.Y / 2, 0)
+	local vip = player:GetAttribute("Vip") == true
 	local hat = Kit.mesh(
 		outfit,
 		"ChefHat",
 		Vector3.new(1.75, 1.5, 1.75),
 		top * CFrame.new(0, 0.55, 0),
-		Palette.ui.white
+		if vip then VIP_GOLD else Palette.ui.white
 	)
+	if vip then
+		sparkle(hat)
+	end
 	local band =
 		Kit.mesh(outfit, "Torus", Vector3.new(1.66, 0.3, 1.66), top * CFrame.new(0, 0.02, 0), color)
 	weldTo(head, hat)
@@ -169,6 +197,17 @@ local function setupCharacter(player: Player, character: Model)
 			Chefs.setPose(player, poses[player] or "idle")
 		end
 	end)
+end
+
+-- Dresses a chef again, after something about their outfit changed (a VIP pass). Before
+-- the first dressing there is nothing to redo: that one will see the change itself.
+function Chefs.redress(player: Player)
+	local character = player.Character
+	local outfit = character and character:FindFirstChild("ChefOutfit")
+	if character and outfit then
+		outfit:Destroy()
+		dress(player, character)
+	end
 end
 
 -- Shoulder angles (degrees): pitch forward, then roll inwards.

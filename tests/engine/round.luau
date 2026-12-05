@@ -24,12 +24,13 @@ end
 
 Net.setup()
 local systems = {}
-for _, name in { "Chefs", "Data", "Kitchen", "Round" } do
+for _, name in { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Round" } do
 	systems[name] = require(Server.Systems[name])
 end
-for _, name in { "Chefs", "Data", "Kitchen", "Round" } do
+for _, name in { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Round" } do
 	systems[name].init()
 end
+systems.Wallet._debug().useMemory()
 -- Round.start() is skipped: its Heartbeat sends an empty server back to the lobby.
 for _, name in { "Chefs", "Data", "Kitchen" } do
 	task.spawn(systems[name].start)
@@ -132,7 +133,20 @@ for _, level in Levels.list do
 		end
 		check(level.id .. " lift dish", sim:grab(1, spot.id))
 		local before = book.score
-		check(level.id .. " serve", sim:grab(1, find(sim, "pass").id))
+		-- where windows take turns, a chef walks to the one that is open
+		local window = find(sim, "pass")
+		local open = sim.state.openGroup
+		for _, station in sim.stations do
+			if
+				station.kind == "pass"
+				and station.reachable
+				and open ~= 0
+				and station.group == open
+			then
+				window = station
+			end
+		end
+		check(level.id .. " serve", sim:grab(1, window.id))
 		table.insert(served, { recipe = order.recipe, gained = book.score - before })
 		check(level.id .. " scored", book.score > before, book.score)
 		for _ = 1, 140 do

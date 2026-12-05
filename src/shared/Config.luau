@@ -56,6 +56,16 @@ return table.freeze({
 	MAX_PLAYERS = 4,
 	TIME_LOW = 30,
 
+	-- Coins, boosts and passes (what they cost is in Store, which is generated)
+	COINS_SCORE_DIVISOR = 8, -- a chef takes home one coin per this many points...
+	COINS_PER_STAR = 10, -- ...plus this for every star
+	VIP_COINS = 1.25, -- VIP Chef pass: coin multiplier
+	DOUBLE_COINS = 2, -- Double Coins pass: coin multiplier (stacks with VIP)
+	PRO_KNIVES = 1.25, -- Pro Knives pass: that chef's own chopping and washing speed
+	BOOST_TIME = 30, -- Extra Time: seconds added to the round
+	BOOST_PATIENCE = 1.25, -- Patient Customers: how much longer orders wait
+	BOOST_PREP = 1.5, -- Speedy Prep: everyone's chopping and washing speed
+
 	DATASTORE = "OrderUp_Profile_v1",
 
 	-- CollectionService tags the client uses to find kitchen objects as they replicate

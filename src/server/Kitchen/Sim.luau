@@ -87,7 +87,8 @@ export type Sim = typeof(setmetatable(
 		phaseLeft: number,
 		state: Types.TwistState,
 		slideClock: number,
-		chopSpeed: number, -- multiplier on chopping (boosts)
+		prepSpeed: number, -- multiplier on everyone's chopping and washing (a party boost)
+		speeds: { [number]: number }, -- player id -> their own multiplier on top of that
 	},
 	Sim
 ))
@@ -123,7 +124,8 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		phaseLeft = 0,
 		state = Levels.twistState(level, 1),
 		slideClock = 0,
-		chopSpeed = 1,
+		prepSpeed = 1,
+		speeds = {},
 	}, Sim)
 
 	local phases = level.twist and level.twist.phases
@@ -187,6 +189,11 @@ function Sim.getPlayer(self: Sim, playerId: number): PlayerState?
 	return self.players[playerId]
 end
 
+-- How fast this chef chops and washes, as a multiple of the normal pace.
+local function prepRate(self: Sim, playerId: number): number
+	return self.prepSpeed * (self.speeds[playerId] or 1)
+end
+
 -- What the station is doing right now, how far along it is (0-1), and how fast that
 -- fraction is growing per second. Views replicate this only when it changes and let
 -- clients extrapolate, so progress bars cost no per-frame network traffic.
@@ -194,7 +201,7 @@ function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	local item = station.item
 	if station.kind == "sink" then
 		if station.dirty > 0 then
-			local rate = if station.user then 1 / Config.WASH_TIME else 0
+			local rate = if station.user then prepRate(self, station.user) / Config.WASH_TIME else 0
 			return "wash", station.progress / Config.WASH_TIME, rate
 		end
 		return "idle", 0, 0
@@ -209,7 +216,7 @@ function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	if station.kind == "board" then
 		local chopTime = def.chopTime
 		if chopTime and item.state == "raw" and (station.progress > 0 or station.user) then
-			local rate = if station.user then self.chopSpeed / chopTime else 0
+			local rate = if station.user then prepRate(self, station.user) / chopTime else 0
 			return "chop", station.progress / chopTime, rate
 		end
 		return "idle", 0, 0
@@ -672,7 +679,7 @@ local function stepBoard(self: Sim, station: Station, dt: number)
 		self:stopUse(userId)
 		return
 	end
-	station.progress += dt * self.chopSpeed
+	station.progress += dt * prepRate(self, userId)
 	if station.progress >= chopTime then
 		item.state = "chopped"
 		station.progress = 0
@@ -692,7 +699,7 @@ local function stepSink(self: Sim, station: Station, dt: number)
 		self:stopUse(userId)
 		return
 	end
-	station.progress += dt
+	station.progress += dt * prepRate(self, userId)
 	if station.progress >= Config.WASH_TIME then
 		station.progress = 0
 		station.dirty -= 1
@@ -705,17 +712,31 @@ local function stepSink(self: Sim, station: Station, dt: number)
 	end
 end
 
--- Twists ---------------------------------------------------------------------
+-- Prep speed -----------------------------------------------------------------
 
--- Boards chop `multiplier` times as fast (a party boost).
-function Sim.setChopSpeed(self: Sim, multiplier: number)
-	self.chopSpeed = math.clamp(multiplier, 0.25, 4)
+-- Progress bars extrapolate from a rate, so anyone already working needs a fresh one.
+local function refreshWorkers(self: Sim, playerId: number?)
 	for _, station in self.stations do
-		if station.kind == "board" and station.user then
+		local busy = station.kind == "board" or station.kind == "sink"
+		if busy and station.user and (playerId == nil or station.user == playerId) then
 			self.listener.stationChanged(station)
 		end
 	end
 end
+
+-- Everyone chops and washes `multiplier` times as fast (a party boost).
+function Sim.setPrepSpeed(self: Sim, multiplier: number)
+	self.prepSpeed = math.clamp(multiplier, 0.25, 4)
+	refreshWorkers(self, nil)
+end
+
+-- One chef's own pace, on top of the party's (a game pass).
+function Sim.setPlayerSpeed(self: Sim, playerId: number, multiplier: number)
+	self.speeds[playerId] = math.clamp(multiplier, 0.25, 4)
+	refreshWorkers(self, playerId)
+end
+
+-- Twists ---------------------------------------------------------------------
 
 -- Every crate hands its ingredient to the next crate along.
 local function shuffleCrates(self: Sim)
