@@ -63,6 +63,13 @@ Palette.chefs = table.freeze({
 	rgb(84, 204, 164),
 })
 
+-- Queue colours in the plaza, by party size (solo, duo, trio).
+Palette.queues = table.freeze({
+	rgb(255, 198, 56),
+	rgb(92, 172, 255),
+	rgb(238, 82, 72),
+})
+
 Palette.food = table.freeze({
 	bun = rgb(238, 172, 92),
 	bunLight = rgb(248, 206, 140),
@@ -192,6 +199,34 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 			tint = rgb(255, 246, 236),
 			haze = 0.8,
 			hazeColor = rgb(255, 214, 180),
+		},
+	},
+	-- The plaza where everyone meets: a sunny food court in the diner's colours.
+	plaza = {
+		floorA = rgb(255, 240, 214),
+		floorB = rgb(255, 216, 158),
+		counter = rgb(236, 96, 88),
+		counterDark = rgb(196, 66, 70),
+		top = rgb(255, 250, 240),
+		accent = rgb(255, 198, 56),
+		accent2 = rgb(92, 172, 255),
+		ground = rgb(126, 204, 116),
+		groundEdge = rgb(94, 168, 100),
+		backdrop = rgb(158, 222, 244),
+		rail = rgb(255, 250, 240),
+		signature = rgb(255, 198, 56),
+		lighting = {
+			clockTime = 14.0,
+			brightness = 1.25,
+			ambient = rgb(122, 116, 116),
+			outdoorAmbient = rgb(130, 126, 128),
+			colorShiftTop = rgb(255, 240, 212),
+			exposure = 0,
+			saturation = 0.18,
+			contrast = 0.04,
+			tint = rgb(255, 251, 243),
+			haze = 0.6,
+			hazeColor = rgb(220, 238, 248),
 		},
 	},
 }

@@ -13,27 +13,35 @@ export type RemoteName =
 	| "Use"
 	| "StopUse"
 	| "Dash"
-	| "Vote"
-	| "Ready"
+	| "Pick"
+	| "Start"
 	| "Continue"
+	| "Leave"
+	| "QueueLock"
+	| "QueueStart"
 	-- server -> client
 	| "Fx"
 	| "Score"
+	| "Notice"
 
 local NAMES: { RemoteName } = {
 	"Grab",
 	"Use",
 	"StopUse",
 	"Dash",
-	"Vote",
-	"Ready",
+	"Pick",
+	"Start",
 	"Continue",
+	"Leave",
+	"QueueLock",
+	"QueueStart",
 	"Fx",
 	"Score",
+	"Notice",
 }
 
 -- Remotes only the server should ever fire.
-local TO_CLIENT: { [string]: boolean } = { Fx = true, Score = true }
+local TO_CLIENT: { [string]: boolean } = { Fx = true, Score = true, Notice = true }
 
 local FOLDER = "Remotes"
 

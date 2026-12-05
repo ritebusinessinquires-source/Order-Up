@@ -129,6 +129,7 @@ function Kitchen.unload()
 	loaded.view:destroy()
 	loaded.built.model:Destroy()
 	for _, player in Players:GetPlayers() do
+		player.RespawnLocation = nil -- the seat pads went with the kitchen
 		player:SetAttribute("Held", "")
 		player:SetAttribute("Using", 0)
 		Chefs.setPose(player, "idle")

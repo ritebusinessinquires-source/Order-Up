@@ -1,5 +1,6 @@
 --!strict
--- Round flow: lobby (free practice + kitchen vote) -> countdown -> service -> results.
+-- Round flow in a party's kitchen server: lobby (free practice while the leader picks a
+-- kitchen) -> countdown -> service -> results. In the plaza the phase is simply "hub".
 -- State is published as attributes on ReplicatedStorage.RoundState so late joiners
 -- see the right thing without any catch-up remotes.
 
@@ -15,24 +16,26 @@ local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
 local Server = script.Parent.Parent
+local Mode = require(Server.Mode)
 local OrderBook = require(Server.Kitchen.OrderBook)
 local Chefs = require(script.Parent.Chefs)
 local Data = require(script.Parent.Data)
 local Kitchen = require(script.Parent.Kitchen)
+local Party = require(script.Parent.Party)
 
 local Round = {}
 
 local RESULTS_TIMEOUT = 75
+local PICK_GAP = 0.6 -- seconds between kitchen changes in the lobby (each one rebuilds it)
 
 local stateFolder: Folder
-local phase: Types.Phase = "lobby"
+local phase: Types.Phase = if Mode.get() == "hub" then "hub" else "lobby"
 local level: Types.LevelDef = Levels.list[1]
 local endsAt = 0
 local phaseStarted = 0
 local book: OrderBook.OrderBook? = nil
 local thresholds: { number } = {}
-local votes: { [Player]: string } = {}
-local ready: { [Player]: boolean } = {}
+local lastPick = 0
 local results: Types.ResultsView? = nil
 -- Who was in the kitchen when service started, and the most chefs it has held since.
 -- Only the starters bank a result, and the star thresholds follow the peak, so nobody
@@ -43,14 +46,6 @@ local allowEmpty = false -- headless test sessions run rounds with nobody in the
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
-end
-
-local function byUserId<T>(map: { [Player]: T }): { [string]: T }
-	local out: { [string]: T } = {}
-	for player, value in map do
-		out[tostring(player.UserId)] = value
-	end
-	return out
 end
 
 local function publishOrders()
@@ -79,8 +74,13 @@ local function publish()
 	stateFolder:SetAttribute("Score", if open then open.score else 0)
 	stateFolder:SetAttribute("Streak", if open then open.streak else 0)
 	stateFolder:SetAttribute("Thresholds", HttpService:JSONEncode(thresholds))
-	stateFolder:SetAttribute("Votes", HttpService:JSONEncode(byUserId(votes)))
-	stateFolder:SetAttribute("Ready", HttpService:JSONEncode(byUserId(ready)))
+	local party: { number } = {}
+	for index, player in Party.order() do
+		party[index] = player.UserId
+	end
+	local leader = Party.leader()
+	stateFolder:SetAttribute("Party", HttpService:JSONEncode(party))
+	stateFolder:SetAttribute("Leader", if leader then leader.UserId else 0)
 	stateFolder:SetAttribute("Results", if results then HttpService:JSONEncode(results) else "")
 	stateFolder:SetAttribute("Phase", phase)
 end
@@ -95,9 +95,20 @@ local function toLobby()
 	book = nil
 	results = nil
 	endsAt = 0
-	table.clear(ready)
 	Kitchen.load(level)
-	Kitchen.setActive(true) -- free practice while everyone picks a kitchen
+	Kitchen.setActive(true) -- free practice while the leader picks a kitchen
+	publish()
+	publishOrders()
+end
+
+-- The plaza: no kitchen, no round.
+local function toHub()
+	setPhase("hub")
+	book = nil
+	results = nil
+	endsAt = 0
+	Kitchen.setActive(false)
+	Kitchen.unload()
 	publish()
 	publishOrders()
 end
@@ -106,8 +117,6 @@ local function beginRound(nextLevel: Types.LevelDef)
 	level = nextLevel
 	book = nil
 	results = nil
-	table.clear(ready)
-	table.clear(votes)
 	Kitchen.setActive(false)
 	Kitchen.load(level)
 	setPhase("countdown")
@@ -162,36 +171,6 @@ local function finish()
 	publishOrders()
 end
 
--- The kitchen with the most votes wins; ties go to the earlier kitchen.
-local function tally(): Types.LevelDef
-	local counts: { [string]: number } = {}
-	for _, player in Chefs.list() do
-		local choice = votes[player] or level.id
-		counts[choice] = (counts[choice] or 0) + 1
-	end
-	local winner, most = level, 0
-	for _, candidate in Levels.list do
-		local n = counts[candidate.id] or 0
-		if n > most then
-			winner, most = candidate, n
-		end
-	end
-	return winner
-end
-
-local function everyoneReady(): boolean
-	local players = Chefs.list()
-	if #players == 0 then
-		return false
-	end
-	for _, player in players do
-		if not ready[player] then
-			return false
-		end
-	end
-	return true
-end
-
 local function onServed(player: Player?, stationId: number, contents: { string })
 	local open = book
 	local userId = if player then player.UserId else 0
@@ -218,6 +197,9 @@ local function onServed(player: Player?, stationId: number, contents: { string }
 end
 
 local function step(dt: number)
+	if phase == "hub" then
+		return
+	end
 	local t = now()
 	if phase == "countdown" then
 		if t >= endsAt then
@@ -276,31 +258,34 @@ function Round.init()
 
 	Kitchen.Served:Connect(onServed)
 
-	Net.handle("Vote", 4, 4, function(player, levelId)
-		if phase ~= "lobby" or typeof(levelId) ~= "string" then
+	-- Leader only: choose the kitchen. The lobby switches to it straight away, so the
+	-- whole party can look around (and practise in) the kitchen they are about to play.
+	Net.handle("Pick", 3, 3, function(player, levelId)
+		if phase ~= "lobby" or typeof(levelId) ~= "string" or not Party.isLeader(player) then
 			return
 		end
 		local choice = Levels.get(levelId :: string)
-		if not choice then
+		if not choice or choice.id == level.id or os.clock() - lastPick < PICK_GAP then
 			return
 		end
-		votes[player] = choice.id
-		publish()
+		lastPick = os.clock()
+		level = choice
+		toLobby()
 	end)
 
-	Net.handle("Ready", 4, 4, function(player, flag)
-		if phase ~= "lobby" or typeof(flag) ~= "boolean" then
-			return
-		end
-		ready[player] = if flag then true else nil
-		publish()
-		if everyoneReady() then
-			beginRound(tally())
+	-- Leader only: open the doors.
+	Net.handle("Start", 2, 2, function(player)
+		if phase == "lobby" and Party.isLeader(player) then
+			beginRound(level)
 		end
 	end)
 
-	Net.handle("Continue", 2, 2, function(_player, action)
+	-- Leader only: play again, or back to the kitchen list.
+	Net.handle("Continue", 2, 2, function(player, action)
 		if phase ~= "results" or now() - phaseStarted < Config.RESULTS_HOLD then
+			return
+		end
+		if not Party.isLeader(player) then
 			return
 		end
 		if action == "retry" then
@@ -310,14 +295,14 @@ function Round.init()
 		end
 	end)
 
-	Chefs.Left:Connect(function(player)
-		votes[player] = nil
-		ready[player] = nil
-		if phase == "lobby" then
-			publish()
-			if everyoneReady() then
-				beginRound(tally())
-			end
+	-- A new leader, or someone joining or leaving: the party list changed.
+	Party.Changed:Connect(publish)
+
+	Mode.Changed:Connect(function(kind)
+		if kind == "hub" then
+			toHub()
+		else
+			toLobby()
 		end
 	end)
 
@@ -333,7 +318,11 @@ function Round.init()
 end
 
 function Round.start()
-	toLobby()
+	if Mode.get() == "hub" then
+		toHub()
+	else
+		toLobby()
+	end
 	RunService.Heartbeat:Connect(step)
 end
 
@@ -348,6 +337,7 @@ function Round._debug()
 		startService = startService,
 		finish = finish,
 		toLobby = toLobby,
+		toHub = toHub,
 		step = step,
 		setAllowEmpty = function(value: boolean)
 			allowEmpty = value

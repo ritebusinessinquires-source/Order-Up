@@ -29,12 +29,25 @@ return table.freeze({
 	SECOND_ORDER_DELAY = 6,
 	PATIENCE_BASE = 38,
 	PATIENCE_PER_PART = 9,
-	SOLO_PATIENCE_BONUS = 1.25,
+	-- How a round bends to the party (index = number of chefs) and to the kitchen's
+	-- difficulty (index = 1 easy, 2 medium, 3 hard). See Levels.scaling.
+	PATIENCE_BY_CHEFS = table.freeze({ 1.25, 1.1, 1, 0.95 }),
+	PATIENCE_BY_DIFFICULTY = table.freeze({ 1.08, 1, 0.92 }),
+	ORDER_RATE_PER_CHEF = 0.55, -- each extra chef brings this much more custom
+	RAIL_BASE = 2, -- open tickets allowed = this + chefs, up to the kitchen's limit
 	TIP_FRACTION = 0.5, -- max tip as a fraction of the base price
 	STREAK_STEP = 0.1, -- bonus per streak level
 	STREAK_MAX = 5,
 	EXPIRE_PENALTY = 10,
 	EXTRA_PLAYER_SCORE = 0.6, -- star thresholds grow by this per extra chef
+
+	-- Plaza queues
+	QUEUE_SIZES = table.freeze({ 1, 1, 2, 2, 3, 3 }), -- one walk-in queue per entry
+	QUEUE_COUNTDOWN = 5, -- seconds between a queue filling up and leaving
+	QUEUE_START_DELAY = 3, -- seconds when the leader starts early
+	QUEUE_RADIUS = 5.2, -- studs: stand inside this circle to be in the queue
+	QUEUE_SCAN = 0.15, -- seconds between checks of who stands where
+	HUB_PLAYERS = 24, -- public plaza servers are sized for this many (place setting)
 
 	-- Round flow
 	COUNTDOWN = 4,
@@ -47,4 +60,5 @@ return table.freeze({
 	-- CollectionService tags the client uses to find kitchen objects as they replicate
 	TAG_STATION = "OrderUpStation",
 	TAG_ITEM = "OrderUpItem",
+	TAG_PAD = "OrderUpQueue",
 })

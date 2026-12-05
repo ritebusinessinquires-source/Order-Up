@@ -13,6 +13,7 @@ local Items = h.require(Shared.Items)
 local Config = h.require(Shared.Config)
 local Sim = h.require(Kitchen.Sim)
 local OrderBook = h.require(Kitchen.OrderBook)
+local QueueBook = h.require(h.path("ServerScriptService/Server/Hub").QueueBook)
 
 local function newSim(levelId)
 	local level = Levels.get(levelId)
@@ -354,7 +355,7 @@ h.test("orders arrive, score with tips and streaks, and expire", function()
 
 	step(400)
 	h.truthy(book.missed > 0, "orders expire")
-	h.truthy(#book.orders <= level.maxOrders, "rail capped")
+	h.truthy(#book.orders <= book.maxOrders, "rail capped")
 	h.truthy(book.score >= 0, "score never negative")
 	local sawExpired = false
 	for _, e in events do
@@ -387,6 +388,185 @@ h.test("star thresholds scale with chef count", function()
 	h.eq(duo[3], 480, "duo three stars")
 	h.eq(Levels.starsFor(solo, 79), 0, "no stars")
 	h.eq(Levels.starsFor(solo, 180), 2, "two stars")
+end)
+
+h.test("kitchens are rated and rounds scale with the party", function()
+	local seen = {}
+	for _, level in Levels.list do
+		h.truthy(level.difficulty >= 1 and level.difficulty <= 3, level.id .. " has a rating")
+		h.truthy(Levels.difficultyName(level) ~= nil, level.id .. " rating has a name")
+		seen[level.difficulty] = true
+		local last = nil
+		for chefs = 1, Config.MAX_PLAYERS do
+			local scaling = Levels.scaling(level, chefs)
+			h.truthy(scaling.maxOrders <= level.maxOrders, "rail never exceeds the kitchen's limit")
+			if last then
+				h.truthy(scaling.interval < last.interval, "more chefs, orders come faster")
+				h.truthy(scaling.maxOrders >= last.maxOrders, "more chefs, no fewer tickets")
+				h.truthy(scaling.patience <= last.patience, "more chefs, no extra patience")
+			end
+			last = scaling
+		end
+	end
+	h.truthy(seen[1] and seen[2] and seen[3], "one kitchen of each rating")
+
+	local diner, canyon = Levels.get("diner"), Levels.get("canyon")
+	h.eq(Levels.scaling(diner, 1).maxOrders, 3, "solo rail")
+	h.eq(Levels.scaling(diner, 3).maxOrders, 5, "trio rail")
+	h.eq(Levels.scaling(diner, 0).chefs, 1, "clamped below")
+	h.eq(Levels.scaling(diner, 99).chefs, Config.MAX_PLAYERS, "clamped above")
+	h.truthy(
+		Levels.scaling(canyon, 2).patience < Levels.scaling(diner, 2).patience,
+		"harder kitchens have less patient customers"
+	)
+
+	-- the order book follows the scaling it was created with
+	local solo = OrderBook.new(diner, 1, 5)
+	local trio = OrderBook.new(diner, 3, 5)
+	local function fill(book)
+		local most = 0
+		for _ = 1, 3000 do
+			book:step(0.1)
+			most = math.max(most, #book.orders)
+		end
+		return most
+	end
+	h.eq(fill(solo), 3, "solo never sees more than three tickets")
+	h.truthy(fill(trio) > 3, "a trio does")
+	h.truthy(trio.spawned > solo.spawned, "a trio gets more orders in the same time")
+end)
+
+print("queues")
+local function newQueues()
+	return QueueBook.new({
+		{ id = 1, size = 1 },
+		{ id = 2, size = 2 },
+		{ id = 3, size = 3 },
+	}, { countdown = 5, startDelay = 3 })
+end
+
+h.test("the first chef into a queue leads it, and a full queue launches", function()
+	local q = newQueues()
+	h.eq(q:join(3, 10, 0, true), "ok", "first in")
+	h.eq(q:join(3, 20, 1, true), "ok", "second in")
+	h.truthy(q:isLeader(10), "first chef leads")
+	h.eq(q:isLeader(20), false, "second chef does not")
+	h.eq(q:pad(3).state, "open", "not full yet")
+	h.eq(#q:step(100), 0, "nothing launches while there is room")
+
+	h.eq(q:join(3, 30, 2, true), "ok", "third in")
+	h.eq(q:pad(3).state, "countdown", "full queue counts down")
+	h.eq(q:pad(3).launchAt, 7, "countdown length")
+	h.eq(q:join(3, 40, 2, true), "full", "no room for a fourth")
+	h.eq(q:join(2, 10, 2, true), "already", "one queue at a time")
+	h.eq(#q:step(6.9), 0, "not yet")
+
+	local launches = q:step(7)
+	h.eq(#launches, 1, "launch")
+	h.eq(launches[1].leader, 10, "leader travels as leader")
+	h.eq(table.concat(launches[1].members, ","), "10,20,30", "members in join order")
+	h.eq(launches[1].size, 3, "queue size")
+	h.eq(#q:step(8), 0, "launches once")
+	h.eq(q:join(3, 40, 8, true), "busy", "closed while launching")
+
+	q:finish(3)
+	h.eq(q:pad(3).state, "open", "free again")
+	h.eq(q:padOf(10), nil, "members released")
+	h.eq(q:join(3, 40, 9, true), "ok", "next party")
+	h.truthy(q:isLeader(40), "new leader")
+end)
+
+h.test("a solo queue leaves on its own, and stepping out cancels", function()
+	local q = newQueues()
+	h.eq(q:join(1, 5, 0, true), "ok", "in")
+	h.eq(q:pad(1).state, "countdown", "a solo queue is full at once")
+	q:leave(5)
+	h.eq(q:pad(1).state, "open", "stepping out cancels")
+	h.eq(#q:step(60), 0, "nothing launches")
+	h.eq(q:join(1, 5, 60, true), "ok", "back in")
+	h.eq(#q:step(65), 1, "launches after the countdown")
+end)
+
+h.test("leaving hands the lead to the next chef in line", function()
+	local q = newQueues()
+	q:join(3, 1, 0, true)
+	q:join(3, 2, 0, true)
+	q:join(3, 3, 0, true)
+	h.eq(q:pad(3).state, "countdown", "full")
+	q:leave(1)
+	h.truthy(q:isLeader(2), "second chef leads now")
+	h.eq(q:pad(3).state, "open", "countdown stops when someone leaves")
+	q:leave(2)
+	q:leave(3)
+	h.eq(#q:pad(3).members, 0, "empty")
+	h.eq(q:leave(3), nil, "leaving twice is harmless")
+end)
+
+h.test("the leader can start early; nobody else can", function()
+	local q = newQueues()
+	q:join(3, 1, 0, true)
+	q:join(3, 2, 0, true)
+	h.eq(q:start(2, 10), false, "members cannot start")
+	h.eq(q:start(99, 10), false, "strangers cannot start")
+	h.eq(q:start(1, 10), true, "the leader can")
+	h.eq(q:start(1, 10), false, "only once")
+	h.eq(q:join(3, 3, 11, true), "ok", "others may still hop in during the countdown")
+	local launches = q:step(13)
+	h.eq(#launches, 1, "short countdown")
+	h.eq(#launches[1].members, 3, "everyone who made it")
+end)
+
+h.test("friends-only keeps strangers out and resets with the queue", function()
+	local q = newQueues()
+	q:join(3, 1, 0, true)
+	q:join(3, 2, 0, true)
+	q:join(3, 3, 0, true)
+
+	local ok = q:setFriendsOnly(2, true, function()
+		return true
+	end)
+	h.eq(ok, false, "only the leader can lock")
+	h.eq(q:pad(3).friendsOnly, false, "unchanged")
+
+	local locked, removed = q:setFriendsOnly(1, true, function(member)
+		return member == 2
+	end)
+	h.eq(locked, true, "leader locks")
+	h.eq(table.concat(removed, ","), "3", "non-friends are sent away")
+	h.eq(q:padOf(3), nil, "and are out of the queue")
+	h.eq(q:pad(3).state, "open", "which stops the countdown")
+
+	h.eq(q:join(3, 4, 1, false), "friends", "strangers bounce")
+	h.eq(q:join(3, 5, 1, true), "ok", "friends get in")
+
+	q:setFriendsOnly(1, false, function()
+		return true
+	end)
+	q:leave(5)
+	h.eq(q:join(3, 4, 2, false), "ok", "unlocked again")
+
+	q:setFriendsOnly(1, true, function()
+		return true
+	end)
+	q:leave(1)
+	q:leave(2)
+	q:leave(4)
+	h.eq(q:pad(3).friendsOnly, false, "an empty queue forgets its lock")
+	h.eq(q:join(3, 9, 3, false), "ok", "the first chef in never needs a friend")
+	h.eq(q:join(9, 9, 3, true), "unknown", "no such queue")
+end)
+
+h.test("a chef who quits mid-launch does not hold the queue", function()
+	local q = newQueues()
+	q:join(2, 1, 0, true)
+	q:join(2, 2, 0, true)
+	h.eq(#q:step(5), 1, "launching")
+	q:leave(1)
+	q:leave(2)
+	h.eq(q:pad(2).state, "launching", "still closed until the launch is reported")
+	q:finish(2)
+	h.eq(q:pad(2).state, "open", "then free")
+	h.eq(q:join(2, 3, 6, true), "ok", "usable again")
 end)
 
 process.exit(h.finish())

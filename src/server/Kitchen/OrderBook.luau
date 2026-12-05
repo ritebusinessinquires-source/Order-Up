@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Levels = require(Shared.Levels)
 local Recipes = require(Shared.Recipes)
 local Types = require(Shared.Types)
 
@@ -43,16 +44,18 @@ export type OrderBook = typeof(setmetatable(
 		spawnIn: number,
 		spawned: number,
 		interval: number,
+		maxOrders: number,
+		patience: number,
 		seed: number,
 	},
 	OrderBook
 ))
 
 function OrderBook.new(level: Types.LevelDef, playerCount: number, seed: number): OrderBook
-	local count = math.clamp(playerCount, 1, Config.MAX_PLAYERS)
+	local scaling = Levels.scaling(level, playerCount)
 	return setmetatable({
 		level = level,
-		playerCount = count,
+		playerCount = scaling.chefs,
 		orders = {},
 		score = 0,
 		streak = 0,
@@ -62,7 +65,9 @@ function OrderBook.new(level: Types.LevelDef, playerCount: number, seed: number)
 		nextId = 1,
 		spawnIn = Config.FIRST_ORDER_DELAY,
 		spawned = 0,
-		interval = level.orderInterval / (1 + 0.55 * (count - 1)),
+		interval = scaling.interval,
+		maxOrders = scaling.maxOrders,
+		patience = scaling.patience,
 		seed = (math.floor(seed) % 2147483646) + 1,
 	}, OrderBook)
 end
@@ -102,11 +107,8 @@ local function pickRecipe(self: OrderBook): string
 end
 
 local function patienceFor(self: OrderBook, recipe: Types.RecipeDef): number
-	local patience = Config.PATIENCE_BASE + Config.PATIENCE_PER_PART * #recipe.parts
-	if self.playerCount == 1 then
-		patience *= Config.SOLO_PATIENCE_BONUS
-	end
-	return patience
+	local base = Config.PATIENCE_BASE + Config.PATIENCE_PER_PART * #recipe.parts
+	return math.floor(base * self.patience + 0.5)
 end
 
 local function spawn(self: OrderBook, events: { Event })
@@ -149,7 +151,7 @@ function OrderBook.step(self: OrderBook, dt: number): { Event }
 		self.spawnIn = math.min(self.spawnIn, 1.5)
 	end
 	if self.spawnIn <= 0 then
-		if #self.orders < self.level.maxOrders then
+		if #self.orders < self.maxOrders then
 			spawn(self, events)
 			self.spawnIn = if self.spawned == 1
 				then Config.SECOND_ORDER_DELAY

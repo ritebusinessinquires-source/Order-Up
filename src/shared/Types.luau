@@ -42,7 +42,7 @@ export type RecipeDef = {
 	icon: string,
 }
 
-export type ThemeId = "diner" | "market" | "canyon"
+export type ThemeId = "diner" | "market" | "canyon" | "plaza"
 
 export type LevelDef = {
 	id: string,
@@ -51,6 +51,7 @@ export type LevelDef = {
 	tagline: string,
 	theme: ThemeId,
 	dish: "plate" | "bowl",
+	difficulty: number, -- 1 easy, 2 medium, 3 hard
 	duration: number,
 	plates: number,
 	recipes: { string },
@@ -63,7 +64,7 @@ export type LevelDef = {
 
 -- Remote payloads -----------------------------------------------------------
 
-export type Phase = "lobby" | "countdown" | "playing" | "results"
+export type Phase = "hub" | "lobby" | "countdown" | "playing" | "results"
 
 export type OrderView = {
 	id: number,
@@ -90,8 +91,8 @@ export type RoundView = {
 	duration: number,
 	score: number,
 	streak: number,
-	votes: { [string]: string },
-	ready: { [string]: boolean },
+	party: { number }, -- user ids, leader first
+	leader: number,
 	results: ResultsView?,
 }
 
