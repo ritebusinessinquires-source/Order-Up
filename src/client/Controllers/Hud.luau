@@ -19,6 +19,7 @@ local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
 local Plaza = require(script.Parent.Plaza)
+local Twist = require(script.Parent.Twist)
 
 local Hud = {}
 
@@ -38,25 +39,20 @@ local HINTS: { [Input.Device]: { HudView.Hint } } = {
 		{ key = "WASD", text = "Move" },
 		{ key = "E", text = "Pick up / put down" },
 		{ key = "F", text = "Chop / wash" },
-		{ key = "Shift", text = "Dash" },
 	},
 	gamepad = {
 		{ key = "A", text = "Pick up / put down" },
 		{ key = "X", text = "Chop / wash" },
-		{ key = "B", text = "Dash" },
 	},
 	touch = {},
 }
 
--- In the plaza there is nothing to pick up or chop: just walking (and dashing about).
+-- In the plaza there is nothing to pick up or chop: just walking.
 local PLAZA_HINTS: { [Input.Device]: { HudView.Hint } } = {
 	keyboard = {
 		{ key = "WASD", text = "Move" },
-		{ key = "Shift", text = "Dash" },
 	},
-	gamepad = {
-		{ key = "B", text = "Dash" },
-	},
+	gamepad = {},
 	touch = {},
 }
 
@@ -138,7 +134,10 @@ local function onPhase()
 	lastLowTick = -1
 	bannerLevel = if phase == "countdown" then levelId else nil
 	if phase == "countdown" then
-		HudView.showBanner(hud, State.level().name, "Aprons on!", UI.white, 1.2)
+		-- a kitchen with a twist says which, so nobody is surprised by it mid-round
+		local twist = State.level().twist
+		local sub = if twist then "Twist: " .. twist.name else "Aprons on!"
+		HudView.showBanner(hud, State.level().name, sub, UI.white, 1.2)
 	elseif phase == "playing" and previous == "countdown" then
 		HudView.showBanner(hud, "Order up!", nil, UI.sun, 0.9)
 		Audio.play("go", 0)
@@ -231,6 +230,13 @@ function Hud.start()
 		local now = State.now()
 		local phase = State.phase()
 		HudView.tick(hud, now)
+
+		local status = Twist.status()
+		if status then
+			HudView.setTwist(hud, status.name, status.line, status.left)
+		else
+			HudView.setTwist(hud, nil, "")
+		end
 
 		local remaining = State.endsAt() - now
 		if phase == "playing" then

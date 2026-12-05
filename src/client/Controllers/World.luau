@@ -26,11 +26,20 @@ export type Station = {
 World.stations = {} :: { [number]: Station }
 World.StationAdded = Signal.new() :: Signal.Signal<Station>
 World.StationRemoved = Signal.new() :: Signal.Signal<Station>
+World.StationChanged = Signal.new() :: Signal.Signal<Station> -- a crate holds something new
+World.TwistChanged = Signal.new() :: Signal.Signal<>
 World.KitchenChanged = Signal.new() :: Signal.Signal<>
 World.PlazaChanged = Signal.new() :: Signal.Signal<>
 
+export type Twist = {
+	kind: string, -- "" in a kitchen without one
+	phase: number,
+	endsAt: number, -- server time the phase ends; 0 for a twist that keeps no time
+}
+
 local kitchen: Model? = nil
 local plaza: Model? = nil
+local watching: { [Instance]: RBXScriptConnection } = {}
 
 function World.kitchen(): Model?
 	return kitchen
@@ -66,6 +75,18 @@ function World.station(id: number): Station?
 	return World.stations[id]
 end
 
+-- What the loaded kitchen's twist is doing right now, as the server last published it.
+function World.twist(): Twist
+	local kind = if kitchen then kitchen:GetAttribute("Twist") else nil
+	local phase = if kitchen then kitchen:GetAttribute("TwistPhase") else nil
+	local endsAt = if kitchen then kitchen:GetAttribute("TwistEndsAt") else nil
+	return {
+		kind = if typeof(kind) == "string" then kind else "",
+		phase = if typeof(phase) == "number" then phase else 1,
+		endsAt = if typeof(endsAt) == "number" then endsAt else 0,
+	}
+end
+
 local function addStation(instance: Instance)
 	if not instance:IsA("Model") or not instance:IsDescendantOf(Workspace) then
 		return
@@ -88,10 +109,25 @@ local function addStation(instance: Instance)
 		reachable = instance:GetAttribute("Reachable") == true,
 	}
 	World.stations[id] = station
+	if kind == "crate" then
+		-- crates can be refilled with something else mid-round (see the shuffle twist)
+		watching[instance] = instance:GetAttributeChangedSignal("Ingredient"):Connect(function()
+			local now = instance:GetAttribute("Ingredient")
+			if typeof(now) == "string" and now ~= station.ingredient then
+				station.ingredient = now
+				World.StationChanged:Fire(station)
+			end
+		end)
+	end
 	World.StationAdded:Fire(station)
 end
 
 local function removeStation(instance: Instance)
+	local connection = watching[instance]
+	if connection then
+		connection:Disconnect()
+		watching[instance] = nil
+	end
 	for id, station in World.stations do
 		if station.model == instance then
 			World.stations[id] = nil
@@ -115,6 +151,14 @@ local function watchKitchen(child: Instance)
 				end
 			end)
 		end
+		for _, name in { "Twist", "TwistPhase", "TwistEndsAt" } do
+			child:GetAttributeChangedSignal(name):Connect(function()
+				if kitchen == child then
+					World.TwistChanged:Fire()
+				end
+			end)
+		end
+		World.TwistChanged:Fire()
 	end
 end
 
@@ -126,6 +170,7 @@ function World.init()
 		if child == kitchen then
 			kitchen = nil
 			World.KitchenChanged:Fire()
+			World.TwistChanged:Fire()
 		elseif child == plaza then
 			plaza = nil
 			World.PlazaChanged:Fire()

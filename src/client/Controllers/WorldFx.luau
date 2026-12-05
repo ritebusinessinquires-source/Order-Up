@@ -1,6 +1,6 @@
 --!strict
--- Everything drawn in the world on top of what the server builds: the highlight and
--- button prompt on the station you are facing, progress bars, crate labels, the
+-- Everything drawn in the world on top of what the server builds: the highlight on the
+-- station you are facing and the small button prompt beside it, progress bars, crate labels, the
 -- ingredient bubble over each plate, score pop-ups, particles and the sounds that go
 -- with them. All of it is driven by replicated attributes, so it is right for late
 -- joiners too.
@@ -23,6 +23,7 @@ local State = require(script.Parent.Parent.State)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
+local Twist = require(script.Parent.Twist)
 local World = require(script.Parent.World)
 
 local WorldFx = {}
@@ -36,6 +37,7 @@ type StationFx = {
 	fill: Frame?,
 	badge: ImageLabel?,
 	label: BillboardGui?,
+	labelIcon: ImageLabel?,
 	knifeHome: CFrame?,
 	lastTick: number,
 	connections: { RBXScriptConnection },
@@ -56,6 +58,13 @@ local promptGui: BillboardGui? = nil
 local promptRows: { [string]: { row: Frame, key: TextLabel, text: TextLabel } } = {}
 local burst: Part? = nil
 local emitters: { [string]: ParticleEmitter } = {}
+local labelsHidden = false -- crate labels go dark with the kitchen in a blackout
+
+-- The prompt is small and sits just past the station, on the far side from the chef,
+-- so it never covers the food, the crate's label or the chef. Sizes are in studs.
+local PROMPT_WIDTH = 4.0
+local PROMPT_ROW = 1.02
+local PROMPT_GAP = 0.12
 
 local KEYS: { [Input.Device]: { grab: string, use: string } } = {
 	keyboard = { grab = "E", use = "F" },
@@ -260,6 +269,7 @@ local function addStation(station: World.Station)
 		fill = nil,
 		badge = nil,
 		label = nil,
+		labelIcon = nil,
 		knifeHome = nil,
 		lastTick = 0,
 		connections = {},
@@ -275,12 +285,13 @@ local function addStation(station: World.Station)
 		stroke.Thickness = 2.5
 		stroke.Color = UI.ink
 		stroke.Parent = back
-		Sticker.icon(back, Items.icon(station.ingredient, "raw"), {
+		fx.labelIcon = Sticker.icon(back, Items.icon(station.ingredient, "raw"), {
 			name = "Icon",
 			size = UDim2.fromScale(0.86, 0.86),
 			position = UDim2.fromScale(0.5, 0.5),
 			anchor = Vector2.new(0.5, 0.5),
 		})
+		gui.Enabled = not labelsHidden
 		fx.label = gui
 	end
 
@@ -291,6 +302,16 @@ local function addStation(station: World.Station)
 		end)
 	)
 	refreshLoops()
+end
+
+-- A crate was refilled with something else: its label follows.
+local function onStationChanged(station: World.Station)
+	local fx = stationFx[station.model]
+	local icon = fx and fx.labelIcon
+	if icon and station.ingredient ~= "" then
+		Sticker.setIcon(icon, Items.icon(station.ingredient, "raw"))
+		Sticker.pop(icon, 1.35)
+	end
 end
 
 local function removeStation(station: World.Station)
@@ -399,21 +420,45 @@ end
 
 -- Target highlight and button prompt ---------------------------------------------------------
 
+-- Where the prompt goes, relative to the station: one step past it, straight away from
+-- the chef (so beside it for a chef coming from the side, behind it otherwise).
+function WorldFx.promptOffset(station: World.Station, chef: Vector3, hasBar: boolean): Vector3
+	local delta = station.pos - chef
+	local away: Vector3
+	if math.abs(delta.X) > math.abs(delta.Z) then
+		away = Vector3.new(if delta.X >= 0 then 1 else -1, 0, 0)
+	else
+		away = Vector3.new(0, 0, if delta.Z >= 0 then 1 else -1)
+	end
+	local half = Config.CELL / 2
+	local reach: number
+	if away.X ~= 0 then
+		reach = half + PROMPT_WIDTH / 2 + 0.35 -- clear of the counter's edge
+	elseif away.Z < 0 then
+		-- behind a far counter is "up" the screen, where labels and bars already are
+		reach = if hasBar then 4.5 else 3.7
+	else
+		reach = 3.3
+	end
+	return away * reach + Vector3.new(0, 0.4, 0)
+end
+
 local function promptRow(parent: Instance, name: string, order: number)
+	local share = PROMPT_ROW / (PROMPT_ROW * 2 + PROMPT_GAP)
 	local row = Sticker.frame(
 		parent,
-		{ name = name, size = UDim2.fromScale(1, 0.46), order = order, color = UI.paper }
+		{ name = name, size = UDim2.fromScale(1, share), order = order, color = UI.paper }
 	)
 	scaleCorner(row, 0.5)
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2.5
+	stroke.Thickness = 2
 	stroke.Color = UI.ink
 	stroke.Parent = row
 	local key = Sticker.text(row, {
 		name = "Key",
 		text = "",
-		size = UDim2.fromScale(0.26, 0.8),
-		position = UDim2.fromScale(0.03, 0.5),
+		size = UDim2.fromScale(0.22, 0.76),
+		position = UDim2.fromScale(0.035, 0.5),
 		anchor = Vector2.new(0, 0.5),
 		textColor = UI.white,
 		font = Sticker.TITLE,
@@ -425,8 +470,8 @@ local function promptRow(parent: Instance, name: string, order: number)
 	local text = Sticker.text(row, {
 		name = "Text",
 		text = "",
-		size = UDim2.fromScale(0.66, 0.74),
-		position = UDim2.fromScale(0.31, 0.5),
+		size = UDim2.fromScale(0.68, 0.7),
+		position = UDim2.fromScale(0.29, 0.5),
 		anchor = Vector2.new(0, 0.5),
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
@@ -458,8 +503,12 @@ local function refreshPrompt()
 
 	local fx = stationFx[station.model]
 	gui.Adornee = if fx then fx.anchor else nil
-	-- sit above the progress bar when there is one
-	gui.StudsOffsetWorldSpace = Vector3.new(0, if fx and fx.bar then 4.2 else 3.1, 0)
+	local root = Local.root()
+	gui.StudsOffsetWorldSpace = WorldFx.promptOffset(
+		station,
+		if root then root.Position else station.pos + station.face,
+		fx ~= nil and fx.bar ~= nil
+	)
 	gui.Enabled = fx ~= nil and (prompt.grab ~= nil or prompt.use ~= nil)
 end
 
@@ -593,7 +642,9 @@ local SOUNDS: { [string]: string } = {
 	wrong = "wrong",
 	order_new = "order_new",
 	order_expire = "order_expire",
-	dash = "dash",
+	portal = "wash_done",
+	shuffle = "chop_done",
+	slide = "place",
 }
 
 local function onFx(name: unknown, stationId: unknown, playerId: unknown)
@@ -610,6 +661,16 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 		end
 		return
 	end
+	if name == "closed" then
+		-- a shuttered serving window: tell the chef who tried where to go instead
+		if mine then
+			Audio.play("wrong", 0.1)
+			if station then
+				popup(station.pos, "Closed!", "Try the other window", UI.tomato)
+			end
+		end
+		return
+	end
 	local sound = SOUNDS[name]
 	if sound then
 		Audio.play(sound)
@@ -623,11 +684,17 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 			emit("Puff", above, 10)
 		end
 	end
-	if name == "dash" and typeof(playerId) == "number" then
+	if name == "portal" and typeof(playerId) == "number" then
 		local character = characterOf(playerId)
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp:IsA("BasePart") then
-			emit("Puff", hrp.Position - Vector3.new(0, 2.4, 0), 8)
+			emit("Sparkle", hrp.Position - Vector3.new(0, 1.2, 0), 18)
+		end
+	elseif name == "shuffle" then
+		for _, fx in stationFx do
+			if fx.station.kind == "crate" then
+				emit("Sparkle", fx.station.pos + Vector3.new(0, 1.4, 0), 6)
+			end
 		end
 	end
 end
@@ -720,15 +787,15 @@ function WorldFx.init()
 		end
 	)
 
-	-- the prompt over the station you are facing
-	local gui = billboard("Prompt", host, 5.2, 2.5, 3.1)
+	-- the prompt beside the station you are facing
+	local gui = billboard("Prompt", host, PROMPT_WIDTH, PROMPT_ROW * 2 + PROMPT_GAP, 0)
 	gui.Enabled = false
 	local stack = Sticker.frame(gui, { name = "Stack" })
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Vertical
-	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0.06, 0)
+	layout.Padding = UDim.new(PROMPT_GAP / (PROMPT_ROW * 2 + PROMPT_GAP), 0)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = stack
 	promptRows = {}
@@ -738,6 +805,7 @@ function WorldFx.init()
 
 	World.StationAdded:Connect(addStation)
 	World.StationRemoved:Connect(removeStation)
+	World.StationChanged:Connect(onStationChanged)
 	Input.TargetChanged:Connect(onTargetChanged)
 	Input.DeviceChanged:Connect(refreshPrompt)
 	Net.on("Fx", onFx)
@@ -759,6 +827,16 @@ function WorldFx.start()
 		local now = State.now()
 		for _, fx in stationFx do
 			updateStation(fx, now)
+		end
+		-- lights out: the crate labels go dark too, so chefs have to know their kitchen
+		local dark = Twist.state().dark
+		if dark ~= labelsHidden then
+			labelsHidden = dark
+			for _, fx in stationFx do
+				if fx.label then
+					fx.label.Enabled = not dark
+				end
+			end
 		end
 		-- what the buttons do depends on attributes that change under you; re-read a few times a second
 		sinceRefresh += dt

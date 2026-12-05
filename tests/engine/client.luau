@@ -167,6 +167,8 @@ local Camera = require(Client.Controllers.Camera)
 local Hud = require(Client.Controllers.Hud)
 local Menus = require(Client.Controllers.Menus)
 local Plaza = require(Client.Controllers.Plaza)
+local Twist = require(Client.Controllers.Twist)
+local WorldFx = require(Client.Controllers.WorldFx)
 task.wait(0.4)
 
 local out = {
@@ -259,7 +261,7 @@ local function snapshot(name, extras)
 	table.sort(list, function(a, b)
 		return a:GetAttribute("DisplayOrder") < b:GetAttribute("DisplayOrder")
 	end)
-	out.dumps[name] = GuiDump.dumpAll(list)
+	out.dumps[name] = GuiDump.dumpAll(list, true)
 
 	local billboards = {}
 	local folder = fakeGui:FindFirstChild("OrderUpWorld")
@@ -273,7 +275,7 @@ local function snapshot(name, extras)
 				at += gui.StudsOffsetWorldSpace
 				table.insert(
 					billboards,
-					{ name = gui.Name, pos = { at.X, at.Y, at.Z }, dump = GuiDump.dump(gui) }
+					{ name = gui.Name, pos = { at.X, at.Y, at.Z }, dump = GuiDump.dump(gui, true) }
 				)
 			end
 		end
@@ -294,17 +296,6 @@ local function snapshot(name, extras)
 		local look = cf.Position + cf.LookVector * 60
 		out.cameras[name] = { cf.Position.X, cf.Position.Y, cf.Position.Z, look.X, look.Y, look.Z }
 	end
-end
-
--- A picture of a whole kitchen (or the plaza) with nothing over it: the art the kitchen
--- picker shows. tools/previews.py renders these into the preview sheet.
-local PREVIEW = Vector2.new(1024, 512)
-local function previewShot(name, world, width, depth, backdrop, back)
-	local cf = Camera.fit(width, depth, PREVIEW, { 0.02, 0.05, 0.02, 0.03 }, back)
-	out.scenes["preview_" .. name] = SceneDump.encode({ world }, name, backdrop)
-	local look = cf.Position + cf.LookVector * 60
-	out.cameras["preview_" .. name] =
-		{ cf.Position.X, cf.Position.Y, cf.Position.Z, look.X, look.Y, look.Z }
 end
 
 -- 0. The plaza --------------------------------------------------------------------------
@@ -342,7 +333,6 @@ do
 	check("welcome hint shown", view.welcome.Visible)
 	check("queue panel hidden", view.shown == false)
 	check("not in a queue", Plaza.queue() == nil)
-	previewShot("plaza", built.model, built.width, built.depth, Palette.theme("plaza").backdrop, 9)
 	local signCount = 0
 	for _ in Plaza._debug().signs do
 		signCount += 1
@@ -595,7 +585,20 @@ do
 	local crate = find("crate", "bun")
 	standAt(crate)
 	local prompt = Input.prompt()
-	check("prompt at crate", prompt.grab == "Take bun", prompt.grab)
+	check("prompt at crate", prompt.grab == "Take", prompt.grab)
+	do
+		-- the prompt is small and sits past the station, away from the chef
+		local station = World.station(crate.id)
+		local gui = fakeGui.OrderUpWorld:FindFirstChild("Prompt")
+		check("prompt shown", gui ~= nil and gui.Enabled)
+		check("prompt is small", gui.Size.X.Scale <= 4.1 and gui.Size.Y.Scale <= 2.3, gui.Size)
+		local offset = gui.StudsOffsetWorldSpace
+		local chef = rigRoot.Position
+		local away = (station.pos - chef) * Vector3.new(1, 0, 1)
+		check("prompt sits beyond the station", offset:Dot(away.Unit) >= 3 and offset.Y < 1, offset)
+		local side = WorldFx.promptOffset(station, station.pos - Vector3.new(4, 0, 0), false)
+		check("prompt goes to the side for a chef at the side", side.X > 3 and side.Z == 0, side)
+	end
 	check("grab bun", grab(crate, "bun"))
 	check("held mirrored", State.held() == "i:bun:raw", State.held())
 	local counter = find("counter")
@@ -627,10 +630,26 @@ do
 	sim():stopUse(ME)
 	mirror()
 
-	local before = #Net.sent
-	Input.dash()
-	check("dash request sent", #Net.sent == before + 1 and Net.sent[#Net.sent].name == "Dash")
-	check("dash on cooldown", not Input.dashReady())
+	-- no dashing and no jumping
+	check("no dash control", Input.dash == nil)
+	check("no dash remote", ReplicatedStorage.Remotes:FindFirstChild("Dash") == nil)
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	check(
+		"the chef cannot jump",
+		humanoid ~= nil and not humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+	)
+	local hud = Hud.view()
+	local hintText = {}
+	for _, label in hud.hints:GetDescendants() do
+		if label:IsA("TextLabel") then
+			table.insert(hintText, label.Text)
+		end
+	end
+	check(
+		"hints do not mention dashing",
+		not string.find(table.concat(hintText, " "), "Dash"),
+		table.concat(hintText, " ")
+	)
 	table.insert(out.steps, "lobby ok")
 end
 
@@ -773,7 +792,7 @@ do
 	check("results closed", resultsView.shown == false)
 end
 -- the leader's pick switches the practice kitchen for everyone
-for _, id in { "market", "canyon" } do
+for _, id in { "market", "space" } do
 	Round._debug().pickLevel(Levels.get(id))
 	fakeParty(ME)
 	task.wait(0.6)
@@ -792,17 +811,206 @@ for _, id in { "market", "canyon" } do
 	check(id .. ": camera refit", Camera.goal() ~= nil)
 	snapshot(id)
 end
-for _, entry in Levels.list do
-	Round._debug().pickLevel(entry)
-	task.wait(0.3)
-	local kitchen = Workspace.Kitchen
-	previewShot(
-		entry.id,
-		kitchen,
-		kitchen:GetAttribute("Width"),
-		kitchen:GetAttribute("Depth"),
-		Palette.theme(entry.theme).backdrop
+-- 5. Twists, as the client sees them ---------------------------------------------------------
+local function pickKitchen(id)
+	Round._debug().pickLevel(Levels.get(id))
+	fakeParty(ME)
+	task.wait(0.5)
+end
+-- Runs the kitchen's clock forward (on top of the real one) to just inside phase `phase`.
+local function untilPhase(phase)
+	local guard = 0
+	while sim().phase ~= phase and guard < 2000 do
+		sim():step(0.05)
+		guard += 1
+	end
+	sim():step(0.2)
+	task.wait(0.25)
+end
+do
+	local lobbyView = Menus.views()
+	check(
+		"a card for every kitchen",
+		lobbyView.cards.castle ~= nil and lobbyView.cards.beach ~= nil
 	)
+	check(
+		"twist kitchens are tagged",
+		lobbyView.cards.harbor.button.face.Preview:FindFirstChild("Twist") ~= nil
+	)
+	check(
+		"plain kitchens are not",
+		lobbyView.cards.diner.button.face.Preview:FindFirstChild("Twist") == nil
+	)
+
+	-- a rocking deck: status, camera roll, and a push on the chef
+	pickKitchen("harbor")
+	check(
+		"picker scrolls to the pick",
+		lobbyView.strip.CanvasPosition.X > 500,
+		lobbyView.strip.CanvasPosition
+	)
+	check(
+		"picker explains the twist",
+		string.find(lobbyView.sub.Text, "Twist:") ~= nil,
+		lobbyView.sub.Text
+	)
+	check("harbor: twist known", Twist.kind() == "tilt", Twist.kind())
+	local status = Twist.status()
+	check(
+		"harbor: steady at first",
+		status ~= nil and status.line == "Deck is steady",
+		status and status.line
+	)
+	check(
+		"harbor: counting down",
+		status ~= nil and status.left ~= nil and status.left > 0 and status.left <= 7.1,
+		status and status.left
+	)
+	untilPhase(2)
+	check("harbor: leaning", Twist.state().tilt == 1, Twist.state().tilt)
+	check("harbor: status follows", Twist.status().line == "Leaning right", Twist.status().line)
+	task.wait(1.0)
+	check("harbor: camera rolls with the deck", Twist.roll() > math.rad(2), math.deg(Twist.roll()))
+	check(
+		"harbor: picture leans",
+		math.abs(camera.CFrame.RightVector.Y) > 0.03,
+		camera.CFrame.RightVector
+	)
+	local pushed = Twist.steer(Vector3.zero, "tilt", Twist.state(), 0.016)
+	check(
+		"harbor: the deck pushes an idle chef downhill",
+		pushed ~= nil and pushed.X > 0.1 and pushed.X < 0.5,
+		pushed
+	)
+	local uphill = Twist.steer(Vector3.new(-1, 0, 0), "tilt", Twist.state(), 0.016)
+	check(
+		"harbor: walking uphill is slower",
+		uphill ~= nil and uphill.X > -0.9 and uphill.X < -0.6,
+		uphill
+	)
+	check(
+		"harbor: a level deck leaves walking alone",
+		Twist.steer(Vector3.new(1, 0, 0), "tilt", Levels.twistState(Levels.get("harbor"), 1), 0.016)
+			== nil
+	)
+
+	-- ice: the legs lag the stick
+	pickKitchen("glacier")
+	check("glacier: twist known", Twist.kind() == "ice", Twist.kind())
+	check("glacier: no countdown", Twist.status().left == nil)
+	Twist._debug().reset()
+	local calm = Twist.state()
+	local first = Twist.steer(Vector3.new(1, 0, 0), "ice", calm, 0.1)
+	check("glacier: slow to get going", first.X > 0.05 and first.X < 0.5, first)
+	local settled = first
+	for _ = 1, 40 do
+		settled = Twist.steer(Vector3.new(1, 0, 0), "ice", calm, 0.1)
+	end
+	check("glacier: gets up to speed", settled.X > 0.95, settled)
+	local sliding = Twist.steer(Vector3.zero, "ice", calm, 0.1)
+	check("glacier: keeps sliding after letting go", sliding.X > 0.5, sliding)
+	for _ = 1, 80 do
+		sliding = Twist.steer(Vector3.zero, "ice", calm, 0.1)
+	end
+	check("glacier: comes to rest", sliding.Magnitude == 0, sliding)
+
+	-- shuffling crates: labels and prompts follow the crates' new contents
+	pickKitchen("beach")
+	local crate = find("crate", "bun")
+	untilPhase(1) -- (a one-phase cycle: this runs one step and settles)
+	local before = World.station(crate.id).ingredient
+	local guard = 0
+	while sim().stations[crate.id].ingredient == before and guard < 600 do
+		sim():step(0.05)
+		guard += 1
+	end
+	task.wait(0.3)
+	check("beach: crates shuffled", sim().stations[crate.id].ingredient ~= before, before)
+	check(
+		"beach: client follows the crate",
+		World.station(crate.id).ingredient == sim().stations[crate.id].ingredient,
+		World.station(crate.id).ingredient
+	)
+
+	-- two windows: the shut one says so
+	pickKitchen("drivein")
+	local open, shut = 0, 0
+	for _, station in World.stations do
+		if station.kind == "pass" then
+			if station.model:GetAttribute("Open") == true then
+				open += 1
+			elseif station.model:GetAttribute("Open") == false then
+				shut += 1
+			end
+		end
+	end
+	check("drivein: one window open, one shut", open == 2 and shut == 2, open .. "/" .. shut)
+
+	-- blackout: crate labels go dark with the kitchen
+	pickKitchen("bistro")
+	untilPhase(2)
+	check("bistro: lights out", Twist.state().dark)
+	task.wait(0.2)
+	local lit, dark = 0, 0
+	for _, gui in fakeGui.OrderUpWorld:GetChildren() do
+		if gui:IsA("BillboardGui") and gui.Name == "Crate" then
+			if gui.Enabled then
+				lit += 1
+			else
+				dark += 1
+			end
+		end
+	end
+	check("bistro: crate labels hidden in the dark", lit == 0 and dark > 0, lit .. "/" .. dark)
+	check("bistro: status", Twist.status().line == "Lights are out", Twist.status().line)
+	untilPhase(1)
+	task.wait(0.2)
+	local back = 0
+	for _, gui in fakeGui.OrderUpWorld:GetChildren() do
+		if gui:IsA("BillboardGui") and gui.Name == "Crate" and gui.Enabled then
+			back += 1
+		end
+	end
+	check("bistro: labels return with the lights", back > 0, back)
+
+	-- a round in a twist kitchen: the countdown names the twist, the HUD follows it
+	Round._debug().beginRound(Levels.get("castle"))
+	fakeParty()
+	task.wait(0.4)
+	local hud = Hud.view()
+	check(
+		"countdown names the twist",
+		hud.bannerSub.Text == "Twist: Drawbridge",
+		hud.bannerSub.Text
+	)
+	local held = 0
+	while State.phase() ~= "playing" and held < 8 do
+		held += task.wait(0.1)
+	end
+	sim():addPlayer(ME)
+	mirror()
+	task.wait(0.5)
+	check("twist chip shown in a round", hud.twistCard.Visible, hud.twistName.Text)
+	check("twist chip names it", hud.twistName.Text == "Drawbridge", hud.twistName.Text)
+	check(
+		"twist chip counts down",
+		string.find(hud.twistLine.Text, "Bridge is down") ~= nil
+			and string.find(hud.twistLine.Text, "%ds") ~= nil,
+		hud.twistLine.Text
+	)
+	standAt(find("crate"))
+	snapshot("twist")
+	untilPhase(2)
+	check(
+		"twist chip follows the bridge",
+		string.find(hud.twistLine.Text, "Bridge is up") ~= nil,
+		hud.twistLine.Text
+	)
+	Round._debug().toLobby()
+	fakeParty(ME)
+	task.wait(0.6)
+	check("twist chip leaves with the round", not hud.twistCard.Visible)
+	table.insert(out.steps, "twists ok")
 end
 
 -- "Leave" from a kitchen server brings this (test) server back to the plaza

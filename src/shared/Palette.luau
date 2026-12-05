@@ -32,7 +32,7 @@ export type Theme = {
 	backdrop: Color3,
 	rail: Color3,
 	signature: Color3, -- the one colour that stands for this kitchen in menus
-	scene: "garden" | "night" | "desert" | "space", -- what stands around the island
+	scene: "garden" | "night" | "desert" | "space" | "deck", -- what stands around the island
 	foliage: Color3,
 	tables: boolean, -- garden scenes: put dining tables on the far side
 	water: Color3?, -- sits in water of this colour
@@ -439,7 +439,7 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 		backdrop = rgb(140, 210, 236),
 		rail = rgb(252, 248, 238),
 		signature = rgb(40, 84, 150),
-		scene = "garden",
+		scene = "deck",
 		foliage = rgb(88, 186, 108),
 		tables = false,
 		water = rgb(60, 150, 204),

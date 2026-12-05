@@ -37,6 +37,10 @@ export type View = {
 	timerFace: Frame,
 	timerLabel: TextLabel,
 	music: Sticker.Button,
+	twistCard: Frame,
+	twistName: TextLabel,
+	twistLine: TextLabel,
+	twistShown: string, -- name of the twist the chip is showing, "" while hidden
 	banner: TextLabel,
 	bannerSub: TextLabel,
 	bannerScale: UIScale,
@@ -148,13 +152,50 @@ function HudView.build(parent: Instance?): View
 	local music = Sticker.button(root, {
 		name = "Music",
 		size = UDim2.fromOffset(48, 50),
-		position = UDim2.new(1, -MARGIN, 0, MARGIN + 76),
+		position = UDim2.new(1, -MARGIN - 164, 0, MARGIN + 8),
 		anchor = Vector2.new(1, 0),
 		color = UI.paper,
 		icon = "music_on",
 		iconSize = 30,
 		radius = 14,
 		depth = 5,
+	})
+
+	-- Twist chip: what this kitchen's twist is up to, under the clock ------------------
+	local twistCard, twistFace = Sticker.card(root, {
+		name = "Twist",
+		size = UDim2.fromOffset(214, 58),
+		position = UDim2.new(1, -MARGIN, 0, MARGIN + 76),
+		anchor = Vector2.new(1, 0),
+		color = UI.sky,
+		radius = 14,
+		depth = 4,
+		visible = false,
+	})
+	Sticker.icon(twistFace, "sparkle", {
+		name = "Icon",
+		size = UDim2.fromOffset(30, 30),
+		position = UDim2.fromOffset(8, 10),
+		z = 3,
+	})
+	local twistName = Sticker.text(twistFace, {
+		name = "Name",
+		text = "",
+		size = UDim2.new(1, -52, 0, 22),
+		position = UDim2.fromOffset(44, 5),
+		textSize = 17,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+	local twistLine = Sticker.text(twistFace, {
+		name = "Line",
+		text = "",
+		size = UDim2.new(1, -52, 0, 20),
+		position = UDim2.fromOffset(44, 27),
+		textSize = 15,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
 	})
 
 	-- Order rail ------------------------------------------------------------------
@@ -243,6 +284,10 @@ function HudView.build(parent: Instance?): View
 		timerFace = timerFace,
 		timerLabel = timerLabel,
 		music = music,
+		twistCard = twistCard,
+		twistName = twistName,
+		twistLine = twistLine,
+		twistShown = "",
 		banner = banner,
 		bannerSub = bannerSub,
 		bannerScale = bannerScale,
@@ -262,12 +307,16 @@ function HudView.setRoundVisible(view: View, visible: boolean)
 	end
 	if not visible then
 		view.streakChip.Visible = false
+		view.twistCard.Visible = false
+		view.twistShown = ""
 	end
 	-- In the lobby the bottom of the screen belongs to the kitchen picker, and the
 	-- score corner is free: the control legend moves up there.
 	view.roundVisible = visible
-	-- the music button drops below the clock while a round is on, and takes its corner otherwise
-	view.music.root.Position = UDim2.new(1, -MARGIN, 0, if visible then MARGIN + 76 else MARGIN)
+	-- the music button sits beside the clock while a round is on, and takes its corner otherwise
+	view.music.root.Position = if visible
+		then UDim2.new(1, -MARGIN - 164, 0, MARGIN + 8)
+		else UDim2.new(1, -MARGIN, 0, MARGIN)
 	view.hints.AnchorPoint = if visible then Vector2.new(0, 1) else Vector2.zero
 	view.hints.Position = if visible
 		then UDim2.new(0, MARGIN, 1, -MARGIN)
@@ -328,6 +377,31 @@ function HudView.setStreak(view: View, streak: number)
 		end
 	end
 	view.streakChip.Visible = shown
+end
+
+-- The twist chip under the clock. `name` nil hides it; `left` adds a countdown.
+function HudView.setTwist(view: View, name: string?, line: string, left: number?)
+	if not name or not view.roundVisible then
+		if view.twistShown ~= "" then
+			view.twistShown = ""
+			view.twistCard.Visible = false
+		end
+		return
+	end
+	local text = if left then string.format("%s  %ds", line, math.ceil(left)) else line
+	if view.twistLine.Text ~= text then
+		local changed = not string.find(view.twistLine.Text, line, 1, true)
+		view.twistLine.Text = text
+		if changed and view.twistShown == name then
+			Sticker.pop(view.twistCard, 1.12) -- the twist moved on a phase
+		end
+	end
+	if view.twistShown ~= name then
+		view.twistShown = name
+		view.twistName.Text = name
+		view.twistCard.Visible = true
+		Sticker.pop(view.twistCard, 1.2)
+	end
 end
 
 function HudView.setTimer(view: View, seconds: number, now: number)

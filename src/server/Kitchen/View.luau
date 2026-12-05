@@ -282,6 +282,15 @@ function View.bind(self: View, sim: Sim.Sim)
 	syncTwist(self, sim.phase, sim.phaseLeft, true)
 end
 
+-- The kitchen's clock was stopped and is running again: the time its twist's phase
+-- ends has moved, so say so.
+function View.resume(self: View)
+	local sim = self.sim
+	if sim then
+		syncTwist(self, sim.phase, sim.phaseLeft, true)
+	end
+end
+
 -- A chef got a new body: put whatever they were holding back in their hands.
 function View.reattach(self: View, playerId: number)
 	local sim = self.sim

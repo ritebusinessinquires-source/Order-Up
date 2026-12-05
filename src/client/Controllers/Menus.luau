@@ -93,7 +93,9 @@ local function refreshLobby()
 		return
 	end
 	local members = partyMembers()
+	local twist = State.level().twist
 	LobbyView.update(view, {
+		twist = if twist then "Twist: " .. twist.hint else "",
 		selected = State.level().id,
 		best = State.best(),
 		leading = State.leading(),

@@ -1,7 +1,7 @@
 --!strict
 -- The between-rounds panel, docked along the bottom so the practice kitchen stays in
--- view. Three kitchen cards (a picture, how hard it is, what is on the menu, your best
--- result) and the party list. Only the party leader can pick a kitchen and start.
+-- view. A carousel of kitchen cards (a picture, its twist, how hard it is, what is on the
+-- menu, your best result) and the party list. Only the party leader can pick and start.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,12 +20,18 @@ LobbyView.WIDTH = 1040
 LobbyView.HEIGHT = 300
 
 local MAX_ROWS = 4
+local CARD_WIDTH = 252
+local CARD_HEIGHT = 228
+local CARD_GAP = 11
+local WINDOW = 778 -- width of the strip the cards scroll through
+local LIFT = 12 -- room above the cards for the "picked" tick, which pokes out of its card
 
 export type Card = {
 	button: Sticker.Button,
 	stars: { ImageLabel },
 	best: TextLabel,
 	check: Frame,
+	index: number, -- position along the carousel
 }
 
 export type Row = {
@@ -42,6 +48,10 @@ export type View = {
 	title: TextLabel,
 	sub: TextLabel,
 	cards: { [string]: Card },
+	strip: ScrollingFrame,
+	back: Sticker.Button,
+	forward: Sticker.Button,
+	centred: string, -- kitchen the carousel last scrolled to
 	rows: { Row },
 	start: Sticker.Button,
 	status: TextLabel,
@@ -65,6 +75,7 @@ export type Model = {
 	gathering: boolean, -- nobody leads yet: the party is still arriving
 	party: { Member }, -- leader first
 	note: string, -- how the round is scaled for this party
+	twist: string, -- the picked kitchen's twist in a sentence, "" if it has none
 }
 
 -- The picture of a kitchen: a cell of the preview sheet, or its colours until that loads.
@@ -96,7 +107,7 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 	local theme = Palette.theme(level.theme)
 	local button = Sticker.button(parent, {
 		name = "Level_" .. level.id,
-		size = UDim2.fromOffset(252, 228),
+		size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
 		color = UI.paper,
 		radius = 16,
 		order = order,
@@ -106,7 +117,45 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 	})
 	local face = button.face
 
-	preview(face, level)
+	local picture = preview(face, level)
+
+	-- kitchens with a twist wear its name on the picture
+	if level.twist then
+		local tag = Sticker.frame(picture, {
+			name = "Twist",
+			size = UDim2.fromOffset(0, 24),
+			position = UDim2.fromOffset(6, 6),
+			color = UI.sky,
+			z = 4,
+		})
+		tag.AutomaticSize = Enum.AutomaticSize.X
+		Sticker.corner(tag, 9)
+		Sticker.stroke(tag, 2)
+		Sticker.pad(tag, 5, 0, 9, 0)
+		Sticker.list(
+			tag,
+			Enum.FillDirection.Horizontal,
+			4,
+			Enum.HorizontalAlignment.Left,
+			Enum.VerticalAlignment.Center
+		)
+		Sticker.icon(tag, "sparkle", {
+			name = "Icon",
+			size = UDim2.fromOffset(16, 16),
+			order = 1,
+			z = 5,
+		})
+		local name = Sticker.text(tag, {
+			name = "Name",
+			text = level.twist.name,
+			size = UDim2.fromOffset(0, 24),
+			textSize = 14,
+			font = Sticker.TITLE,
+			order = 2,
+			z = 5,
+		})
+		name.AutomaticSize = Enum.AutomaticSize.X
+	end
 
 	local band = Sticker.frame(face, {
 		name = "Band",
@@ -222,7 +271,26 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		z = 9,
 	})
 
-	return { button = button, stars = stars, best = best, check = check }
+	return { button = button, stars = stars, best = best, check = check, index = order }
+end
+
+-- How far along the carousel has to be for card `index` to sit in the middle of it.
+local function centreOn(index: number, count: number): number
+	local total = count * (CARD_WIDTH + CARD_GAP) - CARD_GAP + 12
+	local middle = (index - 1) * (CARD_WIDTH + CARD_GAP) + CARD_WIDTH / 2
+	return math.clamp(middle - WINDOW / 2, 0, math.max(0, total - WINDOW))
+end
+
+local function scrollTo(view: View, x: number, instant: boolean)
+	local limit = math.max(0, view.strip.CanvasSize.X.Offset - WINDOW)
+	local goal = Vector2.new(math.clamp(x, 0, limit), 0)
+	if instant then
+		view.strip.CanvasPosition = goal
+	else
+		Sticker.tween(view.strip, Sticker.SMOOTH, { CanvasPosition = goal })
+	end
+	view.back.root.Visible = goal.X > 1
+	view.forward.root.Visible = goal.X < limit - 1
 end
 
 local function partyRow(parent: Instance, index: number): Row
@@ -279,37 +347,79 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	local title = Sticker.text(face, {
 		name = "Title",
 		text = "Pick a kitchen",
-		size = UDim2.fromOffset(420, 34),
-		position = UDim2.fromOffset(20, 9),
+		size = UDim2.fromOffset(318, 34),
+		position = UDim2.fromOffset(20, 7),
 		textSize = 26,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
 		z = 3,
 	})
 	title.TextTruncate = Enum.TextTruncate.AtEnd
+	-- two lines: how the round is scaled for this party, and the picked kitchen's twist
 	local sub = Sticker.text(face, {
 		name = "Sub",
 		text = "",
-		size = UDim2.fromOffset(360, 34),
-		position = UDim2.fromOffset(796, 10),
+		size = UDim2.fromOffset(450, 38),
+		position = UDim2.fromOffset(796, 4),
 		anchor = Vector2.new(1, 0),
-		textSize = 15,
+		textSize = 14,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Right,
+		wrap = true,
 		z = 3,
 	})
 
-	local row = Sticker.frame(face, {
-		name = "Levels",
-		size = UDim2.fromOffset(778, 228),
-		position = UDim2.fromOffset(18, 52),
-		z = 3,
-	})
-	Sticker.list(row, Enum.FillDirection.Horizontal, 11)
+	-- the kitchens: a strip of cards that scrolls sideways
+	local strip = Instance.new("ScrollingFrame")
+	strip.Name = "Levels"
+	strip.Size = UDim2.fromOffset(WINDOW, CARD_HEIGHT + LIFT + 8)
+	strip.Position = UDim2.fromOffset(18, 52 - LIFT)
+	strip.BackgroundTransparency = 1
+	strip.BorderSizePixel = 0
+	strip.ScrollingDirection = Enum.ScrollingDirection.X
+	strip.ScrollBarThickness = 5
+	strip.ScrollBarImageColor3 = UI.ink
+	strip.ScrollBarImageTransparency = 0.35
+	strip.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+	strip.CanvasSize = UDim2.fromOffset(#Levels.list * (CARD_WIDTH + CARD_GAP) - CARD_GAP + 12, 0)
+	strip.ZIndex = 3
+	strip.Parent = face
+	Sticker.pad(strip, 0, LIFT, 12, 0)
+	Sticker.list(strip, Enum.FillDirection.Horizontal, CARD_GAP)
 	local cards: { [string]: Card } = {}
 	for index, level in Levels.list do
-		cards[level.id] = levelCard(row, level, index, callbacks)
+		cards[level.id] = levelCard(strip, level, index, callbacks)
 	end
+
+	-- arrows over the ends of the strip, for mice and for anyone who misses the scrollbar
+	local view: View
+	local function arrow(name: string, x: number, step: number): Sticker.Button
+		local button = Sticker.button(face, {
+			name = name,
+			size = UDim2.fromOffset(38, 46),
+			position = UDim2.fromOffset(x, 52 + CARD_HEIGHT / 2),
+			anchor = Vector2.new(0.5, 0.5),
+			color = UI.sun,
+			icon = "arrow_right",
+			iconSize = 24,
+			radius = 14,
+			depth = 5,
+			z = 12,
+			onActivated = function()
+				scrollTo(
+					view,
+					view.strip.CanvasPosition.X + step * 2 * (CARD_WIDTH + CARD_GAP),
+					false
+				)
+			end,
+		})
+		if step < 0 and button.icon then
+			button.icon.Rotation = 180
+		end
+		return button
+	end
+	local back = arrow("Back", 20, -1)
+	local forward = arrow("Forward", 18 + WINDOW - 2, 1)
 
 	-- the party, leader first
 	Sticker.text(face, {
@@ -371,19 +481,25 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		visible = false,
 	})
 
-	return {
+	view = {
 		root = root,
 		scale = scale,
 		panel = panel,
 		title = title,
 		sub = sub,
 		cards = cards,
+		strip = strip,
+		back = back,
+		forward = forward,
+		centred = "",
 		rows = rows,
 		start = start,
 		status = status,
 		leave = leave,
 		shown = false,
 	}
+	scrollTo(view, 0, true)
+	return view
 end
 
 function LobbyView.update(view: View, model: Model)
@@ -410,7 +526,15 @@ function LobbyView.update(view: View, model: Model)
 		then "Pick a kitchen"
 		elseif model.gathering then "Getting the party together"
 		else model.leaderName .. " is picking the kitchen"
-	view.sub.Text = model.note
+	view.sub.Text = if model.twist ~= "" then model.note .. "\n" .. model.twist else model.note
+
+	-- keep the picked kitchen in view, whoever picked it and however (card, pad, leader)
+	local picked = view.cards[model.selected]
+	if picked and view.centred ~= model.selected then
+		local first = view.centred == ""
+		view.centred = model.selected
+		scrollTo(view, centreOn(picked.index, #Levels.list), first or not view.shown)
+	end
 
 	for index, row in view.rows do
 		local member = model.party[index]

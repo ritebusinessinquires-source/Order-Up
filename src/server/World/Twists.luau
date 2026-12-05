@@ -27,6 +27,7 @@ export type Rig = {
 	gateBars: { BasePart }, -- ... and what you see of them
 	lamps: { [number]: { BasePart } }, -- serving-window lamps, by window group
 	shutters: { [number]: { BasePart } },
+	passes: { [number]: { Model } }, -- the pass stations behind each window
 	arrows: { [BasePart]: CFrame }, -- belt arrows and the way they point going forwards
 	tweens: { Tween },
 	state: Types.TwistState?,
@@ -210,6 +211,8 @@ local function buildWindows(rig: Rig, parsed: Grid.Parsed, stations: { [number]:
 		local group = cell.group
 		rig.lamps[group] = rig.lamps[group] or {}
 		rig.shutters[group] = rig.shutters[group] or {}
+		rig.passes[group] = rig.passes[group] or {}
+		table.insert(rig.passes[group], station)
 
 		local lamp = Kit.ball(station, 0.9, origin * CFrame.new(-1.2, H + 1.5, -1.3), OPEN_LAMP, {
 			material = Enum.Material.Neon,
@@ -260,6 +263,7 @@ function Twists.build(
 		gateBars = {},
 		lamps = {},
 		shutters = {},
+		passes = {},
 		arrows = {},
 		tweens = {},
 		state = nil,
@@ -341,6 +345,10 @@ function Twists.apply(rig: Rig, state: Types.TwistState, instant: boolean)
 		end
 		for _, part in rig.shutters[group] do
 			fade(rig, part, if serving then 1 else 0, instant)
+		end
+		-- the client reads this to say "Closed" before a chef tries
+		for _, station in rig.passes[group] do
+			station:SetAttribute("Open", serving)
 		end
 	end
 

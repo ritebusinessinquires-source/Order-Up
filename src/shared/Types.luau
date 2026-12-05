@@ -75,6 +75,7 @@ export type TwistDef = {
 	kind: TwistKind,
 	name: string, -- what the picker calls it
 	hint: string, -- one line of advice
+	status: { string }, -- what the HUD says in each phase (one entry if it has no cycle)
 	phases: { number }?, -- seconds of each phase of its cycle, for twists that keep time
 }
 

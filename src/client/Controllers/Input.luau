@@ -17,11 +17,9 @@ local Signal = require(Shared.Util.Signal)
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
-local HubView = require(script.Parent.Parent.UI.HubView)
 local LobbyView = require(script.Parent.Parent.UI.LobbyView)
 local TouchView = require(script.Parent.Parent.UI.TouchView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
-local Plaza = require(script.Parent.Plaza)
 local World = require(script.Parent.World)
 
 local Input = {}
@@ -37,15 +35,14 @@ export type Prompt = {
 
 Input.TargetChanged = Signal.new() :: Signal.Signal<World.Station?>
 Input.DeviceChanged = Signal.new() :: Signal.Signal<Device>
-Input.Dashed = Signal.new() :: Signal.Signal<>
 
 local target: World.Station? = nil
 local device: Device = "keyboard"
-local lastDash = -10
 local lastSend = 0
 local lastStop = 0
 local touch: TouchView.View? = nil
 local touchLift = 0
+local grounded: Humanoid? = nil -- the humanoid that has already been told not to jump
 
 local LOBBY_CLEARANCE = 30 -- gap kept between the lobby panel and the touch buttons
 
@@ -57,10 +54,6 @@ end
 
 function Input.device(): Device
 	return device
-end
-
-function Input.dashReady(): boolean
-	return os.clock() - lastDash >= Config.DASH_COOLDOWN
 end
 
 local function flat(v: Vector3): Vector3
@@ -135,7 +128,8 @@ function Input.prompt(): Prompt
 			prompt.grab = if held.kind == "p" then "Scrape" else "Bin it"
 		elseif kind == "pass" then
 			if held.kind == "p" and held.b ~= "" then
-				prompt.grab = "Serve"
+				-- a shuttered serving window says so before you try it
+				prompt.grab = if attr(station, "Open") == false then "Closed" else "Serve"
 			end
 		elseif kind == "crate" then
 			if held.kind == "p" and held.a == "0" then
@@ -161,19 +155,13 @@ function Input.prompt(): Prompt
 			prompt.grab = "Put down"
 		end
 	else
+		-- (the crate's label and the plates themselves already say what you would take)
 		if kind == "crate" then
-			local def = Items.get(station.ingredient)
-			prompt.grab = "Take " .. string.lower(if def then def.name else "one")
-		elseif kind == "rack" then
-			local kitchen = World.kitchen()
-			local dish = if kitchen then kitchen:GetAttribute("Dish") else nil
-			prompt.grab = if clean > 0
-				then "Take " .. (if dish == "bowl" then "bowl" else "plate")
-				else nil
+			prompt.grab = "Take"
+		elseif kind == "rack" or kind == "sink" then
+			prompt.grab = if clean > 0 then "Take" else nil
 		elseif kind == "return" then
-			prompt.grab = if dirty > 0 then "Take dirty" else nil
-		elseif kind == "sink" then
-			prompt.grab = if clean > 0 then "Take clean" else nil
+			prompt.grab = if dirty > 0 then "Take" else nil
 		elseif onStation then
 			prompt.grab = "Pick up"
 		end
@@ -218,51 +206,6 @@ function Input.use()
 	end
 end
 
--- A short burst of speed in the direction you are moving (or facing).
-function Input.dash()
-	local root = Local.root()
-	local humanoid = Local.humanoid()
-	-- dashing needs a live kitchen, or the plaza (where there is nothing to break)
-	local allowed = World.active() or State.phase() == "hub"
-	if not root or not humanoid or not Input.dashReady() or not allowed then
-		return
-	end
-	lastDash = os.clock()
-
-	local direction = flat(humanoid.MoveDirection)
-	if direction.Magnitude < 0.1 then
-		direction = flat(root.CFrame.LookVector)
-	end
-	if direction.Magnitude < 0.01 then
-		return
-	end
-	direction = direction.Unit
-
-	local attachment = root:FindFirstChild("DashAttachment")
-	if not attachment or not attachment:IsA("Attachment") then
-		local created = Instance.new("Attachment")
-		created.Name = "DashAttachment"
-		created.Parent = root
-		attachment = created
-	end
-	local push = Instance.new("LinearVelocity")
-	push.Name = "Dash"
-	push.Attachment0 = attachment :: Attachment
-	push.RelativeTo = Enum.ActuatorRelativeTo.World
-	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
-	push.PrimaryTangentAxis = Vector3.xAxis
-	push.SecondaryTangentAxis = Vector3.zAxis
-	push.PlaneVelocity = Vector2.new(direction.X, direction.Z) * Config.DASH_SPEED
-	push.MaxForce = 400000
-	push.Parent = root
-	task.delay(Config.DASH_TIME, function()
-		push:Destroy()
-	end)
-
-	Net.fire("Dash")
-	Input.Dashed:Fire()
-end
-
 local function setDevice(inputType: Enum.UserInputType)
 	local nextDevice: Device = device
 	if inputType == Enum.UserInputType.Touch then
@@ -294,7 +237,6 @@ function Input.init()
 	local view = TouchView.build(gui, {
 		onGrab = Input.grab,
 		onUse = Input.use,
-		onDash = Input.dash,
 	})
 	touch = view
 	Local.onViewport(function(viewport)
@@ -307,15 +249,8 @@ function Input.start()
 	if RunService:IsClient() then
 		bind("OrderUpGrab", Input.grab, Enum.KeyCode.E, Enum.KeyCode.ButtonA)
 		bind("OrderUpUse", Input.use, Enum.KeyCode.F, Enum.KeyCode.ButtonX)
-		bind(
-			"OrderUpDash",
-			Input.dash,
-			Enum.KeyCode.LeftShift,
-			Enum.KeyCode.Space,
-			Enum.KeyCode.Q,
-			Enum.KeyCode.ButtonB,
-			Enum.KeyCode.ButtonR2
-		)
+		-- Chefs keep their feet on the floor: the jump key does nothing.
+		bind("OrderUpNoJump", function() end, Enum.KeyCode.Space)
 		setDevice(UserInputService:GetLastInputType())
 		UserInputService.LastInputTypeChanged:Connect(setDevice)
 		if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
@@ -331,6 +266,14 @@ function Input.start()
 	end
 
 	Local.Frame:Connect(function()
+		-- The server takes the jump out of every chef; a chef's own client simulates
+		-- their body, so it has to be told as well, once per body.
+		local humanoid = Local.humanoid()
+		if humanoid and humanoid ~= grounded then
+			grounded = humanoid
+			humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+
 		local picked = pickTarget()
 		if picked ~= target then
 			target = picked
@@ -354,17 +297,12 @@ function Input.start()
 		local view = touch
 		if view then
 			local phase = State.phase()
-			local show = device == "touch" and (World.active() or phase == "hub")
+			-- (in the plaza there is nothing to pick up or chop, so no buttons at all)
+			local show = device == "touch" and World.active()
 			view.root.Visible = show
 			if show then
-				-- the kitchen picker owns the bottom of the screen in the lobby, and so
-				-- does the queue panel in the plaza while you stand in a queue
-				local panel = 0
-				if phase == "lobby" then
-					panel = LobbyView.HEIGHT
-				elseif phase == "hub" and Plaza.queue() then
-					panel = HubView.HEIGHT
-				end
+				-- the kitchen picker owns the bottom of the screen in the lobby
+				local panel = if phase == "lobby" then LobbyView.HEIGHT else 0
 				local lift = 0
 				if panel > 0 then
 					lift = (panel + LOBBY_CLEARANCE)
@@ -378,13 +316,7 @@ function Input.start()
 				local prompt = Input.prompt()
 				-- The hand button works whenever something is in reach, exactly like the
 				-- E key: the server decides what it does, the prompt is only a forecast.
-				TouchView.update(
-					view,
-					target ~= nil,
-					prompt.useIcon,
-					Input.dashReady(),
-					phase ~= "hub"
-				)
+				TouchView.update(view, target ~= nil, prompt.useIcon)
 			end
 		end
 	end)

@@ -13,13 +13,21 @@ Assets.musicVolume = 0.3
 Assets.atlasCell = 128
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = "rbxassetid://126186529569128"
-Assets.previewSize = { 512, 256 }
+Assets.previews = "rbxassetid://128746225525450"
+Assets.previewSize = { 340, 170 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },
 	market = { 1, 0 },
-	canyon = { 0, 1 },
-	plaza = { 1, 1 },
+	canyon = { 2, 0 },
+	beach = { 0, 1 },
+	drivein = { 1, 1 },
+	space = { 2, 1 },
+	glacier = { 0, 2 },
+	bistro = { 1, 2 },
+	bamboo = { 2, 2 },
+	harbor = { 0, 3 },
+	castle = { 1, 3 },
+	plaza = { 2, 3 },
 } :: { [string]: { number } })
 
 -- icon name -> { column, row } in the atlas

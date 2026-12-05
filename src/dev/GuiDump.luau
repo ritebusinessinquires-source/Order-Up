@@ -263,7 +263,17 @@ local function isA(inst: Instance, className: string): boolean
 	return ok and result == true
 end
 
-local function dumpNode(inst: Instance): Node
+-- Is this something that draws nothing, along with everything under it?
+local function hidden(inst: Instance): boolean
+	if isA(inst, "GuiObject") then
+		return (inst :: any).Visible == false
+	elseif isA(inst, "LayerCollector") then
+		return (inst :: any).Enabled == false
+	end
+	return false
+end
+
+local function dumpNode(inst: Instance, visibleOnly: boolean): Node
 	local props: { [string]: any } = {}
 	for _, row in SPEC do
 		if isA(inst, row[1]) then
@@ -296,21 +306,25 @@ local function dumpNode(inst: Instance): Node
 	end
 
 	for _, child in inst:GetChildren() do
-		table.insert(node.children, dumpNode(child))
+		-- hidden objects take no part in layout either, so a dump for drawing can drop them
+		if not (visibleOnly and hidden(child)) then
+			table.insert(node.children, dumpNode(child, visibleOnly))
+		end
 	end
 	return node
 end
 
--- Serialise `root` and everything under it.
-function GuiDump.dump(root: Instance): { [string]: any }
-	return dumpNode(root) :: any
+-- Serialise `root` and everything under it. With `visibleOnly`, objects that are not
+-- visible are left out along with everything under them (a much smaller document).
+function GuiDump.dump(root: Instance, visibleOnly: boolean?): { [string]: any }
+	return dumpNode(root, visibleOnly == true) :: any
 end
 
 -- Serialise several roots (e.g. every ScreenGui in a PlayerGui) into one document.
-function GuiDump.dumpAll(roots: { Instance }): { [string]: any }
+function GuiDump.dumpAll(roots: { Instance }, visibleOnly: boolean?): { [string]: any }
 	local out = {}
 	for _, root in roots do
-		table.insert(out, dumpNode(root))
+		table.insert(out, dumpNode(root, visibleOnly == true))
 	end
 	return { roots = out }
 end

@@ -12,10 +12,10 @@ return table.freeze({
 	USE_LEASH = 8.5, -- walk further than this from a board/sink and you stop working
 
 	-- Movement
-	WALK_SPEED = 19,
-	DASH_SPEED = 62,
-	DASH_TIME = 0.16,
-	DASH_COOLDOWN = 0.9,
+	WALK_SPEED = 19, -- chefs walk; there is no jumping and no dashing
+	ICE_GRIP = 2.4, -- how quickly a chef's feet catch up with the stick on ice (per second)
+	TILT_DRIFT = 0.22, -- how hard a leaning deck pushes a chef, as a fraction of a full walk
+	TILT_ROLL = 4.5, -- degrees the camera rolls with the deck
 
 	-- Kitchen timings (seconds)
 	CHOP_TIME = 2.2,

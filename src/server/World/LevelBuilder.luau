@@ -255,6 +255,54 @@ local function buildScenery(
 						theme.foliage:Lerp(rgb(255, 255, 255), 0.12)
 					)
 				end
+			elseif scene == "deck" then
+				-- a working boat: cargo along the far rail, barrels at the sides and
+				-- mooring posts along the near one
+				if far and index % 4 == 1 then
+					Kit.mesh(
+						scenery,
+						"RoundBox",
+						V3(2.8, 2.8, 2.8),
+						CFrame.new(pos + V3(0, 1.4, 0)) * yaw(rng:NextNumber(0, 40)),
+						C.wood
+					)
+					Kit.mesh(
+						scenery,
+						"RoundBox",
+						V3(2.1, 2.1, 2.1),
+						CFrame.new(pos + V3(0.3, 3.8, 0.2)) * yaw(rng:NextNumber(0, 60)),
+						theme.accent
+					)
+				elseif far or math.abs(spot.X) > hx then
+					local at = CFrame.new(pos)
+					Kit.mesh(
+						scenery,
+						"SoftCyl",
+						V3(2.5, 3.2, 2.5),
+						at * CFrame.new(0, 1.6, 0),
+						C.wood
+					)
+					for _, height in { 0.8, 2.4 } do
+						Kit.mesh(
+							scenery,
+							"SoftCyl",
+							V3(2.66, 0.3, 2.66),
+							at * CFrame.new(0, height, 0),
+							theme.counterDark,
+							{ shadow = false }
+						)
+					end
+				else
+					local at = CFrame.new(pos)
+					Kit.mesh(
+						scenery,
+						"SoftCyl",
+						V3(1.1, 1.7, 1.1),
+						at * CFrame.new(0, 0.85, 0),
+						theme.rail
+					)
+					Kit.ball(scenery, 1.5, at * CFrame.new(0, 1.9, 0), theme.accent)
+				end
 			elseif scene == "space" then
 				if index % 3 == 0 then
 					local crystal = Kit.mesh(
@@ -317,7 +365,8 @@ local function buildScenery(
 	end
 
 	-- things drifting in the open air around the island
-	for i = 1, 14 do
+	-- (nothing drifts under a kitchen that sits in water)
+	for i = 1, if theme.water then 0 else 14 do
 		local angle = (i / 14) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
 		local radius = rng:NextNumber(hx + 34, hx + 110)
 		local pos =

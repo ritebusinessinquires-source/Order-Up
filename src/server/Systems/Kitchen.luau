@@ -222,6 +222,9 @@ function Kitchen.setActive(value: boolean)
 	local loaded = current
 	if loaded then
 		loaded.built.model:SetAttribute("Active", value)
+		if value then
+			loaded.view:resume()
+		end
 		if not value then
 			for _, player in Chefs.list() do
 				loaded.sim:stopUse(player.UserId)
@@ -342,11 +345,6 @@ function Kitchen.init()
 		if loaded then
 			loaded.sim:stopUse(player.UserId)
 		end
-	end)
-
-	-- Dashing is simulated by the owning client; the server only relays the puff of dust.
-	Net.handle("Dash", 2, 2, function(player)
-		Net.sendAll("Fx", "dash", 0, player.UserId)
 	end)
 
 	Chefs.Joined:Connect(function(player)

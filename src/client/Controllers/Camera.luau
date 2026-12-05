@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
+local Twist = require(script.Parent.Twist)
 local World = require(script.Parent.World)
 
 local Camera = {}
@@ -175,7 +176,8 @@ function Camera.start()
 		current = now
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.FieldOfView = FOV
-		camera.CFrame = now
+		-- a leaning deck rolls the whole picture with it
+		camera.CFrame = now * CFrame.Angles(0, 0, Twist.roll())
 		if blur then
 			blur.FocusDistance = goalDistance
 		end

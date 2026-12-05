@@ -12,7 +12,6 @@ export type RemoteName =
 	"Grab"
 	| "Use"
 	| "StopUse"
-	| "Dash"
 	| "Pick"
 	| "Start"
 	| "Continue"
@@ -28,7 +27,6 @@ local NAMES: { RemoteName } = {
 	"Grab",
 	"Use",
 	"StopUse",
-	"Dash",
 	"Pick",
 	"Start",
 	"Continue",

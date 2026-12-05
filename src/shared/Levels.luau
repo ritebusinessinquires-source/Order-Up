@@ -111,7 +111,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "shuffle",
 			name = "Shuffling crates",
-			hint = "Every 20 seconds each crate takes over its neighbour's ingredient.",
+			hint = "Every 20 seconds the crates trade ingredients.",
+			status = { "Crates swap in" },
 			phases = { 20 },
 		},
 		map = {
@@ -142,7 +143,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "windows",
 			name = "Two windows",
-			hint = "Serve at the window with the green light. They swap every 15 seconds.",
+			hint = "Serve at the window with the green light. They swap.",
+			status = { "Left window open", "Right window open" },
 			phases = { 15, 15 },
 		},
 		map = {
@@ -173,7 +175,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "portal",
 			name = "Portals",
-			hint = "The glowing pads link the kitchen to the serving rock, both ways.",
+			hint = "Glowing pads link the kitchen and the serving rock.",
+			status = { "Pads link both sides" },
 		},
 		map = {
 			"#nmse##OO##~~#PP#",
@@ -203,7 +206,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "ice",
 			name = "Icy floor",
-			hint = "You keep sliding after you let go. Start turning early.",
+			hint = "You keep sliding after you let go. Turn early.",
+			status = { "Slippery floor" },
 		},
 		map = {
 			"#bp#GG#PP#KKlt#",
@@ -233,7 +237,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "blackout",
 			name = "Blackouts",
-			hint = "The lights go out for 7 seconds at a time. Remember where things are.",
+			hint = "The lights cut out for 7 seconds. Learn your kitchen.",
+			status = { "Lights are on", "Lights are out" },
 			phases = { 16, 7 },
 		},
 		map = {
@@ -264,7 +269,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "reverse",
 			name = "Reversing belt",
-			hint = "The loop runs one way for 14 seconds, then the other. Watch the arrows.",
+			hint = "The loop changes direction every 14 seconds.",
+			status = { "Belt runs clockwise", "Belt runs backwards" },
 			phases = { 14, 14 },
 		},
 		map = {
@@ -295,7 +301,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "tilt",
 			name = "Rocking deck",
-			hint = "When the deck leans, loose food slides along the counters and so do you.",
+			hint = "When the deck leans, loose food slides. So do you.",
+			status = { "Deck is steady", "Leaning right", "Deck is steady", "Leaning left" },
 			phases = { 7, 6, 7, 6 },
 		},
 		map = {
@@ -326,7 +333,8 @@ local LIST: { LevelDef } = {
 		twist = {
 			kind = "bridge",
 			name = "Drawbridge",
-			hint = "Cross while the bridge is down. The portal in the keep brings you back.",
+			hint = "Cross while the bridge is down. A portal brings you back.",
+			status = { "Bridge is down", "Bridge is up" },
 			phases = { 10, 10 },
 		},
 		map = {
