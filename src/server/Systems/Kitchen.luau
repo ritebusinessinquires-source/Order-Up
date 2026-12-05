@@ -29,6 +29,7 @@ type Loaded = {
 	built: LevelBuilder.Built,
 	sim: Sim.Sim,
 	view: View.View,
+	pads: { SpawnLocation },
 }
 
 local current: Loaded? = nil
@@ -52,6 +53,35 @@ local function distanceTo(player: Player, loaded: Loaded, stationId: number): nu
 	end
 	local delta = hrp.Position - hit.Position
 	return Vector3.new(delta.X, 0, delta.Z).Magnitude
+end
+
+-- One invisible spawn pad per seat, so the engine itself puts a new body in the right
+-- spot. Kitchen.place() still runs afterwards; this covers the frame before it.
+local function buildPads(built: LevelBuilder.Built): { SpawnLocation }
+	local pads: { SpawnLocation } = {}
+	for index, spawn in built.spawns do
+		local pad = Instance.new("SpawnLocation")
+		pad.Name = "Seat" .. index
+		pad.Anchored = true
+		pad.CanCollide = false
+		pad.CanQuery = false
+		pad.CanTouch = false
+		pad.Transparency = 1
+		pad.Neutral = true
+		pad.Duration = 0 -- no spawn force field
+		pad.Size = Vector3.new(3, 0.2, 3)
+		pad.CFrame = CFrame.new(spawn.Position.X, 0.1, spawn.Position.Z) * spawn.Rotation
+		pad.Parent = built.model
+		pads[index] = pad
+	end
+	return pads
+end
+
+local function assignPad(player: Player, loaded: Loaded)
+	local pads = loaded.pads
+	if #pads > 0 then
+		player.RespawnLocation = pads[(Chefs.seatOf(player) - 1) % #pads + 1]
+	end
 end
 
 function Kitchen.spawnFor(player: Player): CFrame?
@@ -83,7 +113,7 @@ function Kitchen.setActive(value: boolean)
 	if loaded then
 		loaded.built.model:SetAttribute("Active", value)
 		if not value then
-			for _, player in Players:GetPlayers() do
+			for _, player in Chefs.list() do
 				loaded.sim:stopUse(player.UserId)
 			end
 		end
@@ -136,11 +166,14 @@ function Kitchen.load(level: Types.LevelDef)
 	})
 	local sim = Sim.new(level, built.parsed, view:listener())
 	view:bind(sim)
-	current = { level = level, built = built, sim = sim, view = view }
+	local loaded: Loaded =
+		{ level = level, built = built, sim = sim, view = view, pads = buildPads(built) }
+	current = loaded
 	built.model:SetAttribute("Active", active)
 
-	for _, player in Players:GetPlayers() do
+	for _, player in Chefs.list() do
 		sim:addPlayer(player.UserId)
+		assignPad(player, loaded)
 		Kitchen.place(player)
 	end
 end
@@ -195,6 +228,18 @@ function Kitchen.init()
 		local loaded = current
 		if loaded then
 			loaded.sim:addPlayer(player.UserId)
+			assignPad(player, loaded)
+		end
+	end)
+
+	-- Whatever a chef holds must come off their body before the body goes, or it falls
+	-- out of the world with it. The simulation still counts it as held: it is put back
+	-- in their hands when the new body arrives (CharacterReady below).
+	Chefs.CharacterGone:Connect(function(player)
+		local loaded = current
+		if loaded then
+			loaded.sim:stopUse(player.UserId)
+			loaded.view:detach(player.UserId)
 		end
 	end)
 
@@ -205,9 +250,12 @@ function Kitchen.init()
 		end
 	end)
 
-	Chefs.CharacterReady:Connect(function(player, _character)
+	Chefs.CharacterReady:Connect(function(player, character)
 		-- wait a beat so the character is fully assembled before moving it
 		task.wait()
+		if player.Parent ~= Players or player.Character ~= character then
+			return -- left, or already on another body
+		end
 		Kitchen.place(player)
 		local loaded = current
 		if loaded then

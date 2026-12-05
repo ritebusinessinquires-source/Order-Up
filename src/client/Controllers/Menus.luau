@@ -1,11 +1,14 @@
 --!strict
 -- The lobby panel (kitchen vote + Ready) and the results card.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Levels = require(Shared.Levels)
 local Net = require(Shared.Net)
 
 local Local = require(script.Parent.Parent.Local)
@@ -27,6 +30,10 @@ end
 
 local function myKey(): string
 	return tostring(Local.userId())
+end
+
+local function toggleReady()
+	Net.fire("Ready", State.ready()[myKey()] ~= true)
 end
 
 local function refreshLobby()
@@ -98,9 +105,7 @@ function Menus.init()
 		onVote = function(levelId)
 			Net.fire("Vote", levelId)
 		end,
-		onReady = function()
-			Net.fire("Ready", State.ready()[myKey()] ~= true)
-		end,
+		onReady = toggleReady,
 	})
 	lobby = lobbyView
 
@@ -137,8 +142,56 @@ function Menus.init()
 	end)
 end
 
+-- Gamepad shortcuts ------------------------------------------------------------------
+-- The panels are built for a pointer. A pad gets direct buttons instead, so nobody has
+-- to find the platform's UI-selection mode before they can ready up.
+
+-- Moves this player's vote one kitchen left or right.
+local function stepVote(step: number)
+	local list = Levels.list
+	local mine = State.votes()[myKey()] or State.level().id
+	local index = 1
+	for i, level in list do
+		if level.id == mine then
+			index = i
+		end
+	end
+	local nextLevel = list[(index - 1 + step) % #list + 1]
+	Net.fire("Vote", nextLevel.id)
+	Audio.play("ui_click", 0.04)
+end
+
+-- Binds a pad button that only does something (and only swallows the press) while
+-- `phase` is showing; otherwise the press falls through to the kitchen controls.
+local function bindPad(name: string, key: Enum.KeyCode, phase: string, action: () -> ())
+	ContextActionService:BindActionAtPriority(name, function(_, state: Enum.UserInputState)
+		if State.phase() ~= phase then
+			return Enum.ContextActionResult.Pass
+		end
+		if state == Enum.UserInputState.Begin then
+			action()
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value + 1, key)
+end
+
 function Menus.start()
 	refreshPhase()
+	if RunService:IsClient() then
+		bindPad("OrderUpPadReady", Enum.KeyCode.ButtonY, "lobby", toggleReady)
+		bindPad("OrderUpPadVoteLeft", Enum.KeyCode.DPadLeft, "lobby", function()
+			stepVote(-1)
+		end)
+		bindPad("OrderUpPadVoteRight", Enum.KeyCode.DPadRight, "lobby", function()
+			stepVote(1)
+		end)
+		bindPad("OrderUpPadRetry", Enum.KeyCode.ButtonY, "results", function()
+			Net.fire("Continue", "retry")
+		end)
+		bindPad("OrderUpPadKitchens", Enum.KeyCode.ButtonX, "results", function()
+			Net.fire("Continue", "lobby")
+		end)
+	end
 end
 
 return Menus

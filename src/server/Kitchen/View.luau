@@ -34,6 +34,7 @@ export type View = typeof(setmetatable(
 		sim: Sim.Sim?,
 		models: { [number]: Model },
 		stacks: { [number]: string },
+		slides: { [number]: Tween },
 	},
 	View
 ))
@@ -61,6 +62,7 @@ function View.new(built: LevelBuilder.Built, level: Types.LevelDef, host: Host):
 		sim = nil :: Sim.Sim?,
 		models = {},
 		stacks = {},
+		slides = {},
 	}, View)
 end
 
@@ -69,9 +71,49 @@ local function carryWeld(root: BasePart): Weld?
 	return if weld and weld:IsA("Weld") then weld else nil
 end
 
-local function place(self: View, item: Sim.Item, from: Sim.Holder?)
+-- A belt slide must never outlive the hop it belongs to: it writes the root's CFrame
+-- every frame, and once the item is welded to a chef that would drag the chef along.
+local function stopSlide(self: View, itemId: number)
+	local slide = self.slides[itemId]
+	if slide then
+		self.slides[itemId] = nil
+		slide:Cancel()
+	end
+end
+
+-- The model for an item, rebuilt if the engine destroyed it (a part that falls out of
+-- the world is deleted, and the simulation still owns the item).
+local function modelOf(self: View, item: Sim.Item): (Model?, BasePart?)
 	local model = self.models[item.id]
-	local root = model and model.PrimaryPart
+	if not model then
+		return nil, nil
+	end
+	local root = model.PrimaryPart
+	if not root or not root.Parent then
+		model:Destroy()
+		model = Food.create(item, self.level.dish)
+		self.models[item.id] = model
+		model.Parent = self.built.items
+		root = model.PrimaryPart
+	end
+	return model, root
+end
+
+-- Takes an item out of a chef's hands without giving it anywhere to be: anchored out of
+-- sight until reattach() or the next move.
+local function stow(root: BasePart)
+	local old = carryWeld(root)
+	if old then
+		old:Destroy()
+	end
+	root.Anchored = true
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = LIMBO
+end
+
+local function place(self: View, item: Sim.Item, from: Sim.Holder?)
+	stopSlide(self, item.id)
+	local model, root = modelOf(self, item)
 	if not model or not root then
 		return
 	end
@@ -93,7 +135,9 @@ local function place(self: View, item: Sim.Item, from: Sim.Holder?)
 			and self.built.stations[from.id]:GetAttribute("Kind") == "belt"
 		root.Anchored = true
 		if fromBelt and stationModel:GetAttribute("Kind") == "belt" then
-			TweenService:Create(root, BELT_TWEEN, { CFrame = target }):Play()
+			local slide = TweenService:Create(root, BELT_TWEEN, { CFrame = target })
+			self.slides[item.id] = slide
+			slide:Play()
 		else
 			root.CFrame = target
 		end
@@ -114,8 +158,7 @@ local function place(self: View, item: Sim.Item, from: Sim.Holder?)
 			root.Anchored = false
 		else
 			-- no body right now (respawning): keep the item out of sight until reattach()
-			root.Anchored = true
-			root.CFrame = LIMBO
+			stow(root)
 		end
 	end
 end
@@ -162,7 +205,7 @@ function View.listener(self: View): Sim.Listener
 			place(self, item, nil)
 		end,
 		itemChanged = function(item)
-			local model = self.models[item.id]
+			local model = modelOf(self, item)
 			if model then
 				Food.refresh(model, item, self.level.dish)
 			end
@@ -184,6 +227,7 @@ function View.listener(self: View): Sim.Listener
 			place(self, item, from)
 		end,
 		itemRemoved = function(item)
+			stopSlide(self, item.id)
 			local model = self.models[item.id]
 			if model then
 				self.models[item.id] = nil
@@ -225,8 +269,27 @@ function View.reattach(self: View, playerId: number)
 	end
 end
 
+-- A chef's body is going away (died, reset, fell, left): get whatever they hold off it
+-- first, or it falls out of the world with them.
+function View.detach(self: View, playerId: number)
+	local sim = self.sim
+	local player = sim and sim:getPlayer(playerId)
+	local held = player and player.held
+	if held then
+		stopSlide(self, held.id)
+		local _, root = modelOf(self, held)
+		if root then
+			stow(root)
+		end
+	end
+end
+
 function View.destroy(self: View)
 	self.sim = nil
+	for _, slide in self.slides do
+		slide:Cancel()
+	end
+	table.clear(self.slides)
 	table.clear(self.models)
 end
 

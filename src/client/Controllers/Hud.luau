@@ -46,6 +46,17 @@ local HINTS: { [Input.Device]: { HudView.Hint } } = {
 	touch = {},
 }
 
+local PAD_MENU_HINTS: { [string]: { HudView.Hint } } = {
+	lobby = {
+		{ key = "Y", text = "Ready" },
+		{ key = "D-pad", text = "Kitchen" },
+	},
+	results = {
+		{ key = "Y", text = "Again" },
+		{ key = "X", text = "Kitchens" },
+	},
+}
+
 function Hud.view(): HudView.View?
 	return view
 end
@@ -65,11 +76,31 @@ local function refreshOrders()
 	end
 end
 
+-- The control legend for the device in hand. A pad also gets the menu shortcuts for
+-- whichever panel is open (see Menus), since it has no pointer to press them with.
+local function refreshHints()
+	local hud = view
+	if not hud then
+		return
+	end
+	local device = Input.device()
+	local hints = HINTS[device]
+	if device == "gamepad" then
+		local extra = PAD_MENU_HINTS[State.phase()]
+		if extra then
+			hints = table.clone(hints)
+			table.move(extra, 1, #extra, #hints + 1, hints)
+		end
+	end
+	HudView.setHints(hud, hints)
+end
+
 local function onPhase()
 	local hud = view
 	if not hud then
 		return
 	end
+	refreshHints()
 	local phase = State.phase()
 	local previous = lastPhase
 	lastPhase = phase
@@ -144,9 +175,7 @@ function Hud.init()
 		end
 	end)
 	Net.on("Score", onScore)
-	Input.DeviceChanged:Connect(function(device)
-		HudView.setHints(hud, HINTS[device])
-	end)
+	Input.DeviceChanged:Connect(refreshHints)
 end
 
 function Hud.start()
@@ -167,7 +196,7 @@ function Hud.start()
 			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, kind, false)
 		end
 	end
-	HudView.setHints(hud, HINTS[Input.device()])
+	refreshHints()
 	onPhase()
 
 	Local.Frame:Connect(function()

@@ -662,9 +662,18 @@ function WorldFx.init()
 	folder.Parent = Local.gui()
 	guiFolder = folder
 
-	local holder = Instance.new("Folder")
+	-- Attachments only have a place in the world under a part, so the anchors that
+	-- billboards hang from live on an invisible one at the origin.
+	local holder = Instance.new("Part")
 	holder.Name = "OrderUpAnchors"
-	holder.Parent = Workspace.Terrain
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.identity
+	holder.Parent = Workspace
 	anchors = holder
 
 	local host = Instance.new("Part")

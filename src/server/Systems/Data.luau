@@ -24,11 +24,20 @@ local SCHEMA_VERSION = 1
 local AUTOSAVE_INTERVAL = 90
 local MAX_SCORE = 100000
 
+local LOAD_RETRY_STEP = 20 -- a failed load is tried again after 20 s, 40 s, ... up to
+local LOAD_RETRY_MAX = 120
+
 type Best = { score: number, stars: number }
-type Profile = { best: { [string]: Best }, dirty: boolean, saving: boolean }
+type Profile = {
+	best: { [string]: Best },
+	dirty: boolean,
+	saving: boolean,
+	loaded: boolean, -- stored bests have been merged in (or there is no store to read)
+}
 
 local profiles: { [Player]: Profile } = {}
 local store: DataStore? = nil
+local busy = 0 -- saves started and not yet finished, including ones waiting their turn
 
 local function withRetry<T>(attempts: number, fn: () -> T): (boolean, T?)
 	local delaySeconds = 1
@@ -46,6 +55,27 @@ local function withRetry<T>(attempts: number, fn: () -> T): (boolean, T?)
 	return false, nil
 end
 
+-- A well-formed copy of one stored entry, or nil.
+local function sanitizeEntry(entry: unknown): Best?
+	if typeof(entry) ~= "table" then
+		return nil
+	end
+	local e = entry :: { [string]: unknown }
+	local score, stars = e.score, e.stars
+	if
+		typeof(score) ~= "number"
+		or typeof(stars) ~= "number"
+		or score ~= score
+		or stars ~= stars
+	then
+		return nil
+	end
+	return {
+		score = math.clamp(math.floor(score), 0, MAX_SCORE),
+		stars = math.clamp(math.floor(stars), 0, 3),
+	}
+end
+
 -- Keeps only well-formed entries for kitchens that exist.
 local function sanitize(raw: unknown): { [string]: Best }
 	local out: { [string]: Best } = {}
@@ -53,18 +83,35 @@ local function sanitize(raw: unknown): { [string]: Best }
 		return out
 	end
 	for levelId, entry in raw :: { [unknown]: unknown } do
-		if typeof(levelId) == "string" and Levels.get(levelId) and typeof(entry) == "table" then
-			local e = entry :: { [string]: unknown }
-			local score, stars = e.score, e.stars
-			if typeof(score) == "number" and typeof(stars) == "number" and score == score then
-				out[levelId] = {
-					score = math.clamp(math.floor(score), 0, MAX_SCORE),
-					stars = math.clamp(math.floor(stars), 0, 3),
-				}
-			end
+		if typeof(levelId) == "string" and Levels.get(levelId) then
+			out[levelId] = sanitizeEntry(entry)
 		end
 	end
 	return out
+end
+
+-- What to write back: everything already stored, with this session's bests merged in.
+-- Entries for kitchens this build does not know are kept untouched, so a server running
+-- an older version never erases progress made in a newer one.
+local function mergeForWrite(old: unknown, snapshot: { [string]: Best }): { [string]: any }
+	local best: { [string]: any } = {}
+	if typeof(old) == "table" and typeof((old :: any).best) == "table" then
+		for levelId, entry in (old :: any).best :: { [unknown]: unknown } do
+			if typeof(levelId) == "string" then
+				best[levelId] = entry
+			end
+		end
+	end
+	for levelId, mine in snapshot do
+		local have = sanitizeEntry(best[levelId])
+		best[levelId] = if have
+			then {
+				score = math.max(have.score, mine.score),
+				stars = math.max(have.stars, mine.stars),
+			}
+			else { score = mine.score, stars = mine.stars }
+	end
+	return best
 end
 
 local function merge(into: { [string]: Best }, from: { [string]: Best })
@@ -88,45 +135,63 @@ local function keyFor(player: Player): string
 end
 
 local function load(player: Player)
-	local profile: Profile = { best = {}, dirty = false, saving = false }
+	local dataStore = store
+	local profile: Profile = { best = {}, dirty = false, saving = false, loaded = dataStore == nil }
 	profiles[player] = profile
 	publish(player, profile)
+	if not dataStore then
+		return
+	end
 
+	-- Keep trying for as long as the player is here: until this succeeds the lobby shows
+	-- no bests. Playing meanwhile is safe, because saves merge with what is stored.
+	local pause = 0
+	while profiles[player] == profile do
+		local ok, stored = withRetry(3, function()
+			return dataStore:GetAsync(keyFor(player))
+		end)
+		if profiles[player] ~= profile then
+			return
+		end
+		if ok then
+			if typeof(stored) == "table" then
+				merge(profile.best, sanitize((stored :: any).best))
+			end
+			profile.loaded = true
+			publish(player, profile)
+			return
+		end
+		pause = math.min(pause + LOAD_RETRY_STEP, LOAD_RETRY_MAX)
+		task.wait(pause)
+	end
+end
+
+-- Writes the profile if it has unsaved changes. A save already under way is waited for
+-- rather than skipped, so a best set while it was in flight is never left behind.
+local function save(key: string, profile: Profile)
 	local dataStore = store
 	if not dataStore then
 		return
 	end
-	local ok, stored = withRetry(3, function()
-		return dataStore:GetAsync(keyFor(player))
-	end)
-	if not ok or profiles[player] ~= profile then
-		return
+	busy += 1
+	while profile.saving do
+		task.wait(0.1)
 	end
-	if typeof(stored) == "table" then
-		merge(profile.best, sanitize((stored :: any).best))
-		publish(player, profile)
-	end
-end
-
-local function save(player: Player, profile: Profile)
-	local dataStore = store
-	if not dataStore or not profile.dirty or profile.saving then
-		return
-	end
-	profile.saving = true
-	profile.dirty = false
-	local snapshot = sanitize(profile.best)
-	local ok = withRetry(3, function()
-		return dataStore:UpdateAsync(keyFor(player), function(old: any)
-			local merged = if typeof(old) == "table" then sanitize(old.best) else {}
-			merge(merged, snapshot)
-			return { version = SCHEMA_VERSION, best = merged }
+	if profile.dirty then
+		profile.saving = true
+		profile.dirty = false
+		local snapshot = sanitize(profile.best)
+		local ok = withRetry(3, function()
+			return dataStore:UpdateAsync(key, function(old: unknown)
+				return { version = SCHEMA_VERSION, best = mergeForWrite(old, snapshot) }
+			end)
 		end)
-	end)
-	profile.saving = false
-	if not ok then
-		profile.dirty = true
+		profile.saving = false
+		if not ok then
+			profile.dirty = true
+		end
 	end
+	busy -= 1
 end
 
 function Data.best(player: Player, levelId: string): Best?
@@ -152,7 +217,8 @@ function Data.record(player: Player, levelId: string, score: number, stars: numb
 		profile.dirty = true
 		publish(player, profile)
 	end
-	return newBest and score > 0
+	-- Before the stored bests have loaded, "new best" would only be a guess.
+	return newBest and score > 0 and profile.loaded
 end
 
 function Data.init()
@@ -169,8 +235,8 @@ function Data.init()
 	Players.PlayerRemoving:Connect(function(player)
 		local profile = profiles[player]
 		if profile then
-			save(player, profile)
 			profiles[player] = nil
+			save(keyFor(player), profile)
 		end
 	end)
 
@@ -178,18 +244,14 @@ function Data.init()
 		if RunService:IsStudio() then
 			return
 		end
-		local pending = 0
 		for player, profile in profiles do
 			if profile.dirty then
-				pending += 1
-				task.spawn(function()
-					save(player, profile)
-					pending -= 1
-				end)
+				task.spawn(save, keyFor(player), profile)
 			end
 		end
+		-- also covers saves that PlayerRemoving started just before the shutdown
 		local waited = 0
-		while pending > 0 and waited < 25 do
+		while busy > 0 and waited < 25 do
 			waited += task.wait(0.2)
 		end
 	end)
@@ -203,11 +265,16 @@ function Data.start()
 	end
 	while true do
 		task.wait(AUTOSAVE_INTERVAL)
+		-- snapshot first: players come and go while this loop yields
+		local due: { { key: string, profile: Profile } } = {}
 		for player, profile in profiles do
-			if profile.dirty then
-				task.spawn(save, player, profile)
-				task.wait(1) -- spread the writes out
+			if profile.dirty and not profile.saving then
+				table.insert(due, { key = keyFor(player), profile = profile })
 			end
+		end
+		for _, entry in due do
+			task.spawn(save, entry.key, entry.profile)
+			task.wait(1) -- spread the writes out
 		end
 	end
 end

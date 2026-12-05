@@ -103,12 +103,14 @@ These run inside the saved place through Luau Execution, so save first.
 | Script | What it does |
 | --- | --- |
 | `tests/engine/world.luau` | Builds every kitchen, cooks and plates a dish through the real Sim + View, checks nothing is left floating or unanchored. |
+| `tests/engine/carry.luau` | Gives one chef a stand-in body and checks carrying: the weld, grabbing an item mid-slide on a belt, losing and regaining the body, and rebuilding an item the engine destroyed. |
 | `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen. |
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks lobby → countdown → service → results, failing on any logged error. |
 
 A Luau Execution session has no players, no rendering and no physics stepping, so these
-do not cover real input, character physics, DataStore saves or how things look.
+do not cover real input, character physics, DataStore saves or how things look. Play a
+round in Studio or on a live server after changing any of those.
 
 ### Previews
 

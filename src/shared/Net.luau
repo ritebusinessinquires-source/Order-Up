@@ -19,7 +19,6 @@ export type RemoteName =
 	-- server -> client
 	| "Fx"
 	| "Score"
-	| "Toast"
 
 local NAMES: { RemoteName } = {
 	"Grab",
@@ -31,8 +30,10 @@ local NAMES: { RemoteName } = {
 	"Continue",
 	"Fx",
 	"Score",
-	"Toast",
 }
+
+-- Remotes only the server should ever fire.
+local TO_CLIENT: { [string]: boolean } = { Fx = true, Score = true }
 
 local FOLDER = "Remotes"
 
@@ -70,6 +71,11 @@ function Net.setup()
 			remote.Parent = parent
 		end
 		remotes[name] = remote :: RemoteEvent
+		if TO_CLIENT[name] then
+			-- A client can still fire these at the server. With nothing listening the
+			-- engine would queue every such call forever, so listen and drop them.
+			(remote :: RemoteEvent).OnServerEvent:Connect(function() end)
+		end
 	end
 end
 

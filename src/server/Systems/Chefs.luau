@@ -13,11 +13,20 @@ local Kit = require(script.Parent.Parent.World.Kit)
 
 local Chefs = {}
 
+export type Pose = "idle" | "carry" | "work"
+
 Chefs.CharacterReady = Signal.new() :: Signal.Signal<Player, Model>
+-- The chef's current body is about to go (died, reset, fell out of the kitchen).
+Chefs.CharacterGone = Signal.new() :: Signal.Signal<Player>
 Chefs.Joined = Signal.new() :: Signal.Signal<Player>
 Chefs.Left = Signal.new() :: Signal.Signal<Player>
 
+local FALL_Y = -25 -- kitchens sit at y = 0: anyone this far down has left the floor
+local FALL_CHECK = 0.25
+
 local seats: { [Player]: number } = {}
+local poses: { [Player]: Pose } = {}
+local respawning: { [Player]: boolean } = {}
 
 local function claimSeat(player: Player): number
 	local taken: { [number]: boolean } = {}
@@ -42,8 +51,25 @@ function Chefs.colorOf(player: Player): Color3
 	return colors[(Chefs.seatOf(player) - 1) % #colors + 1]
 end
 
+-- Chefs currently in the game. A leaving player is off this list by the time Chefs.Left
+-- fires, which Players:GetPlayers() does not promise.
+function Chefs.list(): { Player }
+	local list: { Player } = {}
+	for player in seats do
+		table.insert(list, player)
+	end
+	table.sort(list, function(a, b)
+		return seats[a] < seats[b]
+	end)
+	return list
+end
+
 function Chefs.count(): number
-	return #Players:GetPlayers()
+	local count = 0
+	for _ in seats do
+		count += 1
+	end
+	return count
 end
 
 local function weldTo(anchor: BasePart, part: BasePart)
@@ -87,7 +113,9 @@ local function dress(player: Player, character: Model)
 	weldTo(head, band)
 
 	-- A coloured ring on the floor so each chef can find themselves from above.
-	local drop = humanoid.HipHeight + hrp.Size.Y / 2
+	-- R6 bodies report a hip height of 0: their legs are 2 studs
+	local legs = if humanoid.RigType == Enum.HumanoidRigType.R6 then 2 else humanoid.HipHeight
+	local drop = legs + hrp.Size.Y / 2
 	local ring = Kit.mesh(
 		outfit,
 		"Torus",
@@ -113,6 +141,13 @@ local function setupCharacter(player: Player, character: Model)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 
+	humanoid.Died:Once(function()
+		if player.Character == character then
+			Chefs.CharacterGone:Fire(player)
+		end
+	end)
+	respawning[player] = nil
+
 	Chefs.CharacterReady:Fire(player, character)
 
 	-- Body parts are swapped while the avatar loads, so dress the chef afterwards.
@@ -130,11 +165,11 @@ local function setupCharacter(player: Player, character: Model)
 		end
 		if character.Parent and player.Character == character then
 			dress(player, character)
+			-- the avatar's own limbs replaced the ones the pose was applied to
+			Chefs.setPose(player, poses[player] or "idle")
 		end
 	end)
 end
-
-export type Pose = "idle" | "carry" | "work"
 
 -- Shoulder angles (degrees): pitch forward, then roll inwards.
 local POSES: { [Pose]: { pitch: number, inward: number } } = {
@@ -169,6 +204,7 @@ end
 -- Arms forward while carrying, hands down on the board while chopping or washing.
 -- Animations play on top of this, so the walk cycle still reads.
 function Chefs.setPose(player: Player, pose: Pose)
+	poses[player] = pose
 	local character = player.Character
 	if not character then
 		return
@@ -189,6 +225,9 @@ local function onPlayer(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		setupCharacter(player, character)
 	end)
+	player.CharacterRemoving:Connect(function()
+		Chefs.CharacterGone:Fire(player)
+	end)
 	Chefs.Joined:Fire(player)
 	if player.Character then
 		setupCharacter(player, player.Character)
@@ -198,9 +237,35 @@ end
 function Chefs.init()
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(player)
-		Chefs.Left:Fire(player)
+		if not seats[player] then
+			return
+		end
+		Chefs.CharacterGone:Fire(player)
 		seats[player] = nil
+		poses[player] = nil
+		respawning[player] = nil
+		Chefs.Left:Fire(player)
 	end)
+end
+
+-- Nothing in a kitchen should let a chef leave the floor, but if one does (flung, pushed
+-- through a wall) bring them straight back instead of letting them fall for seconds.
+local function rescueFallen()
+	for player in seats do
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") and hrp.Position.Y < FALL_Y and not respawning[player] then
+			respawning[player] = true
+			Chefs.CharacterGone:Fire(player)
+			task.spawn(function()
+				local ok, problem = pcall(player.LoadCharacter, player)
+				if not ok then
+					warn(`[Chefs] could not respawn {player.Name}: {problem}`)
+					respawning[player] = nil
+				end
+			end)
+		end
+	end
 end
 
 function Chefs.start()
@@ -209,6 +274,12 @@ function Chefs.start()
 			onPlayer(player)
 		end
 	end
+	task.spawn(function()
+		while true do
+			task.wait(FALL_CHECK)
+			rescueFallen()
+		end
+	end)
 end
 
 return Chefs

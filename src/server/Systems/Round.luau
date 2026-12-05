@@ -4,7 +4,6 @@
 -- see the right thing without any catch-up remotes.
 
 local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -35,6 +34,11 @@ local thresholds: { number } = {}
 local votes: { [Player]: string } = {}
 local ready: { [Player]: boolean } = {}
 local results: Types.ResultsView? = nil
+-- Who was in the kitchen when service started, and the most chefs it has held since.
+-- Only the starters bank a result, and the star thresholds follow the peak, so nobody
+-- can start alone on solo targets and then bring in help (or hop in for the last second).
+local starters: { [number]: boolean } = {}
+local peakChefs = 1
 local allowEmpty = false -- headless test sessions run rounds with nobody in the server
 
 local function now(): number
@@ -117,6 +121,11 @@ local function startService()
 	local count = math.max(1, Chefs.count())
 	book = OrderBook.new(level, count, os.time() + level.index * 7919)
 	thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
+	peakChefs = count
+	table.clear(starters)
+	for _, player in Chefs.list() do
+		starters[player.UserId] = true
+	end
 	setPhase("playing")
 	endsAt = now() + level.duration
 	Kitchen.setActive(true)
@@ -133,8 +142,8 @@ local function finish()
 	Kitchen.setActive(false)
 	local stars = Levels.starsFor(thresholds, open.score)
 	local newBest = false
-	for _, player in Players:GetPlayers() do
-		if Data.record(player, level.id, open.score, stars) then
+	for _, player in Chefs.list() do
+		if starters[player.UserId] and Data.record(player, level.id, open.score, stars) then
 			newBest = true
 		end
 	end
@@ -156,7 +165,7 @@ end
 -- The kitchen with the most votes wins; ties go to the earlier kitchen.
 local function tally(): Types.LevelDef
 	local counts: { [string]: number } = {}
-	for _, player in Players:GetPlayers() do
+	for _, player in Chefs.list() do
 		local choice = votes[player] or level.id
 		counts[choice] = (counts[choice] or 0) + 1
 	end
@@ -171,7 +180,7 @@ local function tally(): Types.LevelDef
 end
 
 local function everyoneReady(): boolean
-	local players = Players:GetPlayers()
+	local players = Chefs.list()
 	if #players == 0 then
 		return false
 	end
@@ -252,7 +261,7 @@ local function step(dt: number)
 	end
 
 	-- An empty server always falls back to the lobby.
-	if phase ~= "lobby" and #Players:GetPlayers() == 0 and not allowEmpty then
+	if phase ~= "lobby" and Chefs.count() == 0 and not allowEmpty then
 		toLobby()
 	end
 end
@@ -304,14 +313,22 @@ function Round.init()
 	Chefs.Left:Connect(function(player)
 		votes[player] = nil
 		ready[player] = nil
-		task.defer(function()
-			if phase == "lobby" then
-				publish()
-				if everyoneReady() then
-					beginRound(tally())
-				end
+		if phase == "lobby" then
+			publish()
+			if everyoneReady() then
+				beginRound(tally())
 			end
-		end)
+		end
+	end)
+
+	-- More hands mid-service means higher star targets for the rest of the round.
+	Chefs.Joined:Connect(function()
+		local count = Chefs.count()
+		if phase == "playing" and count > peakChefs then
+			peakChefs = count
+			thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
+			publish()
+		end
 	end)
 end
 

@@ -138,10 +138,12 @@ function Input.prompt(): Prompt
 		elseif kind == "crate" then
 			if held.kind == "p" and held.a == "0" then
 				prompt.grab = "Add"
+			elseif held.kind == "i" and held.a == station.ingredient and held.b == "raw" then
+				prompt.grab = "Put back"
 			end
 		elseif kind == "sink" or kind == "return" then
-			if held.kind == "p" and held.a == "1" and kind == "sink" then
-				prompt.grab = "Drop in"
+			if held.kind == "p" and held.a == "1" then
+				prompt.grab = if kind == "sink" then "Drop in" else "Put back"
 			end
 		elseif kind == "rack" then
 			if held.kind == "p" and held.a == "0" and held.b == "" then
@@ -362,7 +364,9 @@ function Input.start()
 					TouchView.setLift(view, lift)
 				end
 				local prompt = Input.prompt()
-				TouchView.update(view, prompt.grab ~= nil, prompt.useIcon, Input.dashReady())
+				-- The hand button works whenever something is in reach, exactly like the
+				-- E key: the server decides what it does, the prompt is only a forecast.
+				TouchView.update(view, target ~= nil, prompt.useIcon, Input.dashReady())
 			end
 		end
 	end)
