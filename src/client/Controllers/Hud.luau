@@ -28,6 +28,7 @@ local TOPBAR_FALLBACK = 58
 
 local view: HudView.View? = nil
 local lastPhase: Types.Phase? = nil
+local bannerLevel: string? = nil -- kitchen the current countdown banner was shown for
 local lastCount = -1
 local lastLowTick = -1
 
@@ -107,11 +108,15 @@ local function onPhase()
 	HudView.setRoundVisible(hud, phase ~= "lobby")
 	refreshScore()
 	refreshOrders()
-	if phase == previous then
+	-- A countdown for a different kitchen is a new countdown, even straight after another.
+	local levelId = State.level().id
+	local newKitchen = phase == "countdown" and levelId ~= bannerLevel
+	if phase == previous and not newKitchen then
 		return
 	end
 	lastCount = -1
 	lastLowTick = -1
+	bannerLevel = if phase == "countdown" then levelId else nil
 	if phase == "countdown" then
 		HudView.showBanner(hud, State.level().name, "Aprons on!", UI.white, 1.2)
 	elseif phase == "playing" and previous == "countdown" then
