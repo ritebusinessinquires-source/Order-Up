@@ -103,6 +103,7 @@ These run inside the saved place through Luau Execution, so save first.
 | Script | What it does |
 | --- | --- |
 | `tests/engine/world.luau` | Builds every kitchen, cooks and plates a dish through the real Sim + View, checks nothing is left floating or unanchored. |
+| `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen. |
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks lobby → countdown → service → results, failing on any logged error. |
 
