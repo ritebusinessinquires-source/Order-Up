@@ -275,7 +275,9 @@ local function run(seconds)
 end
 
 local function snapshot(name, extras, sceneOf)
-	local late = string.find(name, "^perks") ~= nil or string.find(name, "^tutorial") ~= nil
+	local late = string.find(name, "^perks") ~= nil
+		or string.find(name, "^tutorial") ~= nil
+		or name == "music"
 	if (SHOT_PASS == 1 and late) or (SHOT_PASS == 2 and not late) then
 		return
 	end
@@ -1094,6 +1096,11 @@ do
 		resultsView.score.Text
 	)
 	check("buttons unlocked", resultsView.retry.root.Active == true)
+	check(
+		"the button says Next",
+		resultsView.retry.label.Text == "Next!",
+		resultsView.retry.label.Text
+	)
 	-- coins: the score and the stars, times the VIP pass
 	local data = State.results()
 	local earned = State.earned()
@@ -1764,6 +1771,24 @@ do
 		ShopClient.view().open and ShopClient.view().pages.Coins.Visible
 	)
 	ShopClient.close()
+end
+
+-- Music: half volume to begin with, a panel with a slider under the button
+do
+	local Audio = require(Client.Controllers.Audio)
+	local hud = Hud.view()
+	check("music starts at half", Audio.musicLevel() == 0.5, Audio.musicLevel())
+	check("slider shows half", math.abs(hud.musicFill.Size.X.Scale - 0.5) < 0.01)
+	check("panel starts closed", not hud.musicPanel.Visible)
+	hud.musicPanel.Visible = true
+	Audio.setMusicLevel(0.8)
+	check("level is kept", math.abs(Audio.musicLevel() - 0.8) < 0.001)
+	Audio.setMusicLevel(7)
+	check("and clamped", Audio.musicLevel() == 1)
+	Audio.setMusicLevel(0.5)
+	snapshot("music", nil, "hub")
+	hud.musicPanel.Visible = false
+	table.insert(out.steps, "music ok")
 end
 
 -- Perks: the hat button, the tutorial offer, the window's pages and the group check

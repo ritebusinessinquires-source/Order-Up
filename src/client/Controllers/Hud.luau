@@ -2,6 +2,7 @@
 -- Drives the HUD from round state: tickets, score, clock, the countdown and
 -- "time's up" banners, the control legend, and the music button.
 
+local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -71,7 +72,7 @@ local PAD_LEADER_HINTS: { [string]: { HudView.Hint } } = {
 		{ key = "D-pad", text = "Kitchen" },
 	},
 	results = {
-		{ key = "Y", text = "Again" },
+		{ key = "Y", text = "Next" },
 		{ key = "X", text = "Kitchens" },
 	},
 }
@@ -185,13 +186,65 @@ function Hud.init()
 		HudView.setTopInset(hud, topbarHeight() / fit)
 	end)
 
+	-- Music: the button drops a panel with a mute switch and a volume slider
+	local function showMusic()
+		HudView.setMusic(hud, Audio.musicLevel(), Audio.musicOn())
+	end
+	local function setLevel(level: number)
+		Audio.setMusicLevel(level)
+		if level > 0 and not Audio.musicOn() then
+			Audio.setMusic(true)
+		end
+		showMusic()
+	end
 	hud.music.root.Activated:Connect(function()
-		local on = not Audio.musicOn()
-		Audio.setMusic(on)
-		if hud.music.icon then
-			Sticker.setIcon(hud.music.icon, if on then "music_on" else "music_off")
+		hud.musicPanel.Visible = not hud.musicPanel.Visible
+	end)
+	hud.musicMute.root.Activated:Connect(function()
+		Audio.setMusic(not Audio.musicOn())
+		showMusic()
+	end)
+	hud.musicDown.root.Activated:Connect(function()
+		setLevel(math.round(Audio.musicLevel() * 10 - 1) / 10)
+	end)
+	hud.musicUp.root.Activated:Connect(function()
+		setLevel(math.round(Audio.musicLevel() * 10 + 1) / 10)
+	end)
+	local dragging = false
+	local function dragTo(x: number)
+		local track = hud.musicTrack
+		local width = track.AbsoluteSize.X
+		if width > 0 then
+			setLevel(math.clamp((x - track.AbsolutePosition.X) / width, 0, 1))
+		end
+	end
+	local function pointer(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+	end
+	hud.musicTrack.InputBegan:Connect(function(input)
+		if pointer(input) then
+			dragging = true
+			dragTo(input.Position.X)
 		end
 	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if
+			dragging
+			and (
+				input.UserInputType == Enum.UserInputType.MouseMovement
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
+			dragTo(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if pointer(input) then
+			dragging = false
+		end
+	end)
+	showMusic()
 
 	State.Changed:Connect(function(name)
 		if name == "Phase" or name == "LevelId" then

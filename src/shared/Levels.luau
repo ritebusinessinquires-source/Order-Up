@@ -929,6 +929,19 @@ end
 
 local DIFFICULTY_NAMES = { "Easy", "Medium", "Hard" }
 
+-- The kitchen that follows `level` for a party holding `packs`: the next one in order
+-- that they can play, round to the first again after the last.
+function Levels.after(level: LevelDef, packs: { [string]: boolean }): LevelDef
+	local count = #LIST
+	for step = 1, count do
+		local candidate = LIST[(level.index - 1 + step) % count + 1]
+		if Levels.unlocked(candidate, packs) then
+			return candidate
+		end
+	end
+	return Levels.fallback()
+end
+
 function Levels.difficultyName(level: LevelDef): string
 	return DIFFICULTY_NAMES[math.clamp(level.difficulty, 1, #DIFFICULTY_NAMES)]
 end

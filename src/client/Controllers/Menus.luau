@@ -196,7 +196,7 @@ function Menus.init()
 
 	local resultsView = ResultsView.build(gui, {
 		onRetry = function()
-			proceed("retry")
+			proceed("next")
 		end,
 		onLobby = function()
 			proceed("lobby")
@@ -307,7 +307,7 @@ function Menus.start()
 			stepPick(1)
 		end)
 		bindPad("OrderUpPadRetry", Enum.KeyCode.ButtonY, "results", function()
-			proceed("retry")
+			proceed("next")
 		end)
 		bindPad("OrderUpPadKitchens", Enum.KeyCode.ButtonX, "results", function()
 			proceed("lobby")

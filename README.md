@@ -39,6 +39,9 @@ click arrives. The labels over stations and food live directly in the player's
 a body respawns) is rebuilt. The hat button beside the wallet opens hats, daily rewards,
 the group reward and the tutorial (H, or View on a pad).
 
+**Music.** It starts at half volume. The note button opens a small panel: a mute
+switch, a slider to drag and - / + buttons (ten steps), for this session.
+
 - Crates hand out raw ingredients. Boards chop and stoves cook. One press starts the
   chopping and it carries on until it is done; walk away and it waits where you left it.
 - **Plates.** A served plate comes back dirty a few seconds later. Dirty plates pile up
@@ -130,7 +133,8 @@ who leads it) for that server, and teleports the party there. The kitchen server
 for the whole party to arrive (up to 12 seconds) before anyone leads, sends anyone who
 is not in the party back to the plaza. The leader picks the kitchen (the
 picked one is open for practice straight away), starts the round, and decides between
-**Again** and **Kitchens** afterwards; anyone can leave to the plaza.
+**Next!** (straight on to the next kitchen the party can play, `Levels.after`) and
+**Kitchens** afterwards; anyone can leave to the plaza.
 
 The kitchen picker (`src/client/UI/LobbyView.luau`) is a list: a tab for each of the
 three groups and each DLC pack (see below), its kitchens as rows (place in the group, picture, name and twist,
@@ -250,7 +254,7 @@ How it fits together:
   `RoundState`. `Pick` and `Start` are refused for a kitchen whose pack nobody holds, and
   if the owner leaves while the party is still in the lobby the pick falls back to the
   first kitchen (`Levels.fallback`). A round that is already counting down or being
-  played carries on; "Again" afterwards needs the pack once more. The rule itself is
+  played carries on; "Next" afterwards skips a pack nobody holds any more. The rule itself is
   `Levels.unlocked(level, packs)`, pure and unit-tested.
 - The picker shows a tab per group with short names; a pack's tab and rows wear a
   padlock until somebody in the party owns it, and tapping a locked kitchen (or the

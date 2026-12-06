@@ -2458,4 +2458,12 @@ do
 	end)
 end
 
+h.test("Next walks the kitchens in order and skips locked packs", function()
+	local last = Levels.list[18]
+	h.eq(Levels.after(Levels.get("diner"), {}).id, Levels.list[2].id, "the one after")
+	h.eq(Levels.after(last, {}).id, "diner", "no packs: round to the start")
+	h.eq(Levels.after(last, { pack_zombie = true }).id, "zombie_graveyard", "skips the alien pack")
+	h.eq(Levels.after(Levels.get("zombie_ballroom"), { pack_zombie = true }).id, "diner", "wraps")
+end)
+
 process.exit(h.finish())

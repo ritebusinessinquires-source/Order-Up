@@ -38,6 +38,13 @@ export type View = {
 	timerFace: Frame,
 	timerLabel: TextLabel,
 	music: Sticker.Button,
+	musicPanel: Frame,
+	musicMute: Sticker.Button,
+	musicDown: Sticker.Button,
+	musicUp: Sticker.Button,
+	musicTrack: TextButton,
+	musicFill: Frame,
+	musicKnob: Frame,
 	twistCard: Frame,
 	twistName: TextLabel,
 	twistLine: TextLabel,
@@ -163,6 +170,100 @@ function HudView.build(parent: Instance?): View
 		radius = 14,
 		depth = 5,
 	})
+
+	-- Music panel: drops down from the music button with a mute switch and a slider
+	local musicPanel, musicFace = Sticker.card(music.root, {
+		name = "Panel",
+		size = UDim2.fromOffset(262, 60),
+		position = UDim2.new(1, 0, 1, 12),
+		anchor = Vector2.new(1, 0),
+		color = UI.paper,
+		radius = 14,
+		depth = 4,
+		visible = false,
+		z = 20,
+	})
+	local musicMute = Sticker.button(musicFace, {
+		name = "Mute",
+		size = UDim2.fromOffset(42, 40),
+		position = UDim2.fromOffset(8, 6),
+		color = UI.mint,
+		icon = "music_on",
+		iconSize = 26,
+		radius = 10,
+		depth = 4,
+		z = 21,
+	})
+	local musicDown = Sticker.button(musicFace, {
+		name = "Down",
+		size = UDim2.fromOffset(34, 40),
+		position = UDim2.fromOffset(58, 6),
+		color = UI.paperShade,
+		text = "-",
+		textSize = 26,
+		radius = 10,
+		depth = 4,
+		z = 21,
+	})
+	local musicUp = Sticker.button(musicFace, {
+		name = "Up",
+		size = UDim2.fromOffset(34, 40),
+		position = UDim2.new(1, -8, 0, 6),
+		anchor = Vector2.new(1, 0),
+		color = UI.paperShade,
+		text = "+",
+		textSize = 26,
+		radius = 10,
+		depth = 4,
+		z = 21,
+	})
+	local musicTrack = Instance.new("TextButton")
+	musicTrack.Name = "Track"
+	musicTrack.Text = ""
+	musicTrack.AutoButtonColor = false
+	musicTrack.BackgroundTransparency = 1
+	musicTrack.Size = UDim2.fromOffset(110, 44)
+	musicTrack.Position = UDim2.fromOffset(100, 4)
+	musicTrack.ZIndex = 21
+	musicTrack.Parent = musicFace
+	local groove = Instance.new("Frame")
+	groove.Name = "Groove"
+	groove.Size = UDim2.new(1, 0, 0, 10)
+	groove.Position = UDim2.fromScale(0, 0.5)
+	groove.AnchorPoint = Vector2.new(0, 0.5)
+	groove.BackgroundColor3 = UI.paperShade
+	groove.BorderSizePixel = 0
+	groove.ZIndex = 21
+	groove.Parent = musicTrack
+	local grooveCorner = Instance.new("UICorner")
+	grooveCorner.CornerRadius = UDim.new(1, 0)
+	grooveCorner.Parent = groove
+	local musicFill = Instance.new("Frame")
+	musicFill.Name = "Fill"
+	musicFill.Size = UDim2.fromScale(0.5, 1)
+	musicFill.BackgroundColor3 = UI.sky
+	musicFill.BorderSizePixel = 0
+	musicFill.ZIndex = 22
+	musicFill.Parent = groove
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = musicFill
+	local musicKnob = Instance.new("Frame")
+	musicKnob.Name = "Knob"
+	musicKnob.Size = UDim2.fromOffset(20, 20)
+	musicKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	musicKnob.Position = UDim2.fromScale(0.5, 0.5)
+	musicKnob.BackgroundColor3 = UI.white
+	musicKnob.BorderSizePixel = 0
+	musicKnob.ZIndex = 23
+	musicKnob.Parent = musicTrack
+	local knobCorner = Instance.new("UICorner")
+	knobCorner.CornerRadius = UDim.new(1, 0)
+	knobCorner.Parent = musicKnob
+	local knobStroke = Instance.new("UIStroke")
+	knobStroke.Thickness = 3
+	knobStroke.Color = UI.ink
+	knobStroke.Parent = musicKnob
 
 	-- Twist chip: what this kitchen's twist is up to, under the clock ------------------
 	local twistCard, twistFace = Sticker.card(root, {
@@ -303,6 +404,13 @@ function HudView.build(parent: Instance?): View
 		timerFace = timerFace,
 		timerLabel = timerLabel,
 		music = music,
+		musicPanel = musicPanel,
+		musicMute = musicMute,
+		musicDown = musicDown,
+		musicUp = musicUp,
+		musicTrack = musicTrack,
+		musicFill = musicFill,
+		musicKnob = musicKnob,
 		twistCard = twistCard,
 		twistName = twistName,
 		twistLine = twistLine,
@@ -624,6 +732,20 @@ function HudView.setHints(view: View, list: { Hint })
 			z = 3,
 		})
 		text.AutomaticSize = Enum.AutomaticSize.X
+	end
+end
+
+-- The music panel: where the slider stands (0 to 1) and whether the music is on.
+function HudView.setMusic(view: View, level: number, on: boolean)
+	view.musicFill.Size = UDim2.fromScale(level, 1)
+	view.musicKnob.Position = UDim2.fromScale(level, 0.5)
+	view.musicFill.BackgroundColor3 = if on then UI.sky else UI.paperShade
+	view.musicMute.setColor(if on then UI.mint else UI.paperShade)
+	local shown = on and level > 0
+	for _, button in { view.music, view.musicMute } do
+		if button.icon then
+			Sticker.setIcon(button.icon, if shown then "music_on" else "music_off")
+		end
 	end
 end
 

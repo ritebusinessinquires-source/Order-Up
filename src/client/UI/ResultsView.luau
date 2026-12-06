@@ -227,7 +227,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		size = UDim2.fromOffset(220, 74),
 		position = UDim2.fromOffset(22, 402),
 		color = UI.sun,
-		text = "Again!",
+		text = "Next!",
 		textSize = 30,
 		radius = 18,
 		depth = 8,

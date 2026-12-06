@@ -18,6 +18,7 @@ local Audio = {}
 local pool: { Sound } = {}
 local loops: { [string]: Sound } = {}
 local musicOn = true
+local musicLevel = 0.5 -- the player's music slider, 0 to 1; 1 is as loud as the tunes are mixed
 
 local FADE = 0.8 -- seconds to cross from one tune to the next
 local SETTLE = 0.3 -- the place must hold still this long before the tune follows it
@@ -92,7 +93,7 @@ local function volumeOf(name: string?): number
 		return 0
 	end
 	local track = if name and not whole then Assets.tracks[name] else nil
-	return if track then track.volume else Assets.musicVolume
+	return (if track then track.volume else Assets.musicVolume) * musicLevel
 end
 
 local function fade(deck: Deck, volume: number, seconds: number, thenStop: boolean)
@@ -193,6 +194,22 @@ function Audio.setMusic(on: boolean)
 	local deck = decks[live]
 	if deck and started then
 		fade(deck, volumeOf(playing), 0.2, false)
+	end
+end
+
+-- The music slider: 0 (silent) to 1 (as mixed). Starts at half.
+function Audio.musicLevel(): number
+	return musicLevel
+end
+
+function Audio.setMusicLevel(level: number)
+	if level ~= level then
+		return
+	end
+	musicLevel = math.clamp(level, 0, 1)
+	local deck = decks[live]
+	if deck and started then
+		fade(deck, volumeOf(playing), 0.1, false)
 	end
 end
 

@@ -485,7 +485,7 @@ function Round.init()
 		end
 	end)
 
-	-- Leader only: play again, or back to the kitchen list.
+	-- Leader only: on to the next kitchen (or the same one again), or back to the list.
 	Net.handle("Continue", 2, 2, function(player, action)
 		if phase ~= "results" or now() - phaseStarted < Config.RESULTS_HOLD then
 			return
@@ -493,7 +493,10 @@ function Round.init()
 		if not Party.isLeader(player) then
 			return
 		end
-		if action == "retry" and Levels.unlocked(level, partyPacks()) then
+		if action == "next" then
+			-- on to the next kitchen the party can play
+			beginRound(Levels.after(level, partyPacks()))
+		elseif action == "retry" and Levels.unlocked(level, partyPacks()) then
 			beginRound(level)
 		elseif action == "retry" or action == "lobby" then
 			-- (the pack's owner left during the round: back to the kitchens instead)
