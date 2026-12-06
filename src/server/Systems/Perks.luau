@@ -261,11 +261,7 @@ local function tutorialDone(userId: number, finished: unknown): string
 	local ok, paid = run(chef, function(wallet)
 		Ledger.setFlag(wallet, Catalog.FLAG_TUTORIAL)
 		if finished == true then
-			return Ledger.claimOnce(
-				wallet,
-				Catalog.FLAG_TUTORIAL_PAID,
-				Catalog.TUTORIAL_REWARD
-			)
+			return Ledger.claimOnce(wallet, Catalog.FLAG_TUTORIAL_PAID, Catalog.TUTORIAL_REWARD)
 		end
 		return false
 	end)

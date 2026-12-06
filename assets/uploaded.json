@@ -18,10 +18,10 @@
     "moderation": "Approved"
   },
   "music": {
-    "assetId": "124764191485079",
+    "assetId": "123158258545765",
     "type": "Audio",
     "file": "assets/audio/music.ogg",
-    "moderation": "Approved"
+    "moderation": "Reviewing"
   },
   "meshkit": {
     "assetId": "135753663434538",
@@ -30,10 +30,10 @@
     "moderation": "Approved"
   },
   "previews": {
-    "assetId": "79540142411468",
+    "assetId": "126268538842886",
     "type": "Image",
     "file": "assets/images/previews.png",
-    "moderation": "Approved"
+    "moderation": "Reviewing"
   },
   "atlas2": {
     "assetId": "74387474655741",

@@ -2149,4 +2149,82 @@ h.test(
 	end
 )
 
+h.test(
+	"every place has a tune: kitchens by theme, packs by prefix, anything else the default",
+	function()
+		local Music = h.require(Shared.Music)
+		local Assets = h.require(Shared.Assets)
+		local known = {}
+		for _, name in Music.tracks do
+			h.truthy(not known[name], `{name} is listed once`)
+			known[name] = true
+			local track = Assets.tracks[name]
+			h.truthy(track, `{name} has a region of the music file`)
+			if track then
+				h.truthy(
+					track.start >= 0 and track.finish > track.start + 10,
+					`{name} is a loop of some length`
+				)
+				h.truthy(track.finish <= Assets.musicLength, `{name} lies inside the file`)
+				h.truthy(
+					track.volume > 0 and track.volume <= 0.5,
+					`{name} plays at a background volume`
+				)
+			end
+		end
+		for name in Assets.tracks do
+			h.truthy(known[name], `{name} in the file is a tune the game knows`)
+		end
+		-- no two tunes share any of the file
+		for a, one in Assets.tracks do
+			for b, other in Assets.tracks do
+				if a ~= b then
+					h.truthy(
+						one.finish < other.start or other.finish < one.start,
+						`{a} and {b} do not overlap`
+					)
+				end
+			end
+		end
+		h.truthy(
+			known[Music.DEFAULT] and known[Music.PLAZA],
+			"the default and the plaza tunes exist"
+		)
+
+		local used = {}
+		for _, level in Levels.list do
+			local track = Music.forTheme(level.theme)
+			h.truthy(known[track], `{level.id} ({level.theme}) resolves to a real tune`)
+			used[track] = true
+			h.eq(Music.forPlace("playing", level.theme), track, "a round plays the kitchen's tune")
+			h.eq(Music.forPlace("lobby", level.theme), track, "and so does its lobby")
+			h.eq(
+				Music.forPlace("hub", level.theme),
+				Music.PLAZA,
+				"the plaza has its own, whatever kitchen is set"
+			)
+		end
+		for _, name in Music.tracks do
+			h.truthy(
+				used[name] or name == Music.PLAZA or name == "alien" or name == "zombie",
+				`{name} is heard somewhere`
+			)
+		end
+		h.eq(Music.forTheme("diner"), Music.DEFAULT, "the diner has the house tune")
+		h.truthy(
+			Music.forTheme("manor") ~= Music.forTheme("beach"),
+			"different places sound different"
+		)
+		for _, theme in { "alien", "alien_diner", "alienlab" } do
+			h.eq(Music.forTheme(theme), "alien", `{theme} is an alien kitchen`)
+		end
+		for _, theme in { "zombie", "zombie_mall", "zombiecrypt" } do
+			h.eq(Music.forTheme(theme), "zombie", `{theme} is a zombie kitchen`)
+		end
+		for _, theme in { "", "nowhere", "dinersaur", "an_alien", "Zombie" } do
+			h.eq(Music.forTheme(theme), Music.DEFAULT, `"{theme}" falls back to the house tune`)
+		end
+	end
+)
+
 process.exit(h.finish())

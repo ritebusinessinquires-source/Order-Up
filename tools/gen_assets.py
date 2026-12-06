@@ -62,6 +62,23 @@ for name, clip in sfx.items():
     lines.append(
         f"\t{name} = {{ start = {clip['start']}, finish = {clip['end']}, loop = {'true' if clip.get('loop') else 'false'}, volume = {clip.get('volume', 0.5)} }},"
     )
-lines += ["} :: { [string]: Clip })", "", "return Assets", ""]
+lines += ["} :: { [string]: Clip })", ""]
+# Music: one file, one looped region per tune (tools/audio/music.py; names in Shared.Music).
+lines += [
+    "export type Track = { start: number, finish: number, volume: number }",
+    "",
+    "-- Length of the music file the regions below belong to, in seconds.",
+    f"Assets.musicLength = {music.get('length', 0)}",
+    "-- tune name -> looped region of the music file",
+    "Assets.tracks = table.freeze({",
+    *[
+        f"\t{name} = {{ start = {track['start']}, finish = {track['end']}, volume = {track.get('volume', music.get('volume', 0.3))} }},"
+        for name, track in music.get("tracks", {}).items()
+    ],
+    "} :: { [string]: Track })",
+    "",
+    "return Assets",
+    "",
+]
 (ROOT / "src/shared/Assets.luau").write_text("\n".join(lines))
 print("wrote src/shared/Assets.luau")

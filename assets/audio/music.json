@@ -8,7 +8,7 @@
 			"title": "Short Order Shuffle",
 			"start": 0.75,
 			"end": 45.75,
-			"volume": 0.3,
+			"volume": 0.301,
 			"bpm": 128,
 			"key": "C major",
 			"bars": 24
@@ -17,7 +17,7 @@
 			"title": "Food Court Stroll",
 			"start": 46.75,
 			"end": 76.75,
-			"volume": 0.3,
+			"volume": 0.386,
 			"bpm": 96,
 			"key": "F major",
 			"bars": 12
@@ -35,7 +35,7 @@
 			"title": "Paper Lantern Hop",
 			"start": 104.46429,
 			"end": 131.13095,
-			"volume": 0.3,
+			"volume": 0.301,
 			"bpm": 108,
 			"key": "D major pentatonic",
 			"bars": 12
@@ -44,7 +44,7 @@
 			"title": "Tumbleweed Trot",
 			"start": 132.13095,
 			"end": 161.22186,
-			"volume": 0.3,
+			"volume": 0.301,
 			"bpm": 132,
 			"key": "G major",
 			"bars": 16
@@ -53,7 +53,7 @@
 			"title": "Tiptoe Manor",
 			"start": 162.22186,
 			"end": 192.22186,
-			"volume": 0.3,
+			"volume": 0.302,
 			"bpm": 144,
 			"key": "A minor (harmonic)",
 			"bars": 24
@@ -71,7 +71,7 @@
 			"title": "Flip-Flop Calypso",
 			"start": 224.69805,
 			"end": 256.69805,
-			"volume": 0.3,
+			"volume": 0.299,
 			"bpm": 120,
 			"key": "Bb major",
 			"bars": 16
@@ -89,7 +89,7 @@
 			"title": "Mount Sizzle Stomp",
 			"start": 282.69805,
 			"end": 310.12662,
-			"volume": 0.3,
+			"volume": 0.306,
 			"bpm": 140,
 			"key": "D minor",
 			"bars": 16

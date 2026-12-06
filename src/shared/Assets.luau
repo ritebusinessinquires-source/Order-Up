@@ -6,37 +6,43 @@ local Assets = {}
 Assets.atlas = "rbxassetid://102350326522924"
 Assets.logo = "rbxassetid://88717843005012"
 Assets.sfx = "rbxassetid://114909373608276"
-Assets.music = "rbxassetid://124764191485079"
+Assets.music = "rbxassetid://123158258545765"
 Assets.meshKit = 135753663434538
 Assets.musicVolume = 0.3
 
 Assets.atlasCell = 128
 -- The icon sheets, in order. A sheet that has not been uploaded yet is "": its icons
 -- draw nothing until it is (upload with key atlas2, then run this again).
-Assets.atlases = table.freeze({ Assets.atlas, "" })
+Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://74387474655741" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = "rbxassetid://79540142411468"
-Assets.previewSize = { 340, 146 }
+Assets.previews = "rbxassetid://126268538842886"
+Assets.previewSize = { 255, 110 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },
-	beach = { 1, 0 },
-	grocer = { 2, 0 },
-	drivein = { 0, 1 },
-	pipes = { 1, 1 },
-	market = { 2, 1 },
+	drivein = { 1, 0 },
+	bistro = { 2, 0 },
+	bamboo = { 3, 0 },
+	canteen = { 0, 1 },
+	saloon = { 1, 1 },
+	grocer = { 2, 1 },
+	pipes = { 3, 1 },
 	space = { 0, 2 },
-	glacier = { 1, 2 },
-	volcano = { 2, 2 },
-	bistro = { 0, 3 },
-	bamboo = { 1, 3 },
-	manor = { 2, 3 },
-	canyon = { 0, 4 },
-	harbor = { 1, 4 },
-	camp = { 2, 4 },
-	castle = { 0, 5 },
-	canteen = { 1, 5 },
-	saloon = { 2, 5 },
+	manor = { 1, 2 },
+	castle = { 2, 2 },
+	canyon = { 3, 2 },
+	beach = { 0, 3 },
+	market = { 1, 3 },
+	glacier = { 2, 3 },
+	volcano = { 3, 3 },
+	harbor = { 0, 4 },
+	camp = { 1, 4 },
+	alien_bar = { 2, 4 },
+	alien_moonbase = { 3, 4 },
+	alien_mothership = { 0, 5 },
+	zombie_graveyard = { 1, 5 },
+	zombie_crypt = { 2, 5 },
+	zombie_ballroom = { 3, 5 },
 	plaza = { 0, 6 },
 } :: { [string]: { number } })
 
@@ -205,5 +211,25 @@ Assets.clips = table.freeze({
 	locked = { start = 49.53, finish = 49.85, loop = false, volume = 0.35 },
 	ready = { start = 50.05, finish = 50.6, loop = false, volume = 0.35 },
 } :: { [string]: Clip })
+
+export type Track = { start: number, finish: number, volume: number }
+
+-- Length of the music file the regions below belong to, in seconds.
+Assets.musicLength = 366.7507
+-- tune name -> looped region of the music file
+Assets.tracks = table.freeze({
+	kitchen = { start = 0.75, finish = 45.75, volume = 0.301 },
+	plaza = { start = 46.75, finish = 76.75, volume = 0.386 },
+	night = { start = 77.75, finish = 103.46429, volume = 0.3 },
+	east = { start = 104.46429, finish = 131.13095, volume = 0.301 },
+	western = { start = 132.13095, finish = 161.22186, volume = 0.301 },
+	spooky = { start = 162.22186, finish = 192.22186, volume = 0.302 },
+	space = { start = 193.22186, finish = 223.69805, volume = 0.3 },
+	sea = { start = 224.69805, finish = 256.69805, volume = 0.299 },
+	frost = { start = 257.69805, finish = 281.69805, volume = 0.3 },
+	lava = { start = 282.69805, finish = 310.12662, volume = 0.306 },
+	alien = { start = 311.12662, finish = 337.30844, volume = 0.3 },
+	zombie = { start = 338.30844, finish = 366.00075, volume = 0.3 },
+} :: { [string]: Track })
 
 return Assets

@@ -499,12 +499,52 @@ python3 tools/shots.py && python3 tools/previews.py
 | Icon atlas, logo, game icon | `assets/images/` | `tools/art/build.mjs` |
 | Product and pass icons | `assets/images/store/` | `tools/art/store.mjs` |
 | Kitchen pictures | `assets/images/previews.png` | `tools/previews.py` |
-| Sound effects sprite, music loop | `assets/audio/` | `tools/audio/sfx.py`, `tools/audio/music.py` |
+| Sound effects sprite, music sprite | `assets/audio/` | `tools/audio/sfx.py`, `tools/audio/music.py` (+ `tunes.py`) |
 
 The sound sprite holds 63 effects, all synthesised by `tools/audio/sfx.py`: each kind of
 station has its own pick-up and put-down (crate, plates, grill, pot), chopping rotates
 through three knocks, fires whoosh, crackle and fizzle out, every kitchen twist announces
 itself, and the menus, queues, shop, tips and each gadget have sounds of their own.
+
+The music is twelve original loops, composed note by note in `tools/audio/music.py` (the
+house tune) and `tools/audio/tunes.py` (the rest) and packed into one file,
+`assets/audio/music.ogg`, with `music.json` saying where each loop starts and ends:
+
+| Tune | Sounds like | Plays in |
+| --- | --- | --- |
+| `kitchen` | sunny ukulele shuffle | diner, canteen, grocer, and any theme without a tune |
+| `plaza` | relaxed bossa | the plaza |
+| `night` | swung minor blues on vibraphone | bistro, drivein |
+| `east` | pentatonic zither and flute | bamboo, market |
+| `western` | whistled trail tune, banjo, clip-clop | saloon, canyon, camp, pipes |
+| `spooky` | tiptoeing harpsichord waltz | manor, castle |
+| `space` | floaty synth pop | space |
+| `sea` | steel-pan calypso | beach, harbor |
+| `frost` | music-box sparkle and sleigh bells | glacier |
+| `lava` | stomping minor romp | volcano |
+| `alien` | wobbly whole-tone theremin | themes starting `alien` |
+| `zombie` | lurching oom-pah | themes starting `zombie` |
+
+`src/shared/Music.luau` maps a place to a tune (unit tested), and the Audio controller
+follows `Phase` and `LevelId`, cross-fading between two `Sound`s of the same file. Each
+plays its tune as a region: `PlaybackRegionsEnabled`, with `PlaybackRegion` and
+`LoopRegion` both set to the tune's start and end and `Looped` on. In the file every loop
+has a quarter second of its own end before it and of its own start after it, then half a
+second of silence, so nothing bleeds between tunes and the loop point is seamless. The
+generator masters every tune to the same loudness and checks the encoded file region by
+region (length, peak, loudness, loop point, silence between tunes). Roblox takes audio up
+to 7 minutes and 20 MB; the sprite is about 6 minutes and 6 MB. To change the music:
+
+```bash
+python3 tools/audio/music.py
+```
+
+```bash
+python3 tools/oc.py upload --type Audio --name "OrderUp Music" --file assets/audio/music.ogg --key music
+```
+
+and then `tools/gen_assets.py` as below. A client that finds an older, single-tune upload
+(shorter than the manifest says) just loops the whole file.
 
 Uploaded ids live in `assets/uploaded.json`; `tools/gen_assets.py` turns that file and
 the atlas/audio manifests into `src/shared/Assets.luau`.
