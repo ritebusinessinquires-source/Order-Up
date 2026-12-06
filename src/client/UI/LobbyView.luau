@@ -1,7 +1,8 @@
 --!strict
 -- The between-rounds panel, docked along the bottom so the practice kitchen stays in
--- view. A carousel of kitchen cards (a picture, its twist, how hard it is, what is on the
--- menu, your best result) and the party list. Only the party leader can pick and start.
+-- view. Three columns: the kitchens as a list, one tab per group of six; the picked
+-- kitchen in detail (its picture, twist, how hard it is, the menu, your best result); and
+-- the party as player icons, a crown over whoever leads. Only the leader picks and starts.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,27 +21,49 @@ local UI = Palette.ui
 LobbyView.WIDTH = 1040
 LobbyView.HEIGHT = 300
 
-local MAX_ROWS = 4
-local CARD_WIDTH = 252
-local CARD_HEIGHT = 228
-local CARD_GAP = 11
-local WINDOW = 778 -- width of the strip the cards scroll through
-local LIFT = 12 -- room above the cards for the "picked" tick, which pokes out of its card
+local MAX_CHEFS = 4
+local LIST_X = 18
+local LIST_WIDTH = 420
+local ROW_HEIGHT = 33
+local ROW_GAP = 3
+local DETAIL_X = 452
+local DETAIL_WIDTH = 298
+local PARTY_X = 764
+local PARTY_WIDTH = 258
+local GOLD = Color3.fromRGB(255, 205, 64)
 
 export type Card = {
 	button: Sticker.Button,
 	stars: { ImageLabel },
-	best: TextLabel,
 	check: Frame,
-	index: number, -- position along the carousel
+	group: number,
 }
 
+-- One chef of the party: their picture, with a crown over it if they lead.
 export type Row = {
 	root: Frame,
-	dot: Frame,
+	ring: Frame,
+	picture: ImageLabel,
 	name: TextLabel,
-	hat: ImageLabel,
+	crown: Frame,
 	vip: ImageLabel,
+	shows: number, -- whose picture is loaded
+}
+
+export type Tab = { button: Sticker.Button, page: Frame, color: Color3 }
+
+export type Detail = {
+	picture: ImageLabel,
+	twist: Frame,
+	twistName: TextLabel,
+	band: Frame,
+	name: TextLabel,
+	flames: { ImageLabel },
+	difficulty: TextLabel,
+	menu: Frame,
+	stars: { ImageLabel },
+	best: TextLabel,
+	shows: string,
 }
 
 export type View = {
@@ -49,11 +72,12 @@ export type View = {
 	panel: Frame,
 	title: TextLabel,
 	sub: TextLabel,
+	tagline: TextLabel,
 	cards: { [string]: Card },
-	strip: ScrollingFrame,
-	back: Sticker.Button,
-	forward: Sticker.Button,
-	centred: string, -- kitchen the carousel last scrolled to
+	tabs: { Tab },
+	tab: number, -- the group whose kitchens are listed
+	followed: string, -- the pick the tabs last followed
+	detail: Detail,
 	rows: { Row },
 	tray: { [string]: Sticker.Button }, -- boost id -> its switch
 	start: Sticker.Button,
@@ -69,7 +93,14 @@ export type Callbacks = {
 	onBoost: (boostId: string) -> (), -- a tap on a boost switch
 }
 
-export type Member = { name: string, color: Color3, leader: boolean, me: boolean, vip: boolean }
+export type Member = {
+	userId: number,
+	name: string,
+	color: Color3,
+	leader: boolean,
+	me: boolean,
+	vip: boolean,
+}
 
 export type Model = {
 	selected: string, -- the kitchen the leader has picked
@@ -84,17 +115,9 @@ export type Model = {
 	armed: { [string]: boolean }, -- boosts this player has switched on for the next round
 }
 
--- The picture of a kitchen: a cell of the preview sheet, or its colours until that loads.
-local function preview(parent: Instance, level: any): ImageLabel
-	local theme = Palette.theme(level.theme)
-	local image = Instance.new("ImageLabel")
-	image.Name = "Preview"
-	image.Size = UDim2.new(1, -10, 0, 110)
-	image.Position = UDim2.fromOffset(5, 5)
-	image.BorderSizePixel = 0
-	image.BackgroundColor3 = theme.backdrop
-	image.ScaleType = Enum.ScaleType.Crop
-	image.ZIndex = 3
+-- Points a picture at a kitchen's cell of the preview sheet; its colours until that loads.
+local function showPreview(image: ImageLabel, level: any)
+	image.BackgroundColor3 = Palette.theme(level.theme).backdrop
 	local cell = Assets.previewCells[level.id]
 	if Assets.previews ~= "" and cell then
 		local size = Assets.previewSize
@@ -102,79 +125,333 @@ local function preview(parent: Instance, level: any): ImageLabel
 		-- one pixel in from the cell's edge, so the neighbouring picture never bleeds in
 		image.ImageRectSize = Vector2.new(size[1] - 2, size[2] - 2)
 		image.ImageRectOffset = Vector2.new(cell[1] * size[1] + 1, cell[2] * size[2] + 1)
+	else
+		image.Image = ""
 	end
-	Sticker.corner(image, 12)
+end
+
+local function picture(parent: Instance, name: string, radius: number): ImageLabel
+	local image = Instance.new("ImageLabel")
+	image.Name = name
+	image.BorderSizePixel = 0
+	image.ScaleType = Enum.ScaleType.Crop
+	image.ZIndex = 4
+	Sticker.corner(image, radius)
 	Sticker.stroke(image, 2)
 	image.Parent = parent
 	return image
 end
 
-local function levelCard(parent: Instance, level: any, order: number, callbacks: Callbacks): Card
-	local theme = Palette.theme(level.theme)
+-- One line of the list: place in its group, a thumbnail, the name, flames, best stars.
+local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Card
 	local button = Sticker.button(parent, {
 		name = "Level_" .. level.id,
-		size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
+		size = UDim2.new(1, -8, 0, ROW_HEIGHT),
 		color = UI.paper,
-		radius = 16,
-		order = order,
+		radius = 10,
+		depth = 3,
+		stroke = 2,
+		order = level.order,
 		onActivated = function()
 			callbacks.onPick(level.id)
 		end,
 	})
 	local face = button.face
 
-	local picture = preview(face, level)
+	Sticker.text(face, {
+		name = "Order",
+		text = tostring(level.order),
+		size = UDim2.fromOffset(20, 24),
+		position = UDim2.fromOffset(4, 3),
+		textSize = 16,
+		font = Sticker.TITLE,
+		textColor = UI.inkSoft,
+		z = 4,
+	})
+	local thumb = picture(face, "Preview", 6)
+	thumb.Size = UDim2.fromOffset(46, 24)
+	thumb.Position = UDim2.fromOffset(26, 3)
+	showPreview(thumb, level)
 
-	-- kitchens with a twist wear its name on the picture
+	local name = Sticker.text(face, {
+		name = "Name",
+		text = level.name,
+		size = UDim2.fromOffset(156, if level.twist then 17 else 28),
+		position = UDim2.fromOffset(80, 1),
+		textSize = 16,
+		font = Sticker.TITLE,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	-- kitchens with a twist carry its name under their own
 	if level.twist then
-		local tag = Sticker.frame(picture, {
+		local twist = Sticker.text(face, {
 			name = "Twist",
-			size = UDim2.fromOffset(0, 24),
-			position = UDim2.fromOffset(6, 6),
-			color = UI.sky,
+			text = level.twist.name,
+			size = UDim2.fromOffset(156, 12),
+			position = UDim2.fromOffset(80, 16),
+			textSize = 11,
+			textColor = UI.skyDark,
+			xAlign = Enum.TextXAlignment.Left,
 			z = 4,
 		})
-		tag.AutomaticSize = Enum.AutomaticSize.X
-		Sticker.corner(tag, 9)
-		Sticker.stroke(tag, 2)
-		Sticker.pad(tag, 5, 0, 9, 0)
-		Sticker.list(
-			tag,
-			Enum.FillDirection.Horizontal,
-			4,
-			Enum.HorizontalAlignment.Left,
-			Enum.VerticalAlignment.Center
-		)
-		Sticker.icon(tag, "sparkle", {
-			name = "Icon",
-			size = UDim2.fromOffset(16, 16),
-			order = 1,
-			z = 5,
-		})
-		local name = Sticker.text(tag, {
-			name = "Name",
-			text = level.twist.name,
-			size = UDim2.fromOffset(0, 24),
-			textSize = 14,
-			font = Sticker.TITLE,
-			order = 2,
-			z = 5,
-		})
-		name.AutomaticSize = Enum.AutomaticSize.X
+		twist.TextTruncate = Enum.TextTruncate.AtEnd
 	end
+
+	-- how hard: one to three flames
+	for index = 1, 3 do
+		local flame = Sticker.icon(face, "flame", {
+			name = "Flame" .. index,
+			size = UDim2.fromOffset(18, 18),
+			position = UDim2.fromOffset(240 + (index - 1) * 16, 6),
+			z = 4,
+		})
+		if index > level.difficulty then
+			flame.ImageTransparency = 0.78
+		end
+		flame:SetAttribute("Lit", index <= level.difficulty)
+	end
+
+	-- best result
+	local stars: { ImageLabel } = {}
+	for index = 1, 3 do
+		stars[index] = Sticker.icon(face, "star_empty", {
+			name = "Star" .. index,
+			size = UDim2.fromOffset(20, 20),
+			position = UDim2.fromOffset(298 + (index - 1) * 20, 5),
+			z = 4,
+		})
+	end
+
+	-- "this one" marker
+	local check = Sticker.frame(face, {
+		name = "Check",
+		size = UDim2.fromOffset(24, 24),
+		position = UDim2.new(1, -5, 0, 3),
+		anchor = Vector2.new(1, 0),
+		color = UI.mint,
+		z = 6,
+		visible = false,
+	})
+	Sticker.corner(check, 12)
+	Sticker.stroke(check, 2)
+	Sticker.icon(check, "check", {
+		name = "Icon",
+		size = UDim2.fromOffset(18, 18),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		z = 7,
+	})
+
+	return { button = button, stars = stars, check = check, group = level.group }
+end
+
+-- A king's crown out of plain frames: three points behind a jewelled band.
+local function crown(parent: Instance): Frame
+	local root = Sticker.frame(parent, {
+		name = "Crown",
+		size = UDim2.fromOffset(34, 24),
+		position = UDim2.new(0.5, 0, 0, 2),
+		anchor = Vector2.new(0.5, 0),
+		z = 8,
+		visible = false,
+	})
+	root.Rotation = -6
+	for index, x in { 6, 17, 28 } do
+		local point = Sticker.frame(root, {
+			name = "Point" .. index,
+			size = UDim2.fromOffset(11, 11),
+			position = UDim2.fromOffset(x, if index == 2 then 8 else 10),
+			anchor = Vector2.new(0.5, 0.5),
+			color = GOLD,
+			z = 8,
+		})
+		point.Rotation = 45
+		Sticker.stroke(point, 2)
+	end
+	local band = Sticker.frame(root, {
+		name = "Band",
+		size = UDim2.fromOffset(30, 11),
+		position = UDim2.fromOffset(2, 11),
+		color = GOLD,
+		z = 9,
+	})
+	Sticker.corner(band, 3)
+	Sticker.stroke(band, 2)
+	for index, color in { UI.tomato, UI.sky, UI.tomato } do
+		local jewel = Sticker.frame(band, {
+			name = "Jewel" .. index,
+			size = UDim2.fromOffset(5, 5),
+			position = UDim2.new(index * 0.25, 0, 0.5, 0),
+			anchor = Vector2.new(0.5, 0.5),
+			color = color,
+			z = 10,
+		})
+		Sticker.corner(jewel, 3)
+	end
+	return root
+end
+
+local function partyIcon(parent: Instance, index: number): Row
+	local root = Sticker.frame(parent, {
+		name = "Chef" .. index,
+		size = UDim2.fromOffset(62, 92),
+		order = index,
+		z = 3,
+		visible = false,
+	})
+	-- a disc in the chef's colour; their picture sits on it once it loads
+	local ring = Sticker.frame(root, {
+		name = "Ring",
+		size = UDim2.fromOffset(52, 52),
+		position = UDim2.new(0.5, 0, 0, 20),
+		anchor = Vector2.new(0.5, 0),
+		color = UI.sun,
+		z = 4,
+	})
+	Sticker.corner(ring, 26)
+	Sticker.stroke(ring, 3)
+	Sticker.icon(ring, "chef_hat", {
+		name = "Blank",
+		size = UDim2.fromOffset(30, 30),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		z = 5,
+	})
+	local face = Instance.new("ImageLabel")
+	face.Name = "Picture"
+	face.Size = UDim2.fromScale(1, 1)
+	face.BackgroundTransparency = 1
+	face.BorderSizePixel = 0
+	face.ZIndex = 6
+	Sticker.corner(face, 26)
+	face.Parent = ring
+
+	local name = Sticker.text(root, {
+		name = "Name",
+		text = "",
+		size = UDim2.new(1, 0, 0, 16),
+		position = UDim2.fromOffset(0, 75),
+		textSize = 12,
+		z = 4,
+	})
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	-- a VIP's star sits on the corner of their picture
+	local vip = Sticker.icon(root, "star_full", {
+		name = "Vip",
+		size = UDim2.fromOffset(20, 20),
+		position = UDim2.new(1, -1, 0, 54),
+		anchor = Vector2.new(1, 0),
+		z = 9,
+		visible = false,
+	})
+	return {
+		root = root,
+		ring = ring,
+		picture = face,
+		name = name,
+		crown = crown(root),
+		vip = vip,
+		shows = 0,
+	}
+end
+
+local function showTab(view: View, group: number)
+	view.tab = group
+	for index, tab in view.tabs do
+		local on = index == group
+		tab.page.Visible = on
+		tab.button.setColor(if on then tab.color else UI.paperShade)
+		tab.button.root:SetAttribute("On", on)
+	end
+	local info = Levels.groups[group]
+	view.tagline.Text = if info then info.tagline else ""
+end
+
+local function showDetail(detail: Detail, level: any)
+	if detail.shows == level.id then
+		return
+	end
+	detail.shows = level.id
+	showPreview(detail.picture, level)
+	detail.twist.Visible = level.twist ~= nil
+	detail.twistName.Text = if level.twist then level.twist.name else ""
+	detail.band.BackgroundColor3 = Palette.theme(level.theme).signature
+	detail.name.Text = level.name
+	for index, flame in detail.flames do
+		flame.ImageTransparency = if index > level.difficulty then 0.78 else 0
+	end
+	detail.difficulty.Text = Levels.difficultyName(level)
+	for _, child in detail.menu:GetChildren() do
+		if child:IsA("ImageLabel") then
+			child:Destroy()
+		end
+	end
+	for index, recipeId in level.recipes do
+		local recipe = Recipes.get(recipeId)
+		if recipe and index <= 5 then
+			Sticker.icon(
+				detail.menu,
+				recipe.icon,
+				{ name = recipeId, size = UDim2.fromOffset(24, 24), order = index, z = 4 }
+			)
+		end
+	end
+end
+
+local function buildDetail(face: Frame): Detail
+	local image = picture(face, "Preview", 12)
+	image.Size = UDim2.fromOffset(DETAIL_WIDTH, 96)
+	image.Position = UDim2.fromOffset(DETAIL_X, 42)
+
+	local tag = Sticker.frame(image, {
+		name = "Twist",
+		size = UDim2.fromOffset(0, 24),
+		position = UDim2.fromOffset(6, 6),
+		color = UI.sky,
+		z = 5,
+		visible = false,
+	})
+	tag.AutomaticSize = Enum.AutomaticSize.X
+	Sticker.corner(tag, 9)
+	Sticker.stroke(tag, 2)
+	Sticker.pad(tag, 5, 0, 9, 0)
+	Sticker.list(
+		tag,
+		Enum.FillDirection.Horizontal,
+		4,
+		Enum.HorizontalAlignment.Left,
+		Enum.VerticalAlignment.Center
+	)
+	Sticker.icon(
+		tag,
+		"sparkle",
+		{ name = "Icon", size = UDim2.fromOffset(16, 16), order = 1, z = 6 }
+	)
+	local twistName = Sticker.text(tag, {
+		name = "Name",
+		text = "",
+		size = UDim2.fromOffset(0, 24),
+		textSize = 14,
+		font = Sticker.TITLE,
+		order = 2,
+		z = 6,
+	})
+	twistName.AutomaticSize = Enum.AutomaticSize.X
 
 	local band = Sticker.frame(face, {
 		name = "Band",
-		size = UDim2.new(1, -10, 0, 32),
-		position = UDim2.fromOffset(5, 120),
-		color = theme.signature,
-		z = 3,
+		size = UDim2.fromOffset(DETAIL_WIDTH, 30),
+		position = UDim2.fromOffset(DETAIL_X, 143),
+		color = UI.sun,
+		z = 4,
 	})
 	Sticker.corner(band, 10)
 	Sticker.stroke(band, 2)
-	Sticker.text(band, {
+	local name = Sticker.text(band, {
 		name = "Name",
-		text = level.name,
+		text = "",
 		size = UDim2.new(1, -12, 1, 0),
 		position = UDim2.fromOffset(8, 0),
 		textSize = 18,
@@ -185,38 +462,33 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		z = 5,
 	})
 
-	-- how hard: one to three flames
+	local flames: { ImageLabel } = {}
 	for index = 1, 3 do
-		local flame = Sticker.icon(face, "flame", {
+		flames[index] = Sticker.icon(face, "flame", {
 			name = "Flame" .. index,
 			size = UDim2.fromOffset(22, 22),
-			position = UDim2.fromOffset(8 + (index - 1) * 20, 159),
-			z = 3,
+			position = UDim2.fromOffset(DETAIL_X + 2 + (index - 1) * 20, 178),
+			z = 4,
 		})
-		if index > level.difficulty then
-			flame.ImageTransparency = 0.78
-		end
-		flame:SetAttribute("Lit", index <= level.difficulty)
 	end
-	Sticker.text(face, {
+	local difficulty = Sticker.text(face, {
 		name = "Difficulty",
-		text = Levels.difficultyName(level),
-		size = UDim2.fromOffset(70, 22),
-		position = UDim2.fromOffset(72, 159),
+		text = "",
+		size = UDim2.fromOffset(80, 22),
+		position = UDim2.fromOffset(DETAIL_X + 68, 178),
 		textSize = 16,
 		font = Sticker.TITLE,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
-		z = 3,
+		z = 4,
 	})
-
 	-- what's on the menu
 	local menu = Sticker.frame(face, {
 		name = "Menu",
-		size = UDim2.fromOffset(112, 26),
-		position = UDim2.new(1, -8, 0, 157),
+		size = UDim2.fromOffset(140, 24),
+		position = UDim2.fromOffset(DETAIL_X + DETAIL_WIDTH, 177),
 		anchor = Vector2.new(1, 0),
-		z = 3,
+		z = 4,
 	})
 	Sticker.list(
 		menu,
@@ -225,125 +497,40 @@ local function levelCard(parent: Instance, level: any, order: number, callbacks:
 		Enum.HorizontalAlignment.Right,
 		Enum.VerticalAlignment.Center
 	)
-	for index, recipeId in level.recipes do
-		local recipe = Recipes.get(recipeId)
-		if recipe and index <= 4 then
-			Sticker.icon(
-				menu,
-				recipe.icon,
-				{ name = recipeId, size = UDim2.fromOffset(26, 26), order = index, z = 3 }
-			)
-		end
-	end
 
-	-- best result
 	local stars: { ImageLabel } = {}
 	for index = 1, 3 do
 		stars[index] = Sticker.icon(face, "star_empty", {
-			name = "Star" .. index,
-			size = UDim2.fromOffset(24, 24),
-			position = UDim2.fromOffset(8 + (index - 1) * 24, 190),
-			z = 3,
+			name = "BestStar" .. index,
+			size = UDim2.fromOffset(22, 22),
+			position = UDim2.fromOffset(DETAIL_X + 2 + (index - 1) * 22, 202),
+			z = 4,
 		})
 	end
 	local best = Sticker.text(face, {
 		name = "Best",
 		text = "",
-		size = UDim2.fromOffset(150, 24),
-		position = UDim2.fromOffset(86, 190),
+		size = UDim2.fromOffset(200, 22),
+		position = UDim2.fromOffset(DETAIL_X + 74, 202),
 		textSize = 15,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
-		z = 3,
-	})
-
-	-- "this one" marker
-	local check = Sticker.frame(face, {
-		name = "Check",
-		size = UDim2.fromOffset(34, 34),
-		position = UDim2.new(1, 8, 0, -10),
-		anchor = Vector2.new(1, 0),
-		color = UI.mint,
-		z = 8,
-		visible = false,
-	})
-	Sticker.corner(check, 17)
-	Sticker.stroke(check, 3)
-	Sticker.icon(check, "check", {
-		name = "Icon",
-		size = UDim2.fromOffset(24, 24),
-		position = UDim2.fromScale(0.5, 0.5),
-		anchor = Vector2.new(0.5, 0.5),
-		z = 9,
-	})
-
-	return { button = button, stars = stars, best = best, check = check, index = order }
-end
-
--- How far along the carousel has to be for card `index` to sit in the middle of it.
-local function centreOn(index: number, count: number): number
-	local total = count * (CARD_WIDTH + CARD_GAP) - CARD_GAP + 12
-	local middle = (index - 1) * (CARD_WIDTH + CARD_GAP) + CARD_WIDTH / 2
-	return math.clamp(middle - WINDOW / 2, 0, math.max(0, total - WINDOW))
-end
-
-local function scrollTo(view: View, x: number, instant: boolean)
-	local limit = math.max(0, view.strip.CanvasSize.X.Offset - WINDOW)
-	local goal = Vector2.new(math.clamp(x, 0, limit), 0)
-	if instant then
-		view.strip.CanvasPosition = goal
-	else
-		Sticker.tween(view.strip, Sticker.SMOOTH, { CanvasPosition = goal })
-	end
-	view.back.root.Visible = goal.X > 1
-	view.forward.root.Visible = goal.X < limit - 1
-end
-
-local function partyRow(parent: Instance, index: number): Row
-	local root = Sticker.frame(parent, {
-		name = "Chef" .. index,
-		size = UDim2.new(1, 0, 0, 26),
-		order = index,
-		z = 3,
-		visible = false,
-	})
-	local dot = Sticker.frame(root, {
-		name = "Dot",
-		size = UDim2.fromOffset(16, 16),
-		position = UDim2.fromOffset(2, 5),
-		color = UI.sun,
 		z = 4,
 	})
-	Sticker.corner(dot, 8)
-	Sticker.stroke(dot, 2)
-	local name = Sticker.text(root, {
-		name = "Name",
-		text = "",
-		size = UDim2.new(1, -76, 1, 0),
-		position = UDim2.fromOffset(26, 0),
-		textSize = 16,
-		xAlign = Enum.TextXAlignment.Left,
-		z = 4,
-	})
-	name.TextTruncate = Enum.TextTruncate.AtEnd
-	local hat = Sticker.icon(root, "chef_hat", {
-		name = "Leader",
-		size = UDim2.fromOffset(22, 22),
-		position = UDim2.new(1, -2, 0, 2),
-		anchor = Vector2.new(1, 0),
-		z = 4,
-		visible = false,
-	})
-	-- a VIP's star sits beside the leader's hat
-	local vip = Sticker.icon(root, "star_full", {
-		name = "Vip",
-		size = UDim2.fromOffset(20, 20),
-		position = UDim2.new(1, -27, 0, 3),
-		anchor = Vector2.new(1, 0),
-		z = 4,
-		visible = false,
-	})
-	return { root = root, dot = dot, name = name, hat = hat, vip = vip }
+
+	return {
+		picture = image,
+		twist = tag,
+		twistName = twistName,
+		band = band,
+		name = name,
+		flames = flames,
+		difficulty = difficulty,
+		menu = menu,
+		stars = stars,
+		best = best,
+		shows = "",
+	}
 end
 
 function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
@@ -359,90 +546,96 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		depth = 7,
 	})
 
+	-- the kitchens: a tab per group, each a list of its six
+	local view: View
+	local tabs: { Tab } = {}
+	local cards: { [string]: Card } = {}
+	local count = math.max(1, #Levels.groups)
+	local tabWidth = (LIST_WIDTH - (count - 1) * 6) / count
+	for index, group in Levels.groups do
+		local button = Sticker.button(face, {
+			name = "Group" .. index,
+			size = UDim2.fromOffset(tabWidth, 30),
+			position = UDim2.fromOffset(LIST_X + (index - 1) * (tabWidth + 6), 8),
+			color = UI.paperShade,
+			text = group.name,
+			textSize = 15,
+			radius = 10,
+			depth = 4,
+			stroke = 2,
+			z = 4,
+			onActivated = function()
+				showTab(view, index)
+			end,
+		})
+		local kitchens = Levels.inGroup(index)
+		local page = Instance.new("ScrollingFrame")
+		page.Name = "Levels" .. index
+		page.Size = UDim2.fromOffset(LIST_WIDTH, 6 * (ROW_HEIGHT + ROW_GAP) + 4)
+		page.Position = UDim2.fromOffset(LIST_X, 62)
+		page.BackgroundTransparency = 1
+		page.BorderSizePixel = 0
+		page.ScrollingDirection = Enum.ScrollingDirection.Y
+		page.ScrollBarThickness = 5
+		page.ScrollBarImageColor3 = UI.ink
+		page.ScrollBarImageTransparency = 0.35
+		page.CanvasSize = UDim2.fromOffset(0, #kitchens * (ROW_HEIGHT + ROW_GAP))
+		page.ZIndex = 3
+		page.Visible = false
+		page.Parent = face
+		Sticker.list(page, Enum.FillDirection.Vertical, ROW_GAP)
+		for _, level in kitchens do
+			cards[level.id] = levelRow(page, level, callbacks)
+		end
+		tabs[index] = { button = button, page = page, color = group.color }
+	end
+	-- what the group is like, between its tab and its kitchens
+	local tagline = Sticker.text(face, {
+		name = "Tagline",
+		text = "",
+		size = UDim2.fromOffset(LIST_WIDTH, 16),
+		position = UDim2.fromOffset(LIST_X + 2, 43),
+		textSize = 13,
+		textColor = UI.inkSoft,
+		xAlign = Enum.TextXAlignment.Left,
+		z = 3,
+	})
+	tagline.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- the picked kitchen, in full
 	local title = Sticker.text(face, {
 		name = "Title",
 		text = "Pick a kitchen",
-		size = UDim2.fromOffset(318, 34),
-		position = UDim2.fromOffset(20, 7),
-		textSize = 26,
+		size = UDim2.fromOffset(DETAIL_WIDTH, 30),
+		position = UDim2.fromOffset(DETAIL_X, 7),
+		textSize = 22,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
 		z = 3,
 	})
 	title.TextTruncate = Enum.TextTruncate.AtEnd
-	-- two lines: how the round is scaled for this party, and the picked kitchen's twist
+	local detail = buildDetail(face)
+	-- how the round is scaled for this party, and the picked kitchen's twist
 	local sub = Sticker.text(face, {
 		name = "Sub",
 		text = "",
-		size = UDim2.fromOffset(450, 38),
-		position = UDim2.fromOffset(796, 4),
-		anchor = Vector2.new(1, 0),
-		textSize = 14,
+		size = UDim2.fromOffset(DETAIL_WIDTH, 62),
+		position = UDim2.fromOffset(DETAIL_X, 226),
+		textSize = 13,
 		textColor = UI.inkSoft,
-		xAlign = Enum.TextXAlignment.Right,
+		xAlign = Enum.TextXAlignment.Left,
 		wrap = true,
 		z = 3,
 	})
-
-	-- the kitchens: a strip of cards that scrolls sideways
-	local strip = Instance.new("ScrollingFrame")
-	strip.Name = "Levels"
-	strip.Size = UDim2.fromOffset(WINDOW, CARD_HEIGHT + LIFT + 8)
-	strip.Position = UDim2.fromOffset(18, 52 - LIFT)
-	strip.BackgroundTransparency = 1
-	strip.BorderSizePixel = 0
-	strip.ScrollingDirection = Enum.ScrollingDirection.X
-	strip.ScrollBarThickness = 5
-	strip.ScrollBarImageColor3 = UI.ink
-	strip.ScrollBarImageTransparency = 0.35
-	strip.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-	strip.CanvasSize = UDim2.fromOffset(#Levels.list * (CARD_WIDTH + CARD_GAP) - CARD_GAP + 12, 0)
-	strip.ZIndex = 3
-	strip.Parent = face
-	Sticker.pad(strip, 0, LIFT, 12, 0)
-	Sticker.list(strip, Enum.FillDirection.Horizontal, CARD_GAP)
-	local cards: { [string]: Card } = {}
-	for index, level in Levels.list do
-		cards[level.id] = levelCard(strip, level, index, callbacks)
-	end
-
-	-- arrows over the ends of the strip, for mice and for anyone who misses the scrollbar
-	local view: View
-	local function arrow(name: string, x: number, step: number): Sticker.Button
-		local button = Sticker.button(face, {
-			name = name,
-			size = UDim2.fromOffset(38, 46),
-			position = UDim2.fromOffset(x, 52 + CARD_HEIGHT / 2),
-			anchor = Vector2.new(0.5, 0.5),
-			color = UI.sun,
-			icon = "arrow_right",
-			iconSize = 24,
-			radius = 14,
-			depth = 5,
-			z = 12,
-			onActivated = function()
-				scrollTo(
-					view,
-					view.strip.CanvasPosition.X + step * 2 * (CARD_WIDTH + CARD_GAP),
-					false
-				)
-			end,
-		})
-		if step < 0 and button.icon then
-			button.icon.Rotation = 180
-		end
-		return button
-	end
-	local back = arrow("Back", 20, -1)
-	-- kept inside the strip: the party column starts right after it
-	local forward = arrow("Forward", 18 + WINDOW - 14, 1)
+	sub.TextYAlignment = Enum.TextYAlignment.Top
+	sub.TextTruncate = Enum.TextTruncate.AtEnd
 
 	-- the party, leader first
 	Sticker.text(face, {
 		name = "PartyTitle",
 		text = "Your party",
 		size = UDim2.fromOffset(120, 30),
-		position = UDim2.fromOffset(814, 11),
+		position = UDim2.fromOffset(PARTY_X, 7),
 		textSize = 20,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
@@ -450,8 +643,8 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 	local leave = Sticker.confirmButton(face, {
 		name = "Leave",
-		size = UDim2.fromOffset(86, 32),
-		position = UDim2.fromOffset(1022, 10),
+		size = UDim2.fromOffset(86, 30),
+		position = UDim2.fromOffset(PARTY_X + PARTY_WIDTH, 8),
 		anchor = Vector2.new(1, 0),
 		color = UI.paperShade,
 		text = "Leave",
@@ -464,33 +657,34 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 	local list = Sticker.frame(face, {
 		name = "Party",
-		size = UDim2.fromOffset(208, MAX_ROWS * 28),
-		position = UDim2.fromOffset(814, 46),
+		size = UDim2.fromOffset(PARTY_WIDTH, 92),
+		position = UDim2.fromOffset(PARTY_X, 36),
 		z = 3,
 	})
-	Sticker.list(list, Enum.FillDirection.Vertical, 2)
+	Sticker.list(list, Enum.FillDirection.Horizontal, 3)
 	local rows: { Row } = {}
-	for index = 1, MAX_ROWS do
-		rows[index] = partyRow(list, index)
+	for index = 1, MAX_CHEFS do
+		rows[index] = partyIcon(list, index)
 	end
 
 	-- boosts: one switch each. Any chef can put theirs into the next round.
 	Sticker.text(face, {
 		name = "BoostsTitle",
 		text = "Boosts for the next round",
-		size = UDim2.fromOffset(208, 16),
-		position = UDim2.fromOffset(814, 159),
+		size = UDim2.fromOffset(PARTY_WIDTH, 16),
+		position = UDim2.fromOffset(PARTY_X, 131),
 		textSize = 13,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
 		z = 3,
 	})
 	local tray: { [string]: Sticker.Button } = {}
+	local step = (PARTY_WIDTH + 8) / math.max(1, #Store.boosts)
 	for index, boost in Store.boosts do
 		tray[boost.id] = Sticker.button(face, {
 			name = "Boost_" .. boost.id,
-			size = UDim2.fromOffset(64, 33),
-			position = UDim2.fromOffset(814 + (index - 1) * 72, 177),
+			size = UDim2.fromOffset(step - 8, 33),
+			position = UDim2.fromOffset(PARTY_X + (index - 1) * step, 150),
 			color = UI.paperShade,
 			icon = boost.icon,
 			iconSize = 20,
@@ -508,11 +702,11 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 
 	local start = Sticker.button(face, {
 		name = "Start",
-		size = UDim2.fromOffset(208, 68),
-		position = UDim2.fromOffset(814, 212),
+		size = UDim2.fromOffset(PARTY_WIDTH, 78),
+		position = UDim2.fromOffset(PARTY_X, 200),
 		color = UI.mint,
 		text = "Start!",
-		textSize = 30,
+		textSize = 32,
 		radius = 18,
 		depth = 8,
 		onActivated = callbacks.onStart,
@@ -520,9 +714,9 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	local status = Sticker.text(face, {
 		name = "Status",
 		text = "",
-		size = UDim2.fromOffset(208, 68),
-		position = UDim2.fromOffset(814, 208),
-		textSize = 16,
+		size = UDim2.fromOffset(PARTY_WIDTH, 78),
+		position = UDim2.fromOffset(PARTY_X, 198),
+		textSize = 17,
 		textColor = UI.inkSoft,
 		wrap = true,
 		z = 3,
@@ -535,11 +729,12 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		panel = panel,
 		title = title,
 		sub = sub,
+		tagline = tagline,
 		cards = cards,
-		strip = strip,
-		back = back,
-		forward = forward,
-		centred = "",
+		tabs = tabs,
+		tab = 1,
+		followed = "",
+		detail = detail,
 		rows = rows,
 		tray = tray,
 		start = start,
@@ -547,7 +742,7 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		leave = leave,
 		shown = false,
 	}
-	scrollTo(view, 0, true)
+	showTab(view, 1)
 	return view
 end
 
@@ -558,7 +753,6 @@ function LobbyView.update(view: View, model: Model)
 		for index, star in card.stars do
 			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
 		end
-		card.best.Text = if best and best.score > 0 then "Best " .. best.score else "Not played yet"
 
 		local picked = model.selected == levelId
 		if picked and not card.check.Visible then
@@ -577,23 +771,45 @@ function LobbyView.update(view: View, model: Model)
 		else model.leaderName .. " is picking the kitchen"
 	view.sub.Text = if model.twist ~= "" then model.note .. "\n" .. model.twist else model.note
 
-	-- keep the picked kitchen in view, whoever picked it and however (card, pad, leader)
-	local picked = view.cards[model.selected]
-	if picked and view.centred ~= model.selected then
-		local first = view.centred == ""
-		view.centred = model.selected
-		scrollTo(view, centreOn(picked.index, #Levels.list), first or not view.shown)
+	-- the picked kitchen in full, and its group's list in view, whoever picked it and however
+	local level = Levels.get(model.selected)
+	if level then
+		showDetail(view.detail, level)
+		local best = model.best[level.id]
+		local earned = if best then best.stars else 0
+		for index, star in view.detail.stars do
+			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
+		end
+		view.detail.best.Text = if best and best.score > 0
+			then "Best " .. best.score
+			else "Not played yet"
+		if view.followed ~= level.id then
+			view.followed = level.id
+			showTab(view, level.group)
+		end
 	end
 
 	for index, row in view.rows do
 		local member = model.party[index]
 		row.root.Visible = member ~= nil
 		if member then
-			row.dot.BackgroundColor3 = member.color
+			row.ring.BackgroundColor3 = member.color
 			row.name.Text = if member.me then member.name .. " (you)" else member.name
 			row.name.TextColor3 = if member.me then UI.ink else UI.inkSoft
-			row.hat.Visible = member.leader
+			if member.leader and not row.crown.Visible then
+				Sticker.pop(row.crown, 1.5)
+			end
+			row.crown.Visible = member.leader
 			row.vip.Visible = member.vip
+			if row.shows ~= member.userId then
+				row.shows = member.userId
+				row.picture.Image = if member.userId > 0
+					then string.format(
+						"rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150",
+						member.userId
+					)
+					else ""
+			end
 		end
 	end
 

@@ -1,8 +1,10 @@
 -- Engine check (python3 tools/oc.py run tests/engine/carry.luau --timeout 120)
 --
 -- Carrying is the one part of the kitchen view that needs a body, and the other engine
--- tests run without one. This gives chef 1 a stand-in rig and checks, in the canyon
+-- tests run without one. This gives chef 1 a stand-in R6 rig and checks, in the canyon
 -- kitchen (the one with belts):
+--   * the body really is R6 (Roblox's and the hand-built spare), stands 3 studs up, and
+--     the carry / work poses point its arms forward and inward and come back to rest,
 --   * a picked-up item is welded in front of the chef,
 --   * an item grabbed while it slides along a belt stays in the chef's hands (a slide
 --     left running would drag item and chef back onto the belt),
@@ -20,8 +22,10 @@ local Levels = require(Shared.Levels)
 local Sim = require(Server.Kitchen.Sim)
 local View = require(Server.Kitchen.View)
 local LevelBuilder = require(Server.World.LevelBuilder)
+local Rig = require(Server.World.Rig)
+local Chefs = require(Server.Systems.Chefs)
 
-local CARRY = CFrame.new(0, 0.3, -1.95) -- must match CARRY_OFFSET in Kitchen/View
+local CARRY = CFrame.new(0, 0.3, -1.75) -- must match CARRY_OFFSET in Kitchen/View
 local CLOSE = 0.05
 
 local failures, notes = {}, {}
@@ -39,13 +43,72 @@ local built = LevelBuilder.build(level, Workspace)
 
 local rig = Players:CreateHumanoidModelFromDescription(
 	Instance.new("HumanoidDescription"),
-	Enum.HumanoidRigType.R15
+	Enum.HumanoidRigType.R6
 )
 local hrp = rig:WaitForChild("HumanoidRootPart") :: BasePart
 hrp.Anchored = true
 rig.Parent = Workspace
 rig:PivotTo(built.spawns[1])
 local home = hrp.CFrame
+
+-- 0. The body -----------------------------------------------------------------------------
+check("stand-in is R6", Rig.isR6(rig))
+do
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	local leg = rig:FindFirstChild("Left Leg")
+	check("R6 has no upper torso", rig:FindFirstChild("UpperTorso") == nil)
+	check("root part is 2 x 2 x 1", (hrp.Size - Vector3.new(2, 2, 1)).Magnitude < CLOSE, hrp.Size)
+	if humanoid and leg and leg:IsA("BasePart") then
+		-- the engine's own formula for where an R6 root rides above the floor
+		local height = leg.Size.Y + hrp.Size.Y / 2 + humanoid.HipHeight
+		check("R6 root rides 3 studs up", math.abs(height - 3) < CLOSE, height)
+	else
+		check("R6 has a humanoid and a left leg", false)
+	end
+end
+
+-- Which way an arm points, in the torso's axes (+X right, +Y up, -Z ahead), worked out
+-- from the joint alone: nothing here steps physics or animation.
+local function armDirection(body: Model, side: string): (Vector3?, Vector3?)
+	local torso = body:FindFirstChild("Torso")
+	local joint = torso and torso:FindFirstChild(side .. " Shoulder")
+	if not joint or not joint:IsA("Motor6D") then
+		return nil, nil
+	end
+	local arm = joint.C0 * joint.C1:Inverse()
+	return arm:VectorToWorldSpace(Vector3.new(0, -1, 0)), joint.C0.Position
+end
+
+for _, entry in { { name = "roblox rig", body = rig }, { name = "hand-built rig", body = Rig.plain() } } do
+	local body, name = entry.body, entry.name
+	check(name .. " is R6", Rig.isR6(body))
+	for _, side in { "Right", "Left" } do
+		local label = name .. " " .. string.lower(side) .. " arm"
+		local rest, pivot = armDirection(body, side)
+		if not rest or not pivot then
+			-- newer avatars may join limbs with AnimationConstraints instead
+			table.insert(notes, label .. ": no Motor6D shoulder, pose not checked")
+			continue
+		end
+		check(label .. " hangs down at rest", (rest - Vector3.new(0, -1, 0)).Magnitude < CLOSE, rest)
+		local inward = if side == "Right" then -1 else 1
+		for _, pose in { "carry", "work" } do
+			Chefs.poseBody(body, pose :: any)
+			local aimed, moved = armDirection(body, side)
+			assert(aimed and moved)
+			check(`{label} points ahead for {pose}`, aimed.Z < -0.85, aimed)
+			check(`{label} slopes a little down for {pose}`, aimed.Y < 0 and aimed.Y > -0.4, aimed)
+			check(`{label} leans inward for {pose}`, aimed.X * inward > 0.1, aimed)
+			check(`{label} keeps its shoulder for {pose}`, (moved - pivot).Magnitude < CLOSE, moved)
+		end
+		Chefs.poseBody(body, "idle")
+		local back = armDirection(body, side)
+		check(label .. " returns to rest", back ~= nil and (back - rest).Magnitude < CLOSE, back)
+	end
+	if body ~= rig then
+		body:Destroy()
+	end
+end
 
 local hasBody = true
 local view = View.new(built, level, {

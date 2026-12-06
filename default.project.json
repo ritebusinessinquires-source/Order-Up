@@ -25,7 +25,9 @@
         "CharacterWalkSpeed": 19,
         "EnableMouseLockOption": false,
         "CameraMaxZoomDistance": 60,
-        "AutoJumpEnabled": false
+        "AutoJumpEnabled": false,
+        "LoadCharacterAppearance": false,
+        "GameSettingsAvatar": "R6"
       },
       "StarterPlayerScripts": {
         "Client": {
@@ -40,7 +42,7 @@
     },
     "Players": {
       "$properties": {
-        "CharacterAutoLoads": true,
+        "CharacterAutoLoads": false,
         "RespawnTime": 1
       }
     },

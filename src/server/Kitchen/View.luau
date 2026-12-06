@@ -42,7 +42,11 @@ export type View = typeof(setmetatable(
 	View
 ))
 
-local CARRY_OFFSET = CFrame.new(0, 0.3, -1.95)
+-- Where a carried item rides, from the chef's root part. Chefs are R6: the root is 3 studs
+-- off the floor, and arms in the "carry" pose end 1.46 studs ahead of it at about y = 3.1,
+-- 2.2 studs apart (see the pose notes in Systems/Chefs). So the item sits level with the
+-- hands and just past them, a plate's rim lying between the two.
+local CARRY_OFFSET = CFrame.new(0, 0.3, -1.75)
 local BELT_TWEEN = TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 local LIMBO = CFrame.new(0, -400, 0)
 

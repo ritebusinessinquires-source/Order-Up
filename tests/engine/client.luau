@@ -112,7 +112,7 @@ local rig
 local okRig, rigError = pcall(function()
 	rig = Players:CreateHumanoidModelFromDescription(
 		Instance.new("HumanoidDescription"),
-		Enum.HumanoidRigType.R15
+		Enum.HumanoidRigType.R6
 	)
 end)
 if not okRig or not rig then
@@ -174,6 +174,7 @@ local World = require(Client.Controllers.World)
 local Input = require(Client.Controllers.Input)
 local Camera = require(Client.Controllers.Camera)
 local Hud = require(Client.Controllers.Hud)
+local Cinema = require(Client.Controllers.Cinema)
 local Menus = require(Client.Controllers.Menus)
 local Plaza = require(Client.Controllers.Plaza)
 local ShopClient = require(Client.Controllers.Shop)
@@ -183,7 +184,7 @@ local WorldFx = require(Client.Controllers.WorldFx)
 task.wait(0.4)
 
 local out = {
-	rig = if okRig then "r15" else "fallback: " .. tostring(rigError),
+	rig = if okRig then "r6" else "fallback: " .. tostring(rigError),
 	steps = {},
 	dumps = {},
 	scenes = {},
@@ -646,15 +647,25 @@ do
 	)
 	check(
 		"party row 1",
-		lobbyView.rows[1].name.Text == "Pepper (you)" and lobbyView.rows[1].hat.Visible,
+		lobbyView.rows[1].name.Text == "Pepper (you)" and lobbyView.rows[1].crown.Visible,
 		lobbyView.rows[1].name.Text
 	)
 	check(
 		"party row 2",
-		lobbyView.rows[2].name.Text == "Biscuit" and not lobbyView.rows[2].hat.Visible,
+		lobbyView.rows[2].name.Text == "Biscuit" and not lobbyView.rows[2].crown.Visible,
 		lobbyView.rows[2].name.Text
 	)
 	check("no third row", not lobbyView.rows[3].root.Visible)
+	check(
+		"each chef's picture is asked for",
+		string.find(lobbyView.rows[1].picture.Image, "AvatarHeadShot&id=" .. ME, 1, true) ~= nil
+			and string.find(lobbyView.rows[2].picture.Image, "id=" .. BISCUIT, 1, true) ~= nil,
+		lobbyView.rows[1].picture.Image
+	)
+	check(
+		"the crown sits above the leader's picture",
+		lobbyView.rows[1].crown.AbsolutePosition.Y < lobbyView.rows[1].ring.AbsolutePosition.Y
+	)
 	check("scaling note", string.find(lobbyView.sub.Text, "2 chefs") ~= nil, lobbyView.sub.Text)
 	check(
 		"picked kitchen is marked",
@@ -689,7 +700,10 @@ do
 		lobbyView.status.Text == "Waiting for Biscuit to start",
 		lobbyView.status.Text
 	)
-	check("leader's hat moves", lobbyView.rows[2].hat.Visible and not lobbyView.rows[1].hat.Visible)
+	check(
+		"leader's hat moves",
+		lobbyView.rows[2].crown.Visible and not lobbyView.rows[1].crown.Visible
+	)
 	sentBefore = #Net.sent
 	buttons.pick("canyon")
 	buttons.start()
@@ -712,7 +726,7 @@ do
 	)
 	check(
 		"nobody wears the hat yet",
-		not lobbyView.rows[1].hat.Visible and not lobbyView.rows[2].hat.Visible
+		not lobbyView.rows[1].crown.Visible and not lobbyView.rows[2].crown.Visible
 	)
 	buttons.pick("canyon")
 	buttons.start()
@@ -957,8 +971,78 @@ do
 		hud.streakChip.Visible and hud.streakLabel.Text == "Tip x2",
 		hud.streakLabel.Text
 	)
+	do
+		-- the flourish: the chef who served, front on, in the bottom right corner
+		local shot = Cinema.current()
+		check(
+			"a flourish plays for the dish",
+			shot ~= nil and shot.recipe == order.recipe,
+			shot and shot.recipe
+		)
+		if shot then
+			check("it names the chef", shot.chefName == "Pepper", shot.chefName)
+			check("and what the dish earned", shot.points > 0, shot.points)
+			check(
+				"the chef is copied onto its stage",
+				shot.chef ~= nil and shot.chef ~= rig and shot.chef:IsDescendantOf(shot.viewport)
+			)
+			check("the real chef stays in the kitchen", rig.Parent == Workspace)
+			local corner = shot.card.AbsolutePosition + shot.card.AbsoluteSize
+			check(
+				"bottom right of the screen",
+				shot.card.AbsolutePosition.X > VIEW_W / 2
+					and corner.X <= VIEW_W
+					and corner.Y <= VIEW_H
+					and corner.Y > VIEW_H / 2,
+				tostring(shot.card.AbsolutePosition) .. " " .. tostring(corner)
+			)
+			local lens = shot.viewport.CurrentCamera
+			local head = shot.chef and shot.chef:FindFirstChild("Head")
+			if lens and head then
+				local toHead = (head.Position - lens.CFrame.Position).Unit
+				local facing = shot.chef:GetPivot().LookVector
+				check("the camera looks at the chef", lens.CFrame.LookVector:Dot(toHead) > 0.95)
+				check("from the front", facing:Dot(-toHead) > 0.9, facing:Dot(-toHead))
+			end
+			check("sparkles fly", #shot.sparkles >= 8, #shot.sparkles)
+		end
+	end
 	snapshot("served")
 	table.insert(out.steps, "served " .. order.recipe .. " for " .. State.score())
+	do
+		-- either kind of avatar raises its right arm out over the plate
+		for _, kind in { Enum.HumanoidRigType.R6, Enum.HumanoidRigType.R15 } do
+			local ok, model = pcall(function()
+				return Players:CreateHumanoidModelFromDescription(
+					Instance.new("HumanoidDescription"),
+					kind
+				)
+			end)
+			if ok and model then
+				model.Parent = Workspace
+				Cinema.play(model, "Pepper", Recipes.get(order.recipe), 0)
+				task.wait(0.25)
+				local shot = Cinema.current()
+				local arm = shot and shot.arm
+				local chef = shot and shot.chef
+				local root = chef and chef:FindFirstChild("HumanoidRootPart")
+				check(kind.Name .. ": sprinkling arm found", arm ~= nil and root ~= nil)
+				if arm and root then
+					local reach = root.CFrame:PointToObjectSpace(arm.Position)
+					check(
+						kind.Name .. ": arm is raised out in front",
+						reach.Z < -0.6 and reach.Y > -0.4,
+						tostring(reach)
+					)
+				end
+				model:Destroy()
+			else
+				table.insert(out.steps, "no " .. kind.Name .. " rig here: " .. tostring(model))
+			end
+		end
+		task.wait(3.2)
+		check("the flourish packs itself away", Cinema.current() == nil)
+	end
 end
 
 -- 3. Results -----------------------------------------------------------------------------
@@ -1288,20 +1372,42 @@ do
 	)
 	check(
 		"twist kitchens are tagged",
-		lobbyView.cards.harbor.button.face.Preview:FindFirstChild("Twist") ~= nil
+		lobbyView.cards.harbor.button.face:FindFirstChild("Twist") ~= nil
 	)
 	check(
 		"plain kitchens are not",
-		lobbyView.cards.diner.button.face.Preview:FindFirstChild("Twist") == nil
+		lobbyView.cards.diner.button.face:FindFirstChild("Twist") == nil
 	)
+	-- the kitchens are a list: a tab per group, six to a tab, in order
+	check("three groups of kitchens", #lobbyView.tabs == 3, #lobbyView.tabs)
+	for index, tab in lobbyView.tabs do
+		local rows = 0
+		for _, child in tab.page:GetChildren() do
+			if child:IsA("GuiButton") then
+				rows += 1
+			end
+		end
+		check("group " .. index .. " lists six kitchens", rows == 6, rows)
+	end
 
 	-- a rocking deck: status, camera roll, and a push on the chef
 	pickKitchen("harbor")
-	check(
-		"picker scrolls to the pick",
-		lobbyView.strip.CanvasPosition.X > 500,
-		lobbyView.strip.CanvasPosition
-	)
+	do
+		local harbor = Levels.get("harbor")
+		check(
+			"picker turns to the pick's group",
+			lobbyView.tab == harbor.group and lobbyView.tabs[harbor.group].page.Visible,
+			lobbyView.tab
+		)
+		check(
+			"and shows the pick in full",
+			lobbyView.detail.name.Text == harbor.name and lobbyView.detail.twist.Visible,
+			lobbyView.detail.name.Text
+		)
+		-- anyone may leaf through the other groups; the next pick brings the list back
+		local other = harbor.group % 3 + 1
+		check("only the pick's tab is on", not lobbyView.tabs[other].page.Visible)
+	end
 	check(
 		"picker explains the twist",
 		string.find(lobbyView.sub.Text, "Twist:") ~= nil,

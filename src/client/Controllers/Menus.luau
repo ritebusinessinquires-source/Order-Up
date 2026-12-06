@@ -41,6 +41,7 @@ local function partyMembers(): { LobbyView.Member }
 	local members: { LobbyView.Member } = {}
 	for _, userId in State.party() do
 		table.insert(members, {
+			userId = userId,
 			name = Local.nameOf(userId),
 			color = colors[(Local.seatOf(userId) - 1) % #colors + 1],
 			leader = userId == leader,

@@ -56,12 +56,23 @@ export type ThemeId =
 	| "bamboo"
 	| "harbor"
 	| "castle"
+	| "grocer"
+	| "pipes"
+	| "volcano"
+	| "manor"
+	| "camp"
+	| "canteen"
+	| "saloon"
 
 -- What makes a kitchen different from the others.
 --   shuffle   the crates swap what they hold           windows  two passes take turns
 --   portal    the pass is only reached through portals  ice      the floor is slippery
 --   blackout  the lights keep going out                 reverse  the belts change direction
 --   tilt      the deck leans and loose things slide     bridge   a drawbridge opens and shuts
+--   pantry    two sets of crates take turns to open     pressure the sink only runs some of the time
+--   flare     the stoves run hot in bursts              haunt    things left on counters get moved
+--   raid      loose food left out gets stolen           lids     the counters shut for a while
+--   gates     two doorways take turns to open
 export type TwistKind =
 	"shuffle"
 	| "windows"
@@ -71,6 +82,13 @@ export type TwistKind =
 	| "reverse"
 	| "tilt"
 	| "bridge"
+	| "pantry"
+	| "pressure"
+	| "flare"
+	| "haunt"
+	| "raid"
+	| "lids"
+	| "gates"
 
 export type TwistDef = {
 	kind: TwistKind,
@@ -87,11 +105,27 @@ export type TwistState = {
 	bridgeOpen: boolean,
 	reversed: boolean, -- belts run backwards
 	openGroup: number, -- which group of pass windows is serving; 0 = all of them
+	openCrates: number, -- which set of crates is open; 0 = all of them
+	water: boolean, -- the sink has water to wash with
+	heat: number, -- how fast the stoves cook and burn, as a multiple of normal
+	lids: boolean, -- the plain counters are shut: nothing goes on or comes off
+	openGate: number, -- which doorway is open; 0 = all of them
+	warning: boolean, -- something is about to happen (a haunting, a raid)
+}
+
+-- A kitchen's place on the map: one of three streets of six kitchens.
+export type LevelGroup = {
+	index: number,
+	name: string,
+	tagline: string,
+	color: Color3,
 }
 
 export type LevelDef = {
 	id: string,
-	index: number,
+	index: number, -- 1..18, in group and order sequence
+	group: number, -- which group of kitchens it belongs to (see Levels.groups)
+	order: number, -- its place within the group, easiest first
 	name: string,
 	tagline: string,
 	theme: ThemeId,

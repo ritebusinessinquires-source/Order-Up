@@ -9,6 +9,10 @@
 --   Q  a second group of pass windows (kitchens where the windows take turns)
 --   =  drawbridge deck: floor only while the bridge is open
 --   @ &  the two ends of a two-way portal        { }  one-way portal: in at {, out at }
+--   [ ]  doorways that take turns to be open: floor, with a door that shuts across it
+--
+-- The kitchens come in three groups of six (see Levels.groups); `index` runs through
+-- them in order. A kitchen's `id` never changes: best scores are saved under it.
 
 local Config = require(script.Parent.Config)
 local Types = require(script.Parent.Types)
@@ -17,10 +21,36 @@ type LevelDef = Types.LevelDef
 
 local Levels = {}
 
+local GROUP_SIZE = 6
+
+local GROUPS: { Types.LevelGroup } = {
+	{
+		index = 1,
+		name = "Sunny Street",
+		tagline = "Friendly kitchens with one simple trick each.",
+		color = Color3.fromRGB(255, 198, 56),
+	},
+	{
+		index = 2,
+		name = "The Curious Quarter",
+		tagline = "Stranger places, where the kitchen itself joins in.",
+		color = Color3.fromRGB(150, 110, 232),
+	},
+	{
+		index = 3,
+		name = "The Wild Frontier",
+		tagline = "Split rooms and bad neighbours. Bring a crew that talks.",
+		color = Color3.fromRGB(238, 82, 72),
+	},
+}
+
 local LIST: { LevelDef } = {
+	-- 1. Sunny Street: where everybody starts ----------------------------------------------------
 	{
 		id = "diner",
 		index = 1,
+		group = 1,
+		order = 1,
 		name = "Sunny Side Diner",
 		tagline = "Burgers, salads and a gentle lunch rush.",
 		theme = "diner",
@@ -44,58 +74,10 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
-		id = "market",
-		index = 2,
-		name = "Lantern Noodle House",
-		tagline = "Two rooms, one doorway. Pass it over the counter!",
-		theme = "market",
-		dish = "bowl",
-		difficulty = 2,
-		duration = 210,
-		plates = 4,
-		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
-		orderInterval = 18,
-		maxOrders = 5,
-		stars = { 90, 200, 330 },
-		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
-		map = {
-			"#nmse###OO#PP##",
-			"#......#......R",
-			"K......#......S",
-			"K......#......#",
-			"#......#......L",
-			"#.1.3.....4.2.#",
-			"#######T#######",
-		},
-	},
-	{
-		id = "canyon",
-		index = 3,
-		name = "Cactus Canyon Cantina",
-		tagline = "Tacos across the gap. Let the belts do the walking.",
-		theme = "canyon",
-		dish = "plate",
-		difficulty = 3,
-		duration = 240,
-		plates = 4,
-		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
-		orderInterval = 19,
-		maxOrders = 5,
-		stars = { 90, 210, 350 },
-		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
-		map = {
-			"#otcpx#~~~#GG#PP#",
-			"#.....#~~~#.....L",
-			"K.....>>>>>.....#",
-			"K.....#~~~#.....S",
-			"#.....<<<<<.....R",
-			"#.1.3.......4.2.#",
-			"###T###~~~###T###",
-		},
-	},
-	{
 		id = "beach",
-		index = 4,
+		index = 2,
+		group = 1,
+		order = 2,
 		name = "Shuffle Shack",
 		tagline = "The crates keep swapping what's inside. Read the labels!",
 		theme = "beach",
@@ -126,8 +108,46 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
+		id = "grocer",
+		index = 3,
+		group = 1,
+		order = 3,
+		name = "Peekaboo Pantry",
+		tagline = "Two pantries, and only one of them is ever open.",
+		theme = "grocer",
+		dish = "bowl",
+		difficulty = 1,
+		duration = 180,
+		plates = 4,
+		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 70, 165, 280 },
+		crates = { n = "noodles", s = "scallion", m = "mushroom", e = "egg" },
+		-- (crates take turns in the order they appear on the map: the left wall's are
+		-- the first set, the right wall's the second)
+		twist = {
+			kind = "pantry",
+			name = "Peekaboo pantries",
+			hint = "Only one pantry is open at a time. Grab what you can while it is.",
+			status = { "Left pantry open", "Right pantry open" },
+			phases = { 12, 12 },
+		},
+		map = {
+			"##KK##OO##PP###",
+			"n.............m",
+			"s.............e",
+			"#....#####....L",
+			"R.............S",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
 		id = "drivein",
-		index = 5,
+		index = 4,
+		group = 1,
+		order = 4,
 		name = "Two-Lane Drive-In",
 		tagline = "Two serving windows, and only one is open at a time.",
 		theme = "drivein",
@@ -158,8 +178,72 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
-		id = "space",
+		id = "pipes",
+		index = 5,
+		group = 1,
+		order = 5,
+		name = "Leaky Tap Taqueria",
+		tagline = "The plumbing is temperamental. Wash up while the water runs.",
+		theme = "pipes",
+		dish = "plate",
+		difficulty = 1,
+		duration = 180,
+		plates = 4,
+		recipes = { "taco_street", "taco_melt", "taco_fiesta" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 75, 170, 290 },
+		crates = { o = "tortilla", x = "steak", c = "cheese", p = "pepper" },
+		twist = {
+			kind = "pressure",
+			name = "Dodgy plumbing",
+			hint = "The sink only washes while the water is on. Stack plates and wait.",
+			status = { "Water is running", "Water is off" },
+			phases = { 14, 8 },
+		},
+		map = {
+			"#oxcp#KK#GG#PP#",
+			"#.............L",
+			"#...##...##...R",
+			"#...##...##...S",
+			"#.............#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
+		id = "market",
 		index = 6,
+		group = 1,
+		order = 6,
+		name = "Lantern Noodle House",
+		tagline = "Two rooms, one doorway. Pass it over the counter!",
+		theme = "market",
+		dish = "bowl",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 90, 200, 330 },
+		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
+		map = {
+			"#nmse###OO#PP##",
+			"#......#......R",
+			"K......#......S",
+			"K......#......#",
+			"#......#......L",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	-- 2. The Curious Quarter: kitchens with a mind of their own ----------------------------------
+	{
+		id = "space",
+		index = 7,
+		group = 2,
+		order = 1,
 		name = "Wormhole Wok",
 		tagline = "The pass is on another rock. Step into the portal!",
 		theme = "space",
@@ -190,7 +274,9 @@ local LIST: { LevelDef } = {
 	},
 	{
 		id = "glacier",
-		index = 7,
+		index = 8,
+		group = 2,
+		order = 2,
 		name = "Glacier Grill",
 		tagline = "Burgers on ice. Mind your brakes.",
 		theme = "glacier",
@@ -220,8 +306,44 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
+		id = "volcano",
+		index = 9,
+		group = 2,
+		order = 3,
+		name = "Mount Sizzle",
+		tagline = "The grills sit on a volcano, and now and then it clears its throat.",
+		theme = "volcano",
+		dish = "plate",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 85, 195, 325 },
+		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
+		twist = {
+			kind = "flare",
+			name = "Flare-ups",
+			hint = "When the stoves flare, food cooks twice as fast. It burns twice as fast too.",
+			status = { "Stoves are steady", "Stoves are flaring!" },
+			phases = { 12, 6 },
+		},
+		map = {
+			"#bp#GGG#lt#PP##",
+			"#.............L",
+			"K...#.....#...R",
+			"K...#.###.#...S",
+			"#.............#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
 		id = "bistro",
-		index = 8,
+		index = 10,
+		group = 2,
+		order = 4,
 		name = "Blackout Bistro",
 		tagline = "Somebody keeps tripping the fuse. Cook by the glow of the stoves.",
 		theme = "bistro",
@@ -253,7 +375,9 @@ local LIST: { LevelDef } = {
 	},
 	{
 		id = "bamboo",
-		index = 9,
+		index = 11,
+		group = 2,
+		order = 5,
 		name = "Round-Trip Ramen",
 		tagline = "A noodle train runs round the middle, and it keeps changing its mind.",
 		theme = "bamboo",
@@ -284,8 +408,72 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
+		id = "manor",
+		index = 12,
+		group = 2,
+		order = 6,
+		name = "Haunted Hash House",
+		tagline = "Something in here moves whatever you put down. It thinks it is helping.",
+		theme = "manor",
+		dish = "plate",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 85, 195, 325 },
+		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
+		twist = {
+			kind = "haunt",
+			name = "Poltergeist",
+			hint = "When the ghost stirs, everything left on a counter hops to another one.",
+			status = { "All quiet", "Something stirs..." },
+			phases = { 12, 3 },
+		},
+		map = {
+			"#otcpx#GG#PP###",
+			"#.............L",
+			"K..####.####..R",
+			"K.............S",
+			"#..####.####..#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	-- 3. The Wild Frontier: for crews who talk to each other -------------------------------------
+	{
+		id = "canyon",
+		index = 13,
+		group = 3,
+		order = 1,
+		name = "Cactus Canyon Cantina",
+		tagline = "Tacos across the gap. Let the belts do the walking.",
+		theme = "canyon",
+		dish = "plate",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 90, 210, 350 },
+		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
+		map = {
+			"#otcpx#~~~#GG#PP#",
+			"#.....#~~~#.....L",
+			"K.....>>>>>.....#",
+			"K.....#~~~#.....S",
+			"#.....<<<<<.....R",
+			"#.1.3.......4.2.#",
+			"###T###~~~###T###",
+		},
+	},
+	{
 		id = "harbor",
-		index = 10,
+		index = 14,
+		group = 3,
+		order = 2,
 		name = "The Tipsy Trawler",
 		tagline = "The deck leans with every wave, and everything loose slides with it.",
 		theme = "harbor",
@@ -316,8 +504,44 @@ local LIST: { LevelDef } = {
 		},
 	},
 	{
+		id = "camp",
+		index = 15,
+		group = 3,
+		order = 3,
+		name = "Raccoon Ridge Cookout",
+		tagline = "The locals have little hands and no manners. Plate it or lose it.",
+		theme = "camp",
+		dish = "plate",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 85, 200, 330 },
+		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
+		twist = {
+			kind = "raid",
+			name = "Raccoon raids",
+			hint = "Raccoons take loose food off the counters. Food on a plate is safe.",
+			status = { "Raccoons are hiding", "Raccoons incoming!" },
+			phases = { 13, 4 },
+		},
+		map = {
+			"#bp##GG###lt#PP#",
+			"#......#.......L",
+			"K......#.......R",
+			"K......#..##...S",
+			"#..##..........#",
+			"#.1.3......4.2.#",
+			"########T#######",
+		},
+	},
+	{
 		id = "castle",
-		index = 11,
+		index = 16,
+		group = 3,
+		order = 4,
 		name = "Drawbridge Diner",
 		tagline = "The bridge is down for ten seconds at a time. Don't get stranded!",
 		theme = "castle",
@@ -347,13 +571,99 @@ local LIST: { LevelDef } = {
 			"####T#####~~~    ",
 		},
 	},
+	{
+		id = "canteen",
+		index = 17,
+		group = 3,
+		order = 5,
+		name = "Spotless Canteen",
+		tagline = "Hygiene first: the worktops keep shutting themselves for a clean.",
+		theme = "canteen",
+		dish = "bowl",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 85, 200, 335 },
+		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
+		twist = {
+			kind = "lids",
+			name = "Clean-downs",
+			hint = "Glass cases drop over the counters. Nothing goes on or comes off.",
+			status = { "Counters are open", "Counters are covered" },
+			phases = { 13, 6 },
+		},
+		map = {
+			"#nmse#OO##PP####",
+			"K..............L",
+			"K.......#......R",
+			"#.......#......S",
+			"#.......#......#",
+			"#.1.3...#..4.2.#",
+			"###T########T###",
+		},
+	},
+	{
+		id = "saloon",
+		index = 18,
+		group = 3,
+		order = 6,
+		name = "Swing-Door Saloon",
+		tagline = "Two doors between the rooms, and they never agree to be open together.",
+		theme = "saloon",
+		dish = "plate",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 85, 205, 340 },
+		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
+		twist = {
+			kind = "gates",
+			name = "Swing doors",
+			hint = "One door at a time. Pass things over the wall while you wait.",
+			status = { "Far door open", "Near door open" },
+			phases = { 9, 9 },
+		},
+		map = {
+			"#otcpx###GG#PP##",
+			"#.......[......L",
+			"K.......#......R",
+			"K.......#......S",
+			"#.......#......#",
+			"#.1.3...]..4.2.#",
+			"###T########T###",
+		},
+	},
 }
 
-for _, level in LIST do
+local BY_GROUP: { { LevelDef } } = {}
+for index, group in GROUPS do
+	table.freeze(group)
+	BY_GROUP[index] = {}
+end
+for index, level in LIST do
+	local expected = (level.group - 1) * GROUP_SIZE + level.order
+	assert(level.index == index and expected == index, `level {level.id}: out of sequence`)
+	table.insert(BY_GROUP[level.group], level)
 	table.freeze(level)
+end
+for _, members in BY_GROUP do
+	assert(#members == GROUP_SIZE, "every group holds six kitchens")
+	table.freeze(members)
 end
 
 Levels.list = table.freeze(LIST)
+Levels.groups = table.freeze(GROUPS)
+
+-- The kitchens of group `index`, easiest first.
+function Levels.inGroup(index: number): { LevelDef }
+	return BY_GROUP[index] or {}
+end
 
 function Levels.get(id: string): LevelDef?
 	for _, level in LIST do
@@ -381,6 +691,13 @@ function Levels.twistState(level: LevelDef, phase: number): Types.TwistState
 		bridgeOpen = kind ~= "bridge" or phase == 1,
 		reversed = kind == "reverse" and phase == 2,
 		openGroup = if kind == "windows" then phase else 0,
+		openCrates = if kind == "pantry" then phase else 0,
+		water = kind ~= "pressure" or phase == 1,
+		heat = if kind == "flare" and phase == 2 then Config.FLARE_HEAT else 1,
+		lids = kind == "lids" and phase == 2,
+		openGate = if kind == "gates" then phase else 0,
+		-- (what was warned about happens as the warning ends)
+		warning = (kind == "haunt" or kind == "raid") and phase == 2,
 	}
 end
 

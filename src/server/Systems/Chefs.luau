@@ -1,6 +1,7 @@
 --!strict
--- Everything about the players' bodies: seat numbers (colour + spawn point), movement
--- settings, the chef hat, and the carrying / working arm poses.
+-- Everything about the players' bodies: seat numbers (colour + spawn point), spawning
+-- (always a classic R6 body, see World/Rig), movement settings, the chef hat, and the
+-- carrying / working arm poses.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local Config = require(Shared.Config)
 local Palette = require(Shared.Palette)
 local Signal = require(Shared.Util.Signal)
 local Kit = require(script.Parent.Parent.World.Kit)
+local Rig = require(script.Parent.Parent.World.Rig)
 
 local Chefs = {}
 
@@ -25,10 +27,13 @@ local VIP_GOLD = Color3.fromRGB(255, 200, 64)
 
 local FALL_Y = -25 -- kitchens sit at y = 0: anyone this far down has left the floor
 local FALL_CHECK = 0.25
+local SPAWN_TRIES = 4
+local BODILESS_LIMIT = 4 -- seconds past the respawn time before a body is forced
 
 local seats: { [Player]: number } = {}
 local poses: { [Player]: Pose } = {}
 local respawning: { [Player]: boolean } = {}
+local bodiless: { [Player]: number } = {}
 
 local function claimSeat(player: Player): number
 	local taken: { [number]: boolean } = {}
@@ -123,7 +128,14 @@ local function dress(player: Player, character: Model)
 	local outfit = Instance.new("Model")
 	outfit.Name = "ChefOutfit"
 
-	local top = head.CFrame * CFrame.new(0, head.Size.Y / 2, 0)
+	-- A classic R6 head is a 2 x 1 x 1 block drawn through a mesh scaled up by a quarter,
+	-- so it is taller than its part.
+	local crown = head.Size.Y / 2
+	local headMesh = head:FindFirstChildOfClass("SpecialMesh")
+	if headMesh and headMesh.MeshType == Enum.MeshType.Head then
+		crown *= headMesh.Scale.Y
+	end
+	local top = head.CFrame * CFrame.new(0, crown, 0)
 	local vip = player:GetAttribute("Vip") == true
 	local hat = Kit.mesh(
 		outfit,
@@ -141,8 +153,13 @@ local function dress(player: Player, character: Model)
 	weldTo(head, band)
 
 	-- A coloured ring on the floor so each chef can find themselves from above.
-	-- R6 bodies report a hip height of 0: their legs are 2 studs
-	local legs = if humanoid.RigType == Enum.HumanoidRigType.R6 then 2 else humanoid.HipHeight
+	-- On an R6 body HipHeight is only an offset (0) on top of the 2 stud legs, so the
+	-- floor is leg + half a root part below the root: 3 studs.
+	local legs = humanoid.HipHeight
+	local leg = character:FindFirstChild("Left Leg")
+	if humanoid.RigType == Enum.HumanoidRigType.R6 then
+		legs += if leg and leg:IsA("BasePart") then leg.Size.Y else 2
+	end
 	local drop = legs + hrp.Size.Y / 2
 	local ring = Kit.mesh(
 		outfit,
@@ -157,10 +174,17 @@ local function dress(player: Player, character: Model)
 	outfit.Parent = character
 end
 
+local spawnChef: (player: Player) -> ()
+
 local function setupCharacter(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid", 10)
+	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not humanoid:IsA("Humanoid") then
 		return
+	end
+	if hrp and hrp:IsA("BasePart") then
+		-- older R6 models pivot on the head; Kitchen.place() and the plaza move the root
+		character.PrimaryPart = hrp
 	end
 	humanoid.WalkSpeed = Config.WALK_SPEED
 	humanoid.UseJumpPower = true
@@ -169,31 +193,29 @@ local function setupCharacter(player: Player, character: Model)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 
+	-- Players.CharacterAutoLoads is off (the engine's own respawn would not promise an R6
+	-- body), so a chef who dies is brought back from here.
 	humanoid.Died:Once(function()
 		if player.Character == character then
 			Chefs.CharacterGone:Fire(player)
+			task.delay(Players.RespawnTime, function()
+				if player.Character == character then
+					spawnChef(player)
+				end
+			end)
 		end
 	end)
-	respawning[player] = nil
+	bodiless[player] = nil
 
 	Chefs.CharacterReady:Fire(player, character)
 
-	-- Body parts are swapped while the avatar loads, so dress the chef afterwards.
+	-- Put the pose on straight away, then again once the avatar is on: dressing a body in
+	-- its avatar can swap parts and joints.
+	Chefs.setPose(player, poses[player] or "idle")
 	task.spawn(function()
-		if not player:HasAppearanceLoaded() then
-			local done = false
-			local connection = player.CharacterAppearanceLoaded:Once(function()
-				done = true
-			end)
-			local waited = 0
-			while not done and waited < 6 do
-				waited += task.wait(0.1)
-			end
-			connection:Disconnect()
-		end
+		Rig.wear(player, character) -- yields; the chef stays in plain whites if it fails
 		if character.Parent and player.Character == character then
 			dress(player, character)
-			-- the avatar's own limbs replaced the ones the pose was applied to
 			Chefs.setPose(player, poses[player] or "idle")
 		end
 	end)
@@ -210,17 +232,64 @@ function Chefs.redress(player: Player)
 	end
 end
 
--- Shoulder angles (degrees): pitch forward, then roll inwards.
+-- Arm poses ------------------------------------------------------------------------------
+--
+-- A pose is a turn of each arm about its shoulder, written in the torso's own axes
+-- (+X the chef's right, +Y up, -Z the way they face), so it means the same on any rig:
+--
+--   turn = Rx(pitch) * Rz(roll)
+--
+-- An arm at rest hangs along -Y. Rz(roll) tips it sideways first: (0,-1,0) becomes
+-- (sin roll, -cos roll, 0), so a positive roll swings the hand towards +X. "Inward" is
+-- therefore a negative roll for the right arm and a positive one for the left. Rx(pitch)
+-- then lifts it forward: (0,-1,0) becomes (0, -cos pitch, -sin pitch), so 90 degrees
+-- points the arm straight ahead and smaller angles leave it sloping down.
+--
+-- A joint places its limb at  Part1 = Part0 * C0 * Transform * C1^-1  (Transform is the
+-- animation). To turn the limb about the shoulder by `turn` in torso space, C0 becomes
+--
+--   C0' = T(p) * turn * T(p)^-1 * C0  =  C0 * (R0^-1 * turn * R0)
+--
+-- where p is C0's position (the shoulder) and R0 its rotation. On an R15 body R0 is the
+-- identity and this is just C0 * turn. On an R6 body the shoulders are Motor6Ds in the
+-- Torso named "Right Shoulder" / "Left Shoulder" whose C0 is turned a quarter about Y:
+--
+--   Right Shoulder  C0 = (1, 0.5, 0) * Ry(+90)   C1 = (-0.5, 0.5, 0) * Ry(+90)
+--   Left Shoulder   C0 = (-1, 0.5, 0) * Ry(-90)  C1 = (0.5, 0.5, 0) * Ry(-90)
+--
+-- so the torso's X axis is the right joint's +Z and the left joint's -Z: lifting both
+-- arms forward by `pitch` comes out as C0 * Rz(+pitch) on the right and C0 * Rz(-pitch)
+-- on the left, the familiar mirrored R6 pair, without writing the mirror out by hand.
+-- Because the turn sits in front of Transform, the walk animation still swings the arms,
+-- only around the lifted direction.
+--
+-- Sizes on R6 (root and torso centred 3 studs up, shoulders at y = 3.5, an arm reaching
+-- 1.5 studs below its shoulder): "carry" at 76 degrees puts the hands 1.46 studs ahead
+-- at y = 3.14, 2.2 studs apart, either side of the item welded at y = 3.3 (see
+-- CARRY_OFFSET in Kitchen/View). "work" slopes two degrees lower and brings the hands
+-- together (1.6 studs apart) over the board; counters are 3.4 high.
 local POSES: { [Pose]: { pitch: number, inward: number } } = {
 	idle = { pitch = 0, inward = 0 },
 	carry = { pitch = 76, inward = 14 },
 	work = { pitch = 74, inward = 26 },
 }
 
--- Rotates a shoulder away from its rest pose. Older rigs join limbs with Motor6Ds, whose
--- C0 can be written; newer ones use AnimationConstraints, where C0 is read-only and follows
--- the torso-side attachment instead.
-local function aimShoulder(joint: Instance, offset: CFrame)
+-- The joint that hangs an arm off the body: under the Torso (with a space in its name)
+-- on R6, under the upper arm on R15.
+local function shoulderOf(character: Model, side: string): Instance?
+	local torso = character:FindFirstChild("Torso")
+	local joint = torso and torso:FindFirstChild(side .. " Shoulder")
+	if not joint then
+		local upperArm = character:FindFirstChild(side .. "UpperArm")
+		joint = upperArm and upperArm:FindFirstChild(side .. "Shoulder")
+	end
+	return joint
+end
+
+-- Turns a shoulder away from its rest pose by `turn`, given in torso space. Motor6Ds have
+-- a C0 that can be written; bodies with the newer AnimationConstraints follow the
+-- torso-side attachment instead, whose CFrame plays the same part.
+local function aimShoulder(joint: Instance, turn: CFrame)
 	local target: Instance? = nil
 	local property = "C0"
 	if joint:IsA("Motor6D") then
@@ -237,26 +306,50 @@ local function aimShoulder(joint: Instance, offset: CFrame)
 		rest = (target :: any)[property]
 		target:SetAttribute("Rest", rest)
 	end
-	(target :: any)[property] = (rest :: CFrame) * offset
+	local frame = (rest :: CFrame).Rotation
+	local aimed = (rest :: CFrame) * (frame:Inverse() * turn * frame);
+	(target :: any)[property] = aimed
 end
 
 -- Arms forward while carrying, hands down on the board while chopping or washing.
 -- Animations play on top of this, so the walk cycle still reads.
-function Chefs.setPose(player: Player, pose: Pose)
-	poses[player] = pose
-	local character = player.Character
-	if not character then
-		return
-	end
+function Chefs.poseBody(character: Model, pose: Pose)
 	local angles = POSES[pose]
 	for _, side in { "Right", "Left" } do
-		local upperArm = character:FindFirstChild(side .. "UpperArm")
-		local joint = upperArm and upperArm:FindFirstChild(side .. "Shoulder")
+		local joint = shoulderOf(character, side)
 		if joint then
 			local inward = if side == "Right" then -angles.inward else angles.inward
 			aimShoulder(joint, CFrame.Angles(math.rad(angles.pitch), 0, math.rad(inward)))
 		end
 	end
+end
+
+function Chefs.setPose(player: Player, pose: Pose)
+	poses[player] = pose
+	local character = player.Character
+	if character then
+		Chefs.poseBody(character, pose)
+	end
+end
+
+-- Spawning ---------------------------------------------------------------------------------
+
+-- Gives a chef a new R6 body (first spawn, after dying, after falling out of the world).
+-- Yields. CharacterAdded does the rest, through setupCharacter.
+function spawnChef(player: Player)
+	if respawning[player] or not seats[player] then
+		return
+	end
+	respawning[player] = true
+	for attempt = 1, SPAWN_TRIES do
+		local ok, body = pcall(Rig.spawn, player)
+		if (ok and body) or player.Parent ~= Players then
+			break
+		end
+		warn(`[Chefs] no body for {player.Name} (try {attempt}): {if ok then "none" else body}`)
+		task.wait(attempt)
+	end
+	respawning[player] = nil
 end
 
 local function onPlayer(player: Player)
@@ -268,12 +361,19 @@ local function onPlayer(player: Player)
 		Chefs.CharacterGone:Fire(player)
 	end)
 	Chefs.Joined:Fire(player)
-	if player.Character then
-		setupCharacter(player, player.Character)
+	local character = player.Character
+	if character then
+		task.spawn(setupCharacter, player, character)
+		if not Rig.isR6(character) then
+			task.spawn(spawnChef, player) -- the engine got in first with another rig
+		end
+	else
+		task.spawn(spawnChef, player)
 	end
 end
 
 function Chefs.init()
+	Rig.prepare()
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		if not seats[player] then
@@ -283,26 +383,43 @@ function Chefs.init()
 		seats[player] = nil
 		poses[player] = nil
 		respawning[player] = nil
+		bodiless[player] = nil
+		Rig.forget(player)
 		Chefs.Left:Fire(player)
 	end)
 end
 
 -- Nothing in a kitchen should let a chef leave the floor, but if one does (flung, pushed
--- through a wall) bring them straight back instead of letting them fall for seconds.
+-- through a wall) bring them straight back instead of letting them fall for seconds. The
+-- same pass is the safety net for spawning by hand: a chef left with no living body (it
+-- was destroyed, or a respawn failed) gets a new one.
 local function rescueFallen()
 	for player in seats do
 		local character = player.Character
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		if hrp and hrp:IsA("BasePart") and hrp.Position.Y < FALL_Y and not respawning[player] then
-			respawning[player] = true
-			Chefs.CharacterGone:Fire(player)
-			task.spawn(function()
-				local ok, problem = pcall(player.LoadCharacter, player)
-				if not ok then
-					warn(`[Chefs] could not respawn {player.Name}: {problem}`)
-					respawning[player] = nil
-				end
-			end)
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if respawning[player] then
+			bodiless[player] = nil
+		elseif
+			character
+			and character.Parent
+			and hrp
+			and hrp:IsA("BasePart")
+			and humanoid
+			and humanoid.Health > 0
+		then
+			bodiless[player] = nil
+			if hrp.Position.Y < FALL_Y then
+				Chefs.CharacterGone:Fire(player)
+				task.spawn(spawnChef, player)
+			end
+		else
+			local gone = (bodiless[player] or 0) + FALL_CHECK
+			bodiless[player] = gone
+			if gone >= BODILESS_LIMIT + Players.RespawnTime then
+				bodiless[player] = nil
+				task.spawn(spawnChef, player)
+			end
 		end
 	end
 end

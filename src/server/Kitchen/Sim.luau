@@ -94,6 +94,7 @@ export type Sim = typeof(setmetatable(
 		phaseLeft: number,
 		state: Types.TwistState,
 		slideClock: number,
+		seed: number, -- for the twists that pick things at random
 		prepSpeed: number, -- multiplier on everyone's chopping and washing (a party boost)
 		speeds: { [number]: number }, -- player id -> their own multiplier on top of that
 	},
@@ -218,6 +219,7 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		phaseLeft = 0,
 		state = Levels.twistState(level, 1),
 		slideClock = 0,
+		seed = 20077 + level.index * 7919,
 		prepSpeed = 1,
 		speeds = {},
 	}, Sim)
@@ -332,12 +334,13 @@ function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 		if not cook or cook.station ~= station.kind then
 			return "idle", 0, 0
 		end
+		local heat = self.state.heat -- (a flaring stove hurries both)
 		if item.state == "burnt" then
 			return "burnt", 1, 0
 		elseif item.state == "cooked" then
-			return "ready", station.burn / cook.burn, 1 / cook.burn
+			return "ready", station.burn / cook.burn, heat / cook.burn
 		elseif item.state == cook.from then
-			return "cook", station.progress / cook.time, 1 / cook.time
+			return "cook", station.progress / cook.time, heat / cook.time
 		end
 	end
 	return "idle", 0, 0
@@ -479,6 +482,12 @@ end
 
 local function deny(self: Sim, station: Station, player: PlayerState): boolean
 	self.listener.fx("deny", station.id, player.id)
+	return false
+end
+
+-- A twist has this station shut for now: say so, and leave everything where it is.
+local function shut(self: Sim, station: Station, player: PlayerState): boolean
+	self.listener.fx("closed", station.id, player.id)
 	return false
 end
 
@@ -667,6 +676,9 @@ function Sim.use(self: Sim, playerId: number, stationId: number): boolean
 			ok = def ~= nil and def.chopTime ~= nil
 		end
 	elseif station.kind == "sink" then
+		if station.dirty > 0 and not self.state.water then
+			return shut(self, station, player) -- nothing comes out of the tap
+		end
 		ok = station.dirty > 0
 	end
 	if not ok then
@@ -710,6 +722,10 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	end
 
 	if kind == "crate" then
+		local openCrates = self.state.openCrates
+		if openCrates ~= 0 and station.group ~= openCrates then
+			return shut(self, station, player)
+		end
 		if not held then
 			give(self, newItem(self, "ingredient", station.ingredient), playerHolder(player), true)
 			fx("grab", station.id, playerId)
@@ -820,8 +836,7 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	if kind == "pass" then
 		local open = self.state.openGroup
 		if open ~= 0 and station.group ~= open then
-			fx("closed", station.id, playerId)
-			return false
+			return shut(self, station, player)
 		end
 		if held and held.kind == "plate" and not held.dirty and #held.contents > 0 then
 			local contents = table.clone(held.contents)
@@ -838,6 +853,13 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	end
 
 	local on = station.item
+	if kind == "counter" and self.state.lids then
+		-- Covered: nothing goes on or comes off. The extinguisher is the exception,
+		-- because a kitchen that cannot reach it burns down.
+		if held or not on or on.kind ~= "tool" then
+			return shut(self, station, player)
+		end
+	end
 	if not held then
 		if not on then
 			return false
@@ -881,7 +903,8 @@ end
 
 -- Time ------------------------------------------------------------------------
 
-local function stepCooker(self: Sim, station: Station, dt: number)
+local function stepCooker(self: Sim, station: Station, elapsed: number)
+	local dt = elapsed * self.state.heat
 	local item = station.item
 	if not item or item.kind ~= "ingredient" then
 		return
@@ -947,7 +970,7 @@ local function stepSink(self: Sim, station: Station, dt: number)
 	if not userId then
 		return
 	end
-	if station.dirty <= 0 then
+	if station.dirty <= 0 or not self.state.water then
 		self:stopUse(userId)
 		return
 	end
@@ -1049,6 +1072,69 @@ local function shuffleCrates(self: Sim)
 	self.listener.fx("shuffle", nil, nil)
 end
 
+-- The next number in the kitchen's own sequence, from 1 to `n`. (A Sim has no clock and
+-- no Random: the same play always gives the same kitchen.)
+local function pick(self: Sim, n: number): number
+	self.seed = (self.seed * 48271) % 2147483647
+	return self.seed % n + 1
+end
+
+local function loose(station: Station): boolean
+	local item = station.item
+	return station.kind == "counter"
+		and station.reachable
+		and not station.burning
+		and item ~= nil
+		and item.kind ~= "tool"
+end
+
+-- The poltergeist: everything left on a plain counter hops to another free counter.
+-- Nothing is lost and nothing lands where a chef cannot get it; the extinguisher and
+-- anything on a burning worktop stay put.
+local function haunt(self: Sim)
+	local movers: { Station } = {}
+	local free: { Station } = {}
+	for _, station in self.stations do
+		if loose(station) then
+			table.insert(movers, station)
+		elseif
+			station.kind == "counter"
+			and station.reachable
+			and not station.burning
+			and not station.item
+		then
+			table.insert(free, station)
+		end
+	end
+	if #movers == 0 or #free == 0 then
+		return
+	end
+	for _, station in movers do
+		local index = pick(self, #free)
+		local target = free[index]
+		free[index] = station -- (the counter it left is free for the next one)
+		give(self, station.item :: Item, stationHolder(target))
+	end
+	self.listener.fx("haunt", nil, nil)
+end
+
+-- The raccoons: loose ingredients on plain counters are gone. Anything on a plate is
+-- safe, and so is whatever is on a board or a stove.
+local function raid(self: Sim)
+	local taken = 0
+	for _, station in self.stations do
+		local item = station.item
+		if item and item.kind == "ingredient" and loose(station) then
+			destroy(self, item)
+			self.listener.fx("raided", station.id, nil)
+			taken += 1
+		end
+	end
+	if taken > 0 then
+		self.listener.fx("raid", nil, nil)
+	end
+end
+
 -- The twist's cycle moved on a phase: work out what that means for the kitchen.
 local function enterPhase(self: Sim)
 	local twist = self.level.twist
@@ -1068,6 +1154,30 @@ local function enterPhase(self: Sim)
 		end
 	elseif twist.kind == "tilt" then
 		self.slideClock = 0
+	elseif twist.kind == "pressure" and before.water ~= after.water then
+		for _, station in self.stations do
+			if station.kind == "sink" then
+				if station.user and not after.water then
+					self:stopUse(station.user) -- (this republishes the sink)
+				else
+					self.listener.stationChanged(station)
+				end
+			end
+		end
+	elseif twist.kind == "flare" and before.heat ~= after.heat then
+		-- progress bars run from a rate: every stove with something on it has a new one
+		for _, station in self.stations do
+			if isCooker(station.kind) and station.item then
+				self.listener.stationChanged(station)
+			end
+		end
+		if after.heat > 1 then
+			self.listener.fx("flare", nil, nil)
+		end
+	elseif twist.kind == "haunt" and before.warning and not after.warning then
+		haunt(self)
+	elseif twist.kind == "raid" and before.warning and not after.warning then
+		raid(self)
 	end
 	self.listener.twist(self.phase, self.phaseLeft)
 end

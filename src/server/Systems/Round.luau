@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
+local Recipes = require(Shared.Recipes)
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
@@ -276,6 +277,10 @@ local function onServed(player: Player?, stationId: number, contents: { string }
 	if phase ~= "playing" or not open then
 		-- practice in the lobby: celebrate, but nothing is scored
 		Net.sendAll("Fx", "serve", stationId, userId)
+		local practised = Recipes.match(level.recipes, contents)
+		if practised and phase ~= "hub" then
+			Net.sendAll("Dish", userId, practised.id, 0)
+		end
 		return
 	end
 	local result = open:serve(contents)
@@ -291,6 +296,10 @@ local function onServed(player: Player?, stationId: number, contents: { string }
 	}
 	Net.sendAll("Score", view)
 	Net.sendAll("Fx", if result.ok then "serve" else "wrong", stationId, userId)
+	if result.ok and result.recipe then
+		-- every client plays the chef's finishing flourish in the corner of the screen
+		Net.sendAll("Dish", userId, result.recipe.id, result.delta)
+	end
 	stateFolder:SetAttribute("Score", open.score)
 	stateFolder:SetAttribute("Streak", open.streak)
 	publishOrders()

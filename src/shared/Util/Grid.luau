@@ -15,13 +15,18 @@ export type StationCell = {
 	dir: Dir, -- which way the station faces (toward walkable floor), or belt travel direction
 	ingredient: string, -- crates: what is inside; gadgets: which one; "" otherwise
 	reachable: boolean, -- has a floor cell next to it
-	group: number, -- pass windows only: 1 for "P", 2 for "Q"; 0 otherwise
+	-- pass windows: 1 for "P", 2 for "Q". Crates: 1 and 2 turn about, in the order they
+	-- appear (kitchens whose pantries take turns). 0 for everything else.
+	group: number,
 }
 
 export type Cell = { x: number, z: number }
 
 -- Step on (x, z) and you come out at (toX, toZ).
 export type Portal = { x: number, z: number, toX: number, toZ: number, oneWay: boolean }
+
+-- A doorway whose door shuts: "[" is group 1, "]" is group 2.
+export type Gate = { x: number, z: number, group: number }
 
 export type Parsed = {
 	width: number,
@@ -32,6 +37,7 @@ export type Parsed = {
 	bridge: { Cell }, -- drawbridge deck: floor only while the bridge is open
 	portals: { Portal },
 	landings: { Cell }, -- where one-way portals let you out
+	gates: { Gate }, -- doorways that take turns to be open
 	cells: { [number]: string }, -- index z * width + x -> map character
 }
 
@@ -63,9 +69,19 @@ Grid.OFFSET = table.freeze({
 	W = { x = -1, z = 0 },
 })
 
--- Floor you can stand on: plain floor, spawns, drawbridge deck and portal pads.
-local FLOOR_CHARS =
-	{ ["."] = true, ["="] = true, ["@"] = true, ["&"] = true, ["{"] = true, ["}"] = true }
+-- Floor you can stand on: plain floor, spawns, drawbridge deck, portal pads and doorways.
+local FLOOR_CHARS = {
+	["."] = true,
+	["="] = true,
+	["@"] = true,
+	["&"] = true,
+	["{"] = true,
+	["}"] = true,
+	["["] = true,
+	["]"] = true,
+}
+
+local GATE_GROUP: { [string]: number } = { ["["] = 1, ["]"] = 2 }
 
 local function isFloorChar(ch: string): boolean
 	return FLOOR_CHARS[ch] == true or (ch >= "1" and ch <= "9")
@@ -104,7 +120,7 @@ function Grid.isChasmColumn(parsed: Parsed, x: number): boolean
 end
 
 -- The gadgets (see Gadgets) take over spare counters: ones a chef can walk to from the
--- first spawn without a portal or a bridge, on the row nearest the camera that has
+-- first spawn without a portal, a bridge or a door, on the row nearest the camera that has
 -- any, spread out along it. Those are the counters kitchens use least.
 local function placeGadgets(parsed: Parsed)
 	local start = parsed.spawns[1]
@@ -186,6 +202,7 @@ function Grid.parse(level: Types.LevelDef): Parsed
 		bridge = {},
 		portals = {},
 		landings = {},
+		gates = {},
 		cells = {},
 	}
 
@@ -202,6 +219,7 @@ function Grid.parse(level: Types.LevelDef): Parsed
 
 	local spawnByNumber: { [number]: Cell } = {}
 	local marks: { [string]: Cell } = {} -- portal pads, by map character
+	local crates = 0
 	for z = 0, height - 1 do
 		for x = 0, width - 1 do
 			local ch = Grid.charAt(parsed, x, z)
@@ -212,6 +230,8 @@ function Grid.parse(level: Types.LevelDef): Parsed
 					spawnByNumber[n] = { x = x, z = z }
 				elseif ch == "=" then
 					table.insert(parsed.bridge, { x = x, z = z })
+				elseif GATE_GROUP[ch] then
+					table.insert(parsed.gates, { x = x, z = z, group = GATE_GROUP[ch] })
 				elseif ch ~= "." then
 					assert(not marks[ch], `level {level.id}: more than one "{ch}" portal pad`)
 					marks[ch] = { x = x, z = z }
@@ -224,6 +244,7 @@ function Grid.parse(level: Types.LevelDef): Parsed
 					assert(crate, `level {level.id}: unknown map character "{ch}" at {x},{z}`)
 					kind = "crate"
 					ingredient = crate
+					crates += 1
 				end
 				-- Face the first neighbouring floor cell, preferring the camera side.
 				local dir: Dir = "S"
@@ -247,7 +268,10 @@ function Grid.parse(level: Types.LevelDef): Parsed
 					dir = dir,
 					ingredient = ingredient,
 					reachable = reachable,
-					group = if kind == "pass" then (if ch == "Q" then 2 else 1) else 0,
+					group = if kind == "pass"
+						then (if ch == "Q" then 2 else 1)
+						elseif kind == "crate" then (crates - 1) % 2 + 1
+						else 0,
 				})
 			end
 		end

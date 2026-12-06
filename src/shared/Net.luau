@@ -23,6 +23,7 @@ export type RemoteName =
 	-- server -> client
 	| "Fx"
 	| "Score"
+	| "Dish"
 	| "Notice"
 
 local NAMES: { RemoteName } = {
@@ -39,11 +40,12 @@ local NAMES: { RemoteName } = {
 	"Arm",
 	"Fx",
 	"Score",
+	"Dish",
 	"Notice",
 }
 
 -- Remotes only the server should ever fire.
-local TO_CLIENT: { [string]: boolean } = { Fx = true, Score = true, Notice = true }
+local TO_CLIENT: { [string]: boolean } = { Fx = true, Score = true, Dish = true, Notice = true }
 
 local FOLDER = "Remotes"
 
