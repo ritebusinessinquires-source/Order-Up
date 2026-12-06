@@ -21,7 +21,7 @@
     "assetId": "123158258545765",
     "type": "Audio",
     "file": "assets/audio/music.ogg",
-    "moderation": "Reviewing"
+    "moderation": "Approved"
   },
   "meshkit": {
     "assetId": "135753663434538",
@@ -33,12 +33,12 @@
     "assetId": "126268538842886",
     "type": "Image",
     "file": "assets/images/previews.png",
-    "moderation": "Reviewing"
+    "moderation": "Approved"
   },
   "atlas2": {
     "assetId": "74387474655741",
     "type": "Image",
     "file": "assets/images/atlas2.png",
-    "moderation": "Reviewing"
+    "moderation": "Approved"
   }
 }

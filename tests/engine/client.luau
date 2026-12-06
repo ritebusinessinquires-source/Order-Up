@@ -18,6 +18,9 @@ local Workspace = game:GetService("Workspace")
 
 -- tools/shots.py rewrites this line to preview other screens (phones, tablets).
 local VIEW_W, VIEW_H, DEVICE = 1280, 720, "keyboard"
+-- The session hands back at most 4 MB, so tools/shots.py takes the pictures in two
+-- passes: 1 leaves out the perks pictures, 2 takes only those. 0 takes everything.
+local SHOT_PASS = 0
 
 local problems = {}
 LogService.MessageOut:Connect(function(message, kind)
@@ -272,6 +275,10 @@ local function run(seconds)
 end
 
 local function snapshot(name, extras, sceneOf)
+	local late = string.find(name, "^perks") ~= nil or string.find(name, "^tutorial") ~= nil
+	if (SHOT_PASS == 1 and late) or (SHOT_PASS == 2 and not late) then
+		return
+	end
 	local list = {}
 	for _, surface in surfaces do
 		table.insert(list, surface)
@@ -1757,6 +1764,66 @@ do
 		ShopClient.view().open and ShopClient.view().pages.Coins.Visible
 	)
 	ShopClient.close()
+end
+
+-- Perks: the hat button, the tutorial offer, the window's pages and the group check
+do
+	local PerksClient = require(Client.Controllers.Perks)
+	local Catalog = require(ReplicatedStorage.Shared.Perks)
+	local server = require(Server.Systems.Perks)
+	server.init()
+	local perks = server._debug()
+	perks.setMembership(function()
+		return false
+	end)
+	perks.join(ME, fakePlayer)
+	task.wait(0.5)
+	local opener = PerksClient.button()
+	local window, deck = PerksClient.view(), PerksClient.tutorialView()
+	check("hat button shows in the plaza", opener ~= nil and opener.root.Visible)
+	check("a new chef is offered the tutorial", deck.offered)
+	snapshot("tutorial_offer", nil, "hub")
+	PerksClient.tutorial()
+	check("yes opens the cards", deck.open and not deck.offered)
+	snapshot("tutorial", nil, "hub")
+	PerksClient._debug().closeTutorial(false)
+	check("cards close", not deck.open)
+
+	check("news dot: a daily reward and the group reward wait", PerksClient.hasNews())
+	PerksClient.open("Hats")
+	check("window opens on hats", window.open and window.pages.Hats.Visible)
+	task.wait(0.6) -- the cards finish folding away
+	check("cards are out of the way", not deck.deck.Visible and not deck.offer.Visible)
+	snapshot("perks_hats", nil, "hub")
+	PerksClient.open("Daily")
+	check("daily page", window.pages.Daily.Visible)
+	local before = State.coins()
+	check("daily claim", perks.claimDaily(ME) == "perk_daily")
+	task.wait(0.3)
+	check("daily coins arrive", State.coins() == before + Catalog.DAILY[1], State.coins())
+	check("not ready twice", not PerksClient.dailyReady())
+	snapshot("perks_daily", nil, "hub")
+	PerksClient.open("Group")
+	local code = perks.verifyGroup(ME)
+	check("not in the group: not verified", code == "perk_group_no", code)
+	PerksClient._debug().onNotice(code, "Group join not verified", 0)
+	task.wait(0.1)
+	snapshot("perks_group", nil, "hub")
+	perks.setMembership(function()
+		return true
+	end)
+	perks.resetCooldown(ME)
+	before = State.coins()
+	code = perks.verifyGroup(ME)
+	task.wait(0.3)
+	check("in the group: paid", code == "perk_group_ok", code)
+	check("group coins arrive", State.coins() == before + Catalog.GROUP_REWARD, State.coins())
+	check("nothing left to collect", not PerksClient.hasNews())
+	check("a hat is bought and worn", perks.buyHat(ME, "beret") == "perk_hat_bought")
+	task.wait(0.3)
+	check("client sees the hat", PerksClient.wearing() == "beret", PerksClient.wearing())
+	PerksClient.close()
+	table.insert(out.steps, "perks ok")
 end
 
 out.failures = failures

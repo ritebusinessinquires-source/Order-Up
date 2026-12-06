@@ -30,6 +30,15 @@ work - on the keys and pad buttons its players already know, with E and F kept f
 Roblox habits. Chefs walk: there is no jump and no dash. The control hints sit in the
 top-left corner, and the prompt over the station you are facing is a small tag beside it.
 
+**Devices.** The game picks its controls from what you are using and follows you if you
+switch: keyboard and mouse on a computer, a pad on a console (button names follow the
+pad, so a PlayStation pad shows its own symbols), on-screen buttons on phones and
+tablets. A touch screen only leaves touch controls when a real key, pad button or mouse
+click arrives. The labels over stations and food live directly in the player's
+`PlayerGui` and are checked once a second, so one that goes missing (for instance when
+a body respawns) is rebuilt. The hat button beside the wallet opens hats, daily rewards,
+the group reward and the tutorial (H, or View on a pad).
+
 - Crates hand out raw ingredients. Boards chop and stoves cook. One press starts the
   chopping and it carries on until it is done; walk away and it waits where you left it.
 - **Plates.** A served plate comes back dirty a few seconds later. Dirty plates pile up

@@ -116,13 +116,34 @@ def main() -> None:
         marker = 'local VIEW_W, VIEW_H, DEVICE = 1280, 720, "keyboard"'
         if marker not in source:
             raise SystemExit("tests/engine/client.luau lost its VIEW_W / VIEW_H / DEVICE line")
-        script = OUT / "client.run.luau"
-        script.write_text(source.replace(marker, f'local VIEW_W, VIEW_H, DEVICE = {WIDTH}, {HEIGHT}, "{ns.device}"'))
-        subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(script),
-             "--timeout", "240", "--out", str(RESULT)],
-            check=True,
-        )
+        pass_marker = "local SHOT_PASS = 0"
+        if pass_marker not in source:
+            raise SystemExit("tests/engine/client.luau lost its SHOT_PASS line")
+        source = source.replace(marker, f'local VIEW_W, VIEW_H, DEVICE = {WIDTH}, {HEIGHT}, "{ns.device}"')
+        merged: dict = {}
+        for number in (1, 2):  # two passes: one result may not exceed 4 MB
+            script = OUT / "client.run.luau"
+            part = OUT / f"client.{number}.json"
+            script.write_text(source.replace(pass_marker, f"local SHOT_PASS = {number}"))
+            subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(script),
+                 "--timeout", "240", "--out", str(part)],
+                check=True,
+            )
+            piece = json.loads(part.read_text())
+            while isinstance(piece, (str, list)):  # the engine wraps what a script returns
+                piece = json.loads(piece) if isinstance(piece, str) else piece[0]
+            part.unlink()
+            for key, value in piece.items():
+                if value == [] and isinstance(merged.get(key), dict):
+                    continue  # an empty Lua table comes back as a list
+                if isinstance(value, dict):
+                    merged.setdefault(key, {}).update(value)
+                elif key in ("failures", "problems", "steps"):
+                    merged[key] = list(dict.fromkeys([*merged.get(key, []), *value]))
+                else:
+                    merged[key] = value
+        RESULT.write_text(json.dumps(merged))
     data = json.loads(RESULT.read_text())
     if data.get("failures") or data.get("problems"):
         print("engine run reported:", json.dumps({k: data.get(k) for k in ("failures", "problems")}, indent=1))
