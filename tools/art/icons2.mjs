@@ -1,6 +1,6 @@
 // Order Up! icon set, second sheet: the DLC packs' ingredients and dishes (the first
 // sheet, icons.mjs, is full). Same rules: each entry returns SVG markup for a 128x128 cell.
-import { INK, P, f, ell, rrect, scallop, star, wave, fillp, line, circ, elli, g, hi, oline, obj, ball } from "./lib.mjs";
+import { INK, P, f, ell, rrect, scallop, star, wave, fillp, line, circ, elli, g, hi, oline, obj, ball, union, soft } from "./lib.mjs";
 import { ICONS, bowl34, plate34, sparkleAt } from "./icons.mjs";
 
 // alien pack colours
@@ -246,13 +246,88 @@ function speech() {
 	return obj(d, P.plateS, fillp("M24,12H92Q110,12 110,30V64Q110,82 92,82H56L30,106V82H24Q6,82 6,64V30Q6,12 24,12Z", "#FFFFFF") + line("M24,40V34Q24,28 30,28H44", P.plateS, 5)) + fillp(rrect(57, 28, 14, 32, 7), P.red, `stroke="${INK}" stroke-width="4"`) + obj(ell(64, 72, 7.5), P.red, "", { w: 4 });
 }
 
-// Something tossed along an arc.
-function throwIcon() {
-	const arc = "M22,96C30,50 62,28 96,40";
+// ------------------------------------------------------------ chef hats (the hat shop)
+
+const PUFFS = [{ d: ell(36, 50, 23) }, { d: ell(64, 38, 27) }, { d: ell(92, 50, 23) }, { d: "M35,56H93V101Q93,110 84,110H44Q35,110 35,101Z" }];
+// A toque in any colours: `band` is the cuff, `over` is drawn across the whole hat.
+function toque(fill, shade, band = shade, over = "", glint = "#FFFFFF") {
+	return union(
+		PUFFS,
+		fill,
+		fillp("M76,10H124V120H84Z", shade, 'opacity="0.75"') + over + fillp("M20,90H110V120H20Z", band) + line("M35,90H93", INK, 3, 'opacity="0.35"') +
+			line("M52,66V82M64,62V82M76,66V82", shade, 4.5) + line("M22,44C24,36 30,32 36,31", glint, 4.5, 'opacity="0.85"'),
+	);
+}
+const halo = (color, r = 58, op = 0.35) => circ(64, 64, r, color, `opacity="${op}"`) + circ(64, 64, r * 0.74, color, `opacity="${op}"`);
+
+function hatToque() {
+	return toque("#FFFFFF", P.plateS, P.plateS);
+}
+function hatBeret() {
+	const body = "M12,80C6,50 38,24 74,26C106,28 124,50 116,72C111,86 86,94 58,96C34,98 15,94 12,80Z";
 	return (
-		line(arc, INK, 19, 'stroke-dasharray="1 24"') + line(arc, "#FFFFFF", 9, 'stroke-dasharray="1 24"') +
-		`<path d="M84,20L114,46L78,58Z" fill="${INK}" stroke="${INK}" stroke-width="12" stroke-linejoin="round"/><path d="M84,20L114,46L78,58Z" fill="${P.gold}" stroke="${P.gold}" stroke-width="2" stroke-linejoin="round"/>` +
-		ball(34, 96, 20, 20, P.tom, P.tomS)
+		obj(rrect(64, 10, 10, 22, 5), P.redS) +
+		obj(body, P.red, fillp("M70,40C100,44 120,60 124,84L60,110Z", P.redS, 'opacity="0.7"') + line("M14,84C44,100 92,94 116,72", "#3B3442", 9) + hi(44, 46, 17, 7, -24, 0.6))
+	);
+}
+function hatDiner() {
+	const d = "M14,86L28,40Q64,22 100,40L114,86Q64,102 14,86Z";
+	return obj(
+		d,
+		"#FFFFFF",
+		fillp("M84,10H124V120H94Z", P.plateS, 'opacity="0.8"') + `<path d="M10,70Q64,88 118,70V88Q64,106 10,88Z" fill="${P.blue}"/>` + `<path d="M10,62Q64,80 118,62V67Q64,85 10,67Z" fill="${P.red}"/>` +
+			line("M64,30V58", P.plateS, 4.5) + line("M30,52C34,44 40,40 48,37", "#FFFFFF", 4),
+	);
+}
+function hatCopper() {
+	const C1 = "#E08A4C", C2 = "#B5622C", C3 = "#FFC08A";
+	return (
+		obj(rrect(4, 50, 30, 15, 7.5), C2) + obj(rrect(94, 50, 30, 15, 7.5), C2) + obj(rrect(52, 16, 24, 18, 7), C2, hi(60, 22, 5, 2.5, 0)) +
+		obj(rrect(26, 28, 76, 66, 14), C1, fillp("M74,20H110V100H84Z", C2, 'opacity="0.7"') + line("M38,40V78", C3, 6, 'opacity="0.9"') + line("M26,50H102", C2, 3, 'opacity="0.6"')) +
+		obj(rrect(16, 86, 96, 18, 9), C1, fillp("M70,80H120V110H80Z", C2, 'opacity="0.7"') + line("M26,92H58", C3, 4)) +
+		sparkleAt(106, 26, 11, "#FFFFFF") + sparkleAt(18, 30, 7, "#FFFFFF")
+	);
+}
+function hatSprinkle() {
+	const bits = [[40, 46, 30, P.blue], [58, 32, -40, P.gold], [74, 46, 60, P.green], [92, 50, -20, P.purple], [50, 62, 80, "#FFFFFF"], [84, 68, 20, P.gold], [34, 60, -60, P.green], [66, 22, 10, "#FFFFFF"]]
+		.map(([x, y, r, c]) => g(`rotate(${r} ${x} ${y})`, fillp(rrect(x - 6, y - 2.5, 12, 5, 2.5), c, `stroke="${INK}" stroke-width="1.5"`)))
+		.join("");
+	return toque("#FFA9CF", "#E97FB0", "#FF7FB6", bits) + sparkleAt(108, 24, 10, "#FFFFFF") + sparkleAt(14, 78, 7, "#FFFFFF");
+}
+function hatWasabi() {
+	return halo("#96EC54") + toque("#9BEA6A", "#62BF45", "#D8FF8A", "", "#F2FFD0") + sparkleAt(108, 26, 11, "#EAFFB0") + sparkleAt(16, 34, 8, "#EAFFB0") + sparkleAt(104, 98, 6, "#EAFFB0");
+}
+function hatMidnight() {
+	const N1 = "#3A2B63", N2 = "#241A42", V = "#B07CFF";
+	const crown = "M33,90L38,24Q64,14 90,24L95,90Q64,100 33,90Z";
+	return (
+		halo(V, 58, 0.28) +
+		obj(ell(64, 92, 54, 15), N2, elli(60, 88, 54, 15, N1)) +
+		obj(crown, N1, fillp("M72,10H110V110H82Z", N2, 'opacity="0.8"') + `<path d="M20,66Q64,80 108,66V82Q64,96 20,82Z" fill="${V}"/>` + line("M44,32V58", "#6A56A0", 5)) +
+		`<path d="M33,90Q64,100 95,90" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>` +
+		sparkleAt(108, 30, 11, "#E4D2FF") + sparkleAt(18, 40, 8, "#E4D2FF") + sparkleAt(98, 112, 6, "#E4D2FF")
+	);
+}
+function hatInferno() {
+	const ember = fillp("M20,90H110V120H20Z", P.gold) + line("M40,100h8M58,100h12M80,100h8", "#FF6A2A", 5);
+	return (
+		g("translate(64 60) scale(1.06) translate(-64 -64)", ICONS.flame()) +
+		g("translate(64 84) scale(0.74) translate(-64 -64)", toque("#7A1F1F", "#521212", P.gold, ember, "#FF9478")) +
+		sparkleAt(110, 82, 8, P.goldH) + sparkleAt(16, 90, 7, P.goldH)
+	);
+}
+function hatRainbow() {
+	const stripes = ["#F24B3B", "#FF8E22", "#FFC93B", "#58C24A", "#4AA8F0", "#8E6FD6"].map((c, i) => `<path d="M0,${30 + i * 9}Q64,${18 + i * 9} 128,${30 + i * 9}V${39 + i * 9}Q64,${27 + i * 9} 0,${39 + i * 9}Z" fill="${c}"/>`).join("");
+	return toque("#FFFFFF", P.plateS, "#FFF4E2", stripes + fillp("M84,10H124V90H92Z", "#2A1B3D", 'opacity="0.12"')) + sparkleAt(110, 22, 11) + sparkleAt(14, 30, 8) + sparkleAt(112, 100, 6);
+}
+function hatCrown() {
+	const d = "M20,100L12,46L40,68L64,32L88,68L116,46L108,100Z";
+	const gem = (x, c) => circ(x, 88, 7.5, c, `stroke="${INK}" stroke-width="3.5"`) + circ(x - 2, 86, 2.4, "#FFFFFF", 'opacity="0.8"');
+	const tip = (x, y) => obj(ell(x, y, 6.5), P.goldH, "", { w: 4 });
+	return (
+		soft(d, P.gold, fillp("M70,20H124V110H86Z", P.goldS, 'opacity="0.55"') + fillp("M0,76H128V104H0Z", P.goldS) + line("M22,60L30,96", P.goldH, 5, 'opacity="0.9"') + gem(40, P.red) + gem(64, P.blue) + gem(88, P.red), 8) +
+		tip(12, 44) + tip(64, 30) + tip(116, 44) +
+		obj(star(64, 12, 10, 4.6, 5), P.goldH, "", { w: 3.5 }) + sparkleAt(100, 20, 8) + sparkleAt(26, 22, 7)
 	);
 }
 
@@ -261,7 +336,9 @@ function throwIcon() {
 export const ICONS2 = {
 	saucer, tentacle_raw: tentacleRaw, tentacle_chopped: tentacleChopped, tentacle: tentacleCooked, slime_raw: slimeRaw, slime, starfruit, starfruit_chopped: starfruitChopped,
 	dish_alien_snack: () => alienDish(["tentacle"]), dish_alien_glow: () => alienDish(["starfruit", "slime"]), dish_alien_goo: () => alienDish(["tentacle", "slime"]), dish_alien_galaxy: () => alienDish(["tentacle", "starfruit", "slime"]),
-	pack_alien: packAlien, pack_zombie: packZombie, extinguisher, speech, throw: throwIcon,
+	pack_alien: packAlien, pack_zombie: packZombie, extinguisher, speech,
+	hat_toque: hatToque, hat_beret: hatBeret, hat_diner: hatDiner, hat_copper: hatCopper, hat_sprinkle: hatSprinkle,
+	hat_wasabi: hatWasabi, hat_midnight: hatMidnight, hat_inferno: hatInferno, hat_rainbow: hatRainbow, hat_crown: hatCrown,
 	worms_raw: wormsRaw, worms, eyeball_raw: () => eyeball(false), eyeball: () => eyeball(true), brainflower, brainflower_chopped: brainflowerChopped, ghostpepper, ghostpepper_chopped: ghostpepperChopped,
 	dish_zombie_stare: () => zombieDish("stare"), dish_zombie_brain: () => zombieDish("brain"), dish_zombie_boo: () => zombieDish("boo"), dish_zombie_mash: () => zombieDish("mash"),
 };
@@ -271,5 +348,6 @@ export const GRID2 = [
 	["saucer", "tentacle_raw", "tentacle_chopped", "tentacle", "slime_raw", "slime", "starfruit", "starfruit_chopped"],
 	["dish_alien_snack", "dish_alien_glow", "dish_alien_goo", "dish_alien_galaxy", "pack_alien", "pack_zombie", "extinguisher", "speech"],
 	["worms_raw", "worms", "eyeball_raw", "eyeball", "brainflower", "brainflower_chopped", "ghostpepper", "ghostpepper_chopped"],
-	["dish_zombie_stare", "dish_zombie_brain", "dish_zombie_boo", "dish_zombie_mash", "throw"],
+	["dish_zombie_stare", "dish_zombie_brain", "dish_zombie_boo", "dish_zombie_mash", "hat_toque", "hat_beret", "hat_diner", "hat_copper"],
+	["hat_sprinkle", "hat_wasabi", "hat_midnight", "hat_inferno", "hat_rainbow", "hat_crown"],
 ];

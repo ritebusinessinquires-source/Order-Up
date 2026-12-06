@@ -1,6 +1,6 @@
 {
 	"size": 1024,
-	"height": 512,
+	"height": 640,
 	"cell": 128,
 	"icons": {
 		"saucer": [
@@ -115,9 +115,45 @@
 			3,
 			3
 		],
-		"throw": [
+		"hat_toque": [
 			4,
 			3
+		],
+		"hat_beret": [
+			5,
+			3
+		],
+		"hat_diner": [
+			6,
+			3
+		],
+		"hat_copper": [
+			7,
+			3
+		],
+		"hat_sprinkle": [
+			0,
+			4
+		],
+		"hat_wasabi": [
+			1,
+			4
+		],
+		"hat_midnight": [
+			2,
+			4
+		],
+		"hat_inferno": [
+			3,
+			4
+		],
+		"hat_rainbow": [
+			4,
+			4
+		],
+		"hat_crown": [
+			5,
+			4
 		]
 	}
 }

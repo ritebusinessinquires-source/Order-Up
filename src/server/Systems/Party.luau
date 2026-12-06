@@ -125,6 +125,17 @@ local function refresh()
 	end
 end
 
+-- Is this kitchen server still waiting for its party to arrive?
+function Party.gathering(): boolean
+	return not gathered
+end
+
+-- User ids of everyone the party record names (empty until it has been read).
+function Party.expected(): { number }
+	local current = record
+	return if current then table.clone(current.members) else {}
+end
+
 function Party.leader(): Player?
 	return leader
 end
@@ -197,6 +208,7 @@ local function loadRecord()
 			if clean then
 				record = clean
 				refresh()
+				Party.Changed:Fire() -- who is expected is news even if nobody moved
 				for _, player in Chefs.list() do
 					task.spawn(admit, player)
 				end

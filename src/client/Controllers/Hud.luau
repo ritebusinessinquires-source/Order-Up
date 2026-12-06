@@ -71,6 +71,7 @@ local PAD_LEADER_HINTS: { [string]: { HudView.Hint } } = {
 	},
 	results = {
 		{ key = "Y", text = "Next" },
+		{ key = "RB", text = "Retry" },
 		{ key = "X", text = "Kitchens" },
 	},
 }

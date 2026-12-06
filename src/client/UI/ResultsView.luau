@@ -13,6 +13,7 @@ local ResultsView = {}
 local UI = Palette.ui
 
 export type Callbacks = {
+	onNext: () -> (),
 	onRetry: () -> (),
 	onLobby: () -> (),
 	onLeave: () -> (),
@@ -37,6 +38,7 @@ export type View = {
 	coins: Frame,
 	coinsLabel: TextLabel,
 	coinsShown: number,
+	next: Sticker.Button,
 	retry: Sticker.Button,
 	lobby: Sticker.Button,
 	waiting: TextLabel,
@@ -222,28 +224,23 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 	coinsLabel.AutomaticSize = Enum.AutomaticSize.X
 
-	local retry = Sticker.button(face, {
-		name = "Retry",
-		size = UDim2.fromOffset(220, 74),
-		position = UDim2.fromOffset(22, 402),
-		color = UI.sun,
-		text = "Next!",
-		textSize = 30,
-		radius = 18,
-		depth = 8,
-		onActivated = callbacks.onRetry,
-	})
-	local lobby = Sticker.button(face, {
-		name = "Lobby",
-		size = UDim2.fromOffset(220, 74),
-		position = UDim2.fromOffset(258, 402),
-		color = UI.sky,
-		text = "Kitchens",
-		textSize = 30,
-		radius = 18,
-		depth = 8,
-		onActivated = callbacks.onLobby,
-	})
+	-- three choices for the leader: on to the next kitchen, this one again, or the list
+	local function choice(name: string, x: number, color: Color3, text: string, run: () -> ())
+		return Sticker.button(face, {
+			name = name,
+			size = UDim2.fromOffset(148, 74),
+			position = UDim2.fromOffset(x, 402),
+			color = color,
+			text = text,
+			textSize = 25,
+			radius = 18,
+			depth = 8,
+			onActivated = run,
+		})
+	end
+	local next = choice("Next", 22, UI.sun, "Next!", callbacks.onNext)
+	local retry = choice("Retry", 176, UI.mint, "Retry", callbacks.onRetry)
+	local lobby = choice("Lobby", 330, UI.sky, "Kitchens", callbacks.onLobby)
 
 	-- everyone but the party leader waits for the leader's choice
 	local waiting = Sticker.text(face, {
@@ -289,6 +286,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		coins = coins,
 		coinsLabel = coinsLabel,
 		coinsShown = 0,
+		next = next,
 		retry = retry,
 		lobby = lobby,
 		waiting = waiting,
@@ -326,6 +324,7 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 		then string.format("%d more for the next star", nextNeed - results.score)
 		else "Every star earned. The kitchen is yours!"
 
+	view.next.setEnabled(false)
 	view.retry.setEnabled(false)
 	view.lobby.setEnabled(false)
 
@@ -384,6 +383,7 @@ end
 
 -- The leader gets the buttons; everyone else is told who they are waiting for.
 function ResultsView.setLeading(view: View, leading: boolean, leaderName: string)
+	view.next.root.Visible = leading
 	view.retry.root.Visible = leading
 	view.lobby.root.Visible = leading
 	view.waiting.Visible = not leading
@@ -391,6 +391,7 @@ function ResultsView.setLeading(view: View, leading: boolean, leaderName: string
 end
 
 function ResultsView.setButtonsEnabled(view: View, enabled: boolean)
+	view.next.setEnabled(enabled)
 	view.retry.setEnabled(enabled)
 	view.lobby.setEnabled(enabled)
 end

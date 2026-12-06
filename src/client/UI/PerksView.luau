@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assets = require(Shared.Assets)
 local Palette = require(Shared.Palette)
 local Perks = require(Shared.Perks)
 local Sticker = require(script.Parent.Sticker)
@@ -245,7 +246,13 @@ function PerksView.drawHat(parent: Instance, hat: Perks.Hat, size: number, z: nu
 		position = UDim2.fromScale(0.5, 0.5),
 		anchor = Vector2.new(0.5, 0.5),
 		z = z,
-	});
+	})
+	-- the drawn icon where the sheet has one; shapes built from frames otherwise
+	local icon = "hat_" .. hat.id
+	if (Assets.icons :: { [string]: any })[icon] then
+		Sticker.icon(canvas, icon, { name = "Icon", size = UDim2.fromScale(1, 1), z = z + 2 })
+		return canvas
+	end
 	(SHAPES[hat.shape] or SHAPES.toque)(canvas, hat, z + 2);
 	(EFFECTS[hat.effect] or EFFECTS.none)(canvas, hat, z + 2)
 	return canvas
@@ -560,11 +567,7 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 
 	-- Hats ---------------------------------------------------------------------------------
-	local hatPage = page(
-		face,
-		"Hats",
-		"Hats are bought with coins and kept for good. The rarer the hat, the more it shows off."
-	)
+	local hatPage = page(face, "Hats", "")
 	local hats: { [string]: HatCard } = {}
 	for index, hat in Perks.hats do
 		hats[hat.id] = hatCard(hatPage, hat, index, callbacks)

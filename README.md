@@ -124,14 +124,44 @@ who leads it) for that server, and teleports the party there. The kitchen server
 for the whole party to arrive (up to 12 seconds) before anyone leads, sends anyone who
 is not in the party back to the plaza. The leader picks the kitchen (the
 picked one is open for practice straight away), starts the round, and decides between
-**Next!** (straight on to the next kitchen the party can play, `Levels.after`) and
-**Kitchens** afterwards; anyone can leave to the plaza.
+**Next!** (straight on to the next kitchen the party can play, `Levels.after`),
+**Retry** (the same kitchen again) and **Kitchens** afterwards; anyone can leave to the plaza.
 
 The kitchen picker (`src/client/UI/LobbyView.luau`) is a list: a tab for each of the
 three groups and each DLC pack (see below), its kitchens as rows (place in the group, picture, name and twist,
 flames for difficulty, best stars), the picked kitchen in full beside it, and the party
 as player icons (avatar headshots) with a **crown over the party leader**. Anyone can
 leaf through the tabs; the list turns back to the leader's pick whenever it changes.
+
+### Waiting for players
+
+A kitchen server opened by a queue holds the lead for up to 12 seconds while its party
+teleports in. Until everyone has landed (`Gathering` and `Expected` on `RoundState`),
+`src/client/Controllers/Waiting.luau` covers the screen: the kitchen itself behind a
+blur, "Waiting for players", a face for each chef in the party that is ticked off as they
+arrive, and a count ("2 of 3 chefs here"). It lifts the moment the party is together.
+
+### How the kitchens look
+
+Every kitchen is fitted out to its theme (`Palette.style`): what its cabinets are, what
+its floor is, and what its handles and trim are made of.
+
+| Cabinets | Where |
+| --- | --- |
+| Wood, a drawer over a door, brass or chrome pulls | bistro, grocer, the manors |
+| Two painted doors with bar handles | diner, taqueria, plaza |
+| Brushed steel with a rail and vents | drive-in, canteen |
+| Dressed stone blocks with a glowing keystone | castle, volcano, graveyard, crypt |
+| Planks with braces and nail heads | saloon, canyon, beach, harbour, camp |
+| Bamboo poles tied with bands | ramen bar, noodle house |
+| Dark panels with light strips | space and the alien pack |
+| Cut ice | glacier |
+
+Floors are laid in stretches, not on the kitchen's grid: long boards cut to random
+lengths, flagstones of uneven width, one glazed floor with diamond inlays, metal deck
+plates with light strips, ice with cracks and frost, packed earth with worn patches. The
+far run of cabinets has a tiled splashback wall behind it, open where the pass is. The
+place uses Roblox's Future lighting and real materials (wood, slate, marble, metal, ice).
 
 ### The finishing flourish
 

@@ -278,6 +278,7 @@ local function snapshot(name, extras, sceneOf)
 	local late = string.find(name, "^perks") ~= nil
 		or string.find(name, "^tutorial") ~= nil
 		or name == "music"
+		or name == "waiting"
 	if (SHOT_PASS == 1 and late) or (SHOT_PASS == 2 and not late) then
 		return
 	end
@@ -500,6 +501,33 @@ end
 -- 1. Lobby -------------------------------------------------------------------------------
 fakeParty(ME)
 task.wait(0.2)
+
+-- 1-. Waiting for players: a kitchen server holds the lead until its party has landed
+do
+	local Waiting = require(Client.Controllers.Waiting)
+	local screen = Waiting.view()
+	check("no waiting screen once the party is together", not screen.root.Visible)
+	roundState:SetAttribute("Expected", HttpService:JSONEncode({ ME, BISCUIT, 77 }))
+	roundState:SetAttribute("Leader", 0)
+	roundState:SetAttribute("Gathering", true)
+	task.wait(0.2)
+	check("waiting screen shows while the party gathers", screen.root.Visible and screen.shown)
+	check("the kitchen behind it is blurred", Waiting.blur().Size > 10, Waiting.blur().Size)
+	check("it counts who is here", screen.count.Text == "2 of 3 chefs here", screen.count.Text)
+	check("a face for each chef", screen.faces[3].root.Visible and not screen.faces[4].root.Visible)
+	check(
+		"arrived chefs are ticked",
+		screen.faces[1].tick.Visible and not screen.faces[3].tick.Visible
+	)
+	check("it names the kitchen", screen.kitchen.Text == State.level().name, screen.kitchen.Text)
+	snapshot("waiting", nil, "lobby")
+	roundState:SetAttribute("Gathering", false)
+	fakeParty(ME)
+	task.wait(0.2)
+	check("it lifts when everyone has arrived", not screen.root.Visible)
+	check("and the blur clears", Waiting.blur().Size == 0, Waiting.blur().Size)
+	table.insert(out.steps, "waiting ok")
+end
 
 -- 1a. The shop: coins arrive, a boost is bought with them and switched on for the round
 do
@@ -1097,9 +1125,8 @@ do
 	)
 	check("buttons unlocked", resultsView.retry.root.Active == true)
 	check(
-		"the button says Next",
-		resultsView.retry.label.Text == "Next!",
-		resultsView.retry.label.Text
+		"the buttons say Next and Retry",
+		resultsView.next.label.Text == "Next!" and resultsView.retry.label.Text == "Retry"
 	)
 	-- coins: the score and the stars, times the VIP pass
 	local data = State.results()

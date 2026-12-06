@@ -195,8 +195,11 @@ function Menus.init()
 	lobby = lobbyView
 
 	local resultsView = ResultsView.build(gui, {
-		onRetry = function()
+		onNext = function()
 			proceed("next")
+		end,
+		onRetry = function()
+			proceed("retry")
 		end,
 		onLobby = function()
 			proceed("lobby")
@@ -308,6 +311,9 @@ function Menus.start()
 		end)
 		bindPad("OrderUpPadRetry", Enum.KeyCode.ButtonY, "results", function()
 			proceed("next")
+		end)
+		bindPad("OrderUpPadAgain", Enum.KeyCode.ButtonR1, "results", function()
+			proceed("retry")
 		end)
 		bindPad("OrderUpPadKitchens", Enum.KeyCode.ButtonX, "results", function()
 			proceed("lobby")

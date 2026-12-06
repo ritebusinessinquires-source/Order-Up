@@ -21,7 +21,7 @@ export type Lighting = {
 
 -- How a kitchen is fitted out: what its cabinets and floor are made of.
 export type Cabinet = "drawers" | "doors" | "steel" | "stone" | "planks" | "bamboo" | "pod" | "ice"
-export type Floor = "tile" | "check" | "plank" | "plate" | "stone" | "ice"
+export type Floor = "tile" | "wood" | "plate" | "stone" | "ice" | "dirt"
 export type Style = {
 	cabinet: Cabinet,
 	floor: Floor,
@@ -921,31 +921,31 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 -- Fittings by theme: { cabinet, floor, handle colour? }. Wood and tile where nothing is said.
 local CHROME, IRON, BRASS = rgb(226, 230, 238), rgb(58, 54, 66), rgb(232, 184, 86)
 local STYLES: { [string]: { any } } = {
-	diner = { "doors", "check", CHROME },
-	drivein = { "steel", "check", CHROME },
+	diner = { "doors", "tile", CHROME },
+	drivein = { "steel", "stone", CHROME },
 	bistro = { "drawers", "tile", BRASS },
-	bamboo = { "bamboo", "plank", IRON },
+	bamboo = { "bamboo", "wood", IRON },
 	canteen = { "steel", "tile", CHROME },
-	saloon = { "planks", "plank", IRON },
+	saloon = { "planks", "wood", IRON },
 	grocer = { "drawers", "tile", CHROME },
 	pipes = { "doors", "tile", BRASS },
 	space = { "pod", "plate", rgb(120, 240, 255) },
-	manor = { "drawers", "plank", BRASS },
+	manor = { "drawers", "wood", BRASS },
 	castle = { "stone", "stone", IRON },
 	canyon = { "planks", "stone", IRON },
-	beach = { "planks", "plank", CHROME },
-	market = { "bamboo", "plank", BRASS },
+	beach = { "planks", "wood", CHROME },
+	market = { "bamboo", "wood", BRASS },
 	glacier = { "ice", "ice", CHROME },
 	volcano = { "stone", "stone", rgb(255, 150, 60) },
-	harbor = { "planks", "plank", BRASS },
-	camp = { "planks", "plank", IRON },
+	harbor = { "planks", "wood", BRASS },
+	camp = { "planks", "dirt", IRON },
 	plaza = { "doors", "tile", CHROME },
 	alien_saucer = { "pod", "plate", rgb(170, 255, 120) },
 	alien_moon = { "pod", "plate", rgb(140, 220, 255) },
 	alien_mothership = { "pod", "plate", rgb(255, 120, 220) },
-	zombie_graveyard = { "stone", "stone", IRON },
+	zombie_graveyard = { "stone", "dirt", IRON },
 	zombie_crypt = { "stone", "stone", rgb(170, 255, 140) },
-	zombie_manor = { "drawers", "plank", BRASS },
+	zombie_manor = { "drawers", "wood", BRASS },
 }
 
 local function shade(color: Color3, amount: number): Color3

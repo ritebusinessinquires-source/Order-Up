@@ -102,6 +102,17 @@ function State.party(): { number }
 	return if typeof(value) == "table" then value else {}
 end
 
+-- Is the kitchen server still waiting for the rest of the party to arrive?
+function State.gathering(): boolean
+	return attribute("Gathering") == true
+end
+
+-- User ids of everyone the party is waiting for (those here and those still on the way).
+function State.expected(): { number }
+	local value = json(folder, "Expected", "Expected")
+	return if typeof(value) == "table" then value else {}
+end
+
 function State.leader(): number
 	local value = attribute("Leader")
 	return if typeof(value) == "number" then value else 0
