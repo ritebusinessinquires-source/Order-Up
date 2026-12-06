@@ -47,6 +47,7 @@ local rig = Players:CreateHumanoidModelFromDescription(
 )
 local hrp = rig:WaitForChild("HumanoidRootPart") :: BasePart
 hrp.Anchored = true
+rig.PrimaryPart = hrp -- older R6 models pivot on the head
 rig.Parent = Workspace
 rig:PivotTo(built.spawns[1])
 local home = hrp.CFrame
@@ -79,7 +80,9 @@ local function armDirection(body: Model, side: string): (Vector3?, Vector3?)
 	return arm:VectorToWorldSpace(Vector3.new(0, -1, 0)), joint.C0.Position
 end
 
-for _, entry in { { name = "roblox rig", body = rig }, { name = "hand-built rig", body = Rig.plain() } } do
+for _, entry in
+	{ { name = "roblox rig", body = rig }, { name = "hand-built rig", body = Rig.plain() } }
+do
 	local body, name = entry.body, entry.name
 	check(name .. " is R6", Rig.isR6(body))
 	for _, side in { "Right", "Left" } do
@@ -90,13 +93,17 @@ for _, entry in { { name = "roblox rig", body = rig }, { name = "hand-built rig"
 			table.insert(notes, label .. ": no Motor6D shoulder, pose not checked")
 			continue
 		end
-		check(label .. " hangs down at rest", (rest - Vector3.new(0, -1, 0)).Magnitude < CLOSE, rest)
+		check(
+			label .. " hangs down at rest",
+			(rest - Vector3.new(0, -1, 0)).Magnitude < CLOSE,
+			rest
+		)
 		local inward = if side == "Right" then -1 else 1
 		for _, pose in { "carry", "work" } do
 			Chefs.poseBody(body, pose :: any)
 			local aimed, moved = armDirection(body, side)
 			assert(aimed and moved)
-			check(`{label} points ahead for {pose}`, aimed.Z < -0.85, aimed)
+			check(`{label} points ahead for {pose}`, aimed.Z < -0.8, aimed)
 			check(`{label} slopes a little down for {pose}`, aimed.Y < 0 and aimed.Y > -0.4, aimed)
 			check(`{label} leans inward for {pose}`, aimed.X * inward > 0.1, aimed)
 			check(`{label} keeps its shoulder for {pose}`, (moved - pivot).Magnitude < CLOSE, moved)

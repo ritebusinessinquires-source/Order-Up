@@ -115,22 +115,24 @@ local function usePortals(loaded: Loaded, userId: number, root: BasePart): boole
 	return true
 end
 
--- The drawbridge is going up: anyone still on it is set down at the nearer end.
-local function clearBridge(loaded: Loaded, root: BasePart): boolean
+-- The floor marked `mark` on the map is about to stop being floor (the drawbridge is
+-- going up, a door is swinging shut): anyone standing on it is set down on the nearest
+-- ordinary floor beside it.
+local function clearCells(loaded: Loaded, root: BasePart, mark: string, cells: { Grid.Cell }): boolean
 	local parsed = loaded.built.parsed
 	local pos = root.Position
 	local cell = Config.CELL
 	local x = math.floor(pos.X / cell + (parsed.width - 1) / 2 + 0.5)
 	local z = math.floor(pos.Z / cell + (parsed.height - 1) / 2 + 0.5)
-	if Grid.charAt(parsed, x, z) ~= "=" then
+	if Grid.charAt(parsed, x, z) ~= mark then
 		return false
 	end
 	local best: Grid.Cell? = nil
 	local bestDistance = math.huge
-	for _, deck in parsed.bridge do
+	for _, from in cells do
 		for _, o in Grid.OFFSET do
-			local nx, nz = deck.x + o.x, deck.z + o.z
-			if Grid.isFloor(parsed, nx, nz) and Grid.charAt(parsed, nx, nz) ~= "=" then
+			local nx, nz = from.x + o.x, from.z + o.z
+			if Grid.isFloor(parsed, nx, nz) and Grid.charAt(parsed, nx, nz) ~= mark then
 				local distance = (Grid.cellToWorld(parsed, nx, nz) - pos).Magnitude
 				if distance < bestDistance then
 					best, bestDistance = { x = nx, z = nz }, distance
@@ -143,6 +145,27 @@ local function clearBridge(loaded: Loaded, root: BasePart): boolean
 	end
 	moveTo(root, parsed, best.x, best.z)
 	return true
+end
+
+local function clearBridge(loaded: Loaded, root: BasePart): boolean
+	return clearCells(loaded, root, "=", loaded.built.parsed.bridge)
+end
+
+local GATE_MARK = { "[", "]" }
+
+-- Whatever the twist just shut, nobody is left standing in it.
+local function clearShut(loaded: Loaded, root: BasePart, state: Types.TwistState)
+	local parsed = loaded.built.parsed
+	if not state.bridgeOpen then
+		clearBridge(loaded, root)
+	end
+	if state.openGate ~= 0 then
+		for _, gate in parsed.gates do
+			if gate.group ~= state.openGate then
+				clearCells(loaded, root, GATE_MARK[gate.group], { { x = gate.x, z = gate.z } })
+			end
+		end
+	end
 end
 
 -- A little light of their own, for kitchens where the lights go out.
@@ -320,11 +343,11 @@ function Kitchen.load(level: Types.LevelDef)
 		end,
 		twist = function(state)
 			local loaded = current
-			if loaded and not state.bridgeOpen then
+			if loaded and (not state.bridgeOpen or state.openGate ~= 0) then
 				for _, player in Chefs.list() do
 					local root = rootOf(player)
 					if root then
-						clearBridge(loaded, root)
+						clearShut(loaded, root, state)
 					end
 				end
 			end

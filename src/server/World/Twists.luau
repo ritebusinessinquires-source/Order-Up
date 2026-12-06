@@ -1,7 +1,9 @@
 --!strict
--- The moving parts of a kitchen's twist: the drawbridge, portal pads, serving-window
--- shutters, belt arrows and the lights. `build` adds them to a kitchen; `apply` puts them
--- in the state the rules say they are in (see Levels.twistState).
+-- The moving parts of a kitchen's twist: the drawbridge, portal pads, the shutters, lamps
+-- and glass cases over stations that shut, swing doors, stove flares, belt arrows, the
+-- lights, and whatever turns up to warn of a haunting or a raid. `build` adds them to a
+-- kitchen; `apply` puts them in the state the rules say they are in (see
+-- Levels.twistState).
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,12 +27,32 @@ export type Rig = {
 	deckWalk: { BasePart }, -- ... and what you stand on
 	gates: { BasePart }, -- walls across the bridge ends while it is closed
 	gateBars: { BasePart }, -- ... and what you see of them
-	lamps: { [number]: { BasePart } }, -- serving-window lamps, by window group
-	shutters: { [number]: { BasePart } },
-	passes: { [number]: { Model } }, -- the pass stations behind each window
+	covers: { Cover }, -- stations that shut: serving windows, pantries, counters, the sink
+	doors: { Door }, -- doorways that take turns
+	flares: { BasePart }, -- rings of flame round the stoves while they run hot
+	flareLights: { PointLight },
+	omens: { [BasePart]: number }, -- what shows up as a warning, and how solid it gets
 	arrows: { [BasePart]: CFrame }, -- belt arrows and the way they point going forwards
 	tweens: { Tween },
 	state: Types.TwistState?,
+}
+
+-- Something over a station that shuts it. The client reads the station's "Open"
+-- attribute to say so before a chef tries.
+type Cover = {
+	station: Model,
+	of: "pass" | "crate" | "counter" | "sink",
+	group: number,
+	lamp: BasePart?,
+	parts: { [BasePart]: number }, -- what is in the way while it is shut, and how solid
+	water: BasePart?, -- sinks: what drains away
+}
+
+type Door = {
+	group: number,
+	wall: BasePart, -- stops chefs while it is shut
+	leaves: { BasePart }, -- what you see of it
+	lamp: BasePart,
 }
 
 local CELL = Config.CELL
@@ -198,51 +220,258 @@ local function buildPortals(model: Model, parsed: Grid.Parsed)
 	portals.Parent = model
 end
 
--- Serving windows ------------------------------------------------------------------------
+-- Stations that shut --------------------------------------------------------------------
 
-local function buildWindows(rig: Rig, parsed: Grid.Parsed, stations: { [number]: Model })
+local SHUTTER = rgb(70, 62, 92)
+local SLAT = rgb(104, 96, 130)
+local GLASS = rgb(196, 232, 255)
+
+local function lampOn(station: Model, at: CFrame, pole: number): BasePart
+	local lamp = Kit.ball(station, 0.9, at, OPEN_LAMP, {
+		material = Enum.Material.Neon,
+		shadow = false,
+		name = "WindowLamp",
+	})
+	Kit.cyl(station, 0.3, pole, at * CFrame.new(0, -pole / 2 - 0.3, 0), Palette.ui.ink)
+	return lamp
+end
+
+-- A roller shutter lying over the station at height `y`.
+local function shutterOn(cover: Cover, origin: CFrame, y: number)
+	local station = cover.station
+	local shutter = Kit.block(
+		station,
+		V3(3.7, 0.22, 3.7),
+		origin * CFrame.new(0, y, 0),
+		SHUTTER,
+		{ name = "Shutter", shadow = false }
+	)
+	shutter.Transparency = 1
+	cover.parts[shutter] = 0
+	for _, x in { -1.1, 0, 1.1 } do
+		local slat = Kit.block(
+			station,
+			V3(0.14, 0.26, 3.7),
+			origin * CFrame.new(x, y + 0.01, 0),
+			SLAT,
+			{ name = "ShutterSlat", shadow = false }
+		)
+		slat.Transparency = 1
+		cover.parts[slat] = 0
+	end
+end
+
+local function buildCovers(
+	rig: Rig,
+	parsed: Grid.Parsed,
+	stations: { [number]: Model },
+	of: "pass" | "crate" | "counter" | "sink"
+)
 	for _, cell in parsed.stations do
 		local station = stations[cell.id]
 		local hit = station and station.PrimaryPart
-		if cell.kind ~= "pass" or not station or not hit then
+		if cell.kind ~= of or not cell.reachable or not station or not hit then
 			continue
 		end
 		local origin = hit.CFrame * CFrame.new(0, -H / 2, 0)
-		local group = cell.group
-		rig.lamps[group] = rig.lamps[group] or {}
-		rig.shutters[group] = rig.shutters[group] or {}
-		rig.passes[group] = rig.passes[group] or {}
-		table.insert(rig.passes[group], station)
+		local cover: Cover =
+			{ station = station, of = of, group = cell.group, lamp = nil, parts = {}, water = nil }
+		if of == "pass" then
+			cover.lamp = lampOn(station, origin * CFrame.new(-1.2, H + 1.5, -1.3), 1.2)
+			shutterOn(cover, origin, H + 0.16)
+		elseif of == "crate" then
+			-- (above the crate and what is piled in it)
+			cover.lamp = lampOn(station, origin * CFrame.new(-1.3, H + 2.4, -1.3), 1.9)
+			shutterOn(cover, origin, H + 1.5)
+		elseif of == "sink" then
+			cover.lamp = lampOn(station, origin * CFrame.new(1.3, H + 1.5, -1.3), 1.2)
+			local water = station:FindFirstChild("Water")
+			if water and water:IsA("BasePart") then
+				cover.water = water
+			end
+		else
+			-- a glass case: what is under it can be seen, and not touched
+			local case = Kit.block(
+				station,
+				V3(3.6, 2.5, 3.6),
+				origin * CFrame.new(0, H + 1.25, 0),
+				GLASS,
+				{ name = "Case", shadow = false }
+			)
+			case.Transparency = 1
+			cover.parts[case] = 0.55
+			local lid = Kit.block(
+				station,
+				V3(3.74, 0.22, 3.74),
+				origin * CFrame.new(0, H + 2.6, 0),
+				SHUTTER,
+				{ name = "CaseLid", shadow = false }
+			)
+			lid.Transparency = 1
+			cover.parts[lid] = 0
+		end
+		table.insert(rig.covers, cover)
+	end
+end
 
-		local lamp = Kit.ball(station, 0.9, origin * CFrame.new(-1.2, H + 1.5, -1.3), OPEN_LAMP, {
+local function isOpen(cover: Cover, state: Types.TwistState): boolean
+	if cover.of == "pass" then
+		return state.openGroup == 0 or state.openGroup == cover.group
+	elseif cover.of == "crate" then
+		return state.openCrates == 0 or state.openCrates == cover.group
+	elseif cover.of == "sink" then
+		return state.water
+	end
+	return not state.lids
+end
+
+-- Swing doors ------------------------------------------------------------------------------
+
+local function buildDoors(rig: Rig, model: Model, parsed: Grid.Parsed)
+	if #parsed.gates == 0 then
+		return
+	end
+	local doors = Instance.new("Model")
+	doors.Name = "Doors"
+	for _, gate in parsed.gates do
+		local pos = Grid.cellToWorld(parsed, gate.x, gate.z)
+		-- the door stands across the way through
+		local through = if Grid.isFloor(parsed, gate.x - 1, gate.z)
+				or Grid.isFloor(parsed, gate.x + 1, gate.z)
+			then V3(1, 0, 0)
+			else V3(0, 0, 1)
+		local frame = CFrame.lookAt(pos, pos + through)
+		local wall = Props.solid(doors, V3(CELL, 18, 1.2), frame * CFrame.new(0, 8, 0), "Door")
+		local leaves: { BasePart } = {}
+		for _, side in { -1, 1 } do
+			local leaf = Kit.mesh(
+				doors,
+				"RoundBox",
+				V3(CELL / 2 - 0.12, 2.5, 0.4),
+				frame * CFrame.new(side * CELL / 4, 1.9, 0),
+				rig.theme.accent,
+				{ name = "Leaf", shadow = false }
+			)
+			table.insert(leaves, leaf)
+			-- the posts and the beam stay put
+			Kit.mesh(
+				doors,
+				"SoftCyl",
+				V3(0.5, H + 1.7, 0.5),
+				frame * CFrame.new(side * (CELL / 2 - 0.1), (H + 1.7) / 2, 0),
+				rig.theme.rail
+			)
+		end
+		Kit.mesh(
+			doors,
+			"RoundBox",
+			V3(CELL + 0.5, 0.5, 0.6),
+			frame * CFrame.new(0, H + 1.8, 0),
+			rig.theme.rail
+		)
+		local lamp = Kit.ball(doors, 0.9, frame * CFrame.new(0, H + 2.4, 0), OPEN_LAMP, {
 			material = Enum.Material.Neon,
 			shadow = false,
-			name = "WindowLamp",
+			name = "DoorLamp",
 		})
-		Kit.cyl(station, 0.3, 1.2, origin * CFrame.new(-1.2, H + 0.6, -1.3), Palette.ui.ink)
-		table.insert(rig.lamps[group], lamp)
+		table.insert(rig.doors, { group = gate.group, wall = wall, leaves = leaves, lamp = lamp })
+	end
+	doors.Parent = model
+end
 
-		local shutter = Kit.block(
-			station,
-			V3(3.7, 0.22, 3.7),
-			origin * CFrame.new(0, H + 0.16, 0),
-			rgb(70, 62, 92),
-			{ name = "Shutter", shadow = false }
-		)
-		shutter.Transparency = 1
-		table.insert(rig.shutters[group], shutter)
-		for _, x in { -1.1, 0, 1.1 } do
-			local slat = Kit.block(
+-- Flares, ghosts and raccoons ----------------------------------------------------------------
+
+local function buildFlares(rig: Rig, parsed: Grid.Parsed, stations: { [number]: Model })
+	for _, cell in parsed.stations do
+		local station = stations[cell.id]
+		local hit = station and station.PrimaryPart
+		if hit and station and (cell.kind == "grill" or cell.kind == "pot") then
+			local origin = hit.CFrame * CFrame.new(0, -H / 2, 0)
+			local ring = Kit.mesh(
 				station,
-				V3(0.14, 0.26, 3.7),
-				origin * CFrame.new(x, H + 0.17, 0),
-				rgb(104, 96, 130),
-				{ name = "ShutterSlat", shadow = false }
+				"Torus",
+				V3(3.7, 0.4, 3.7),
+				origin * CFrame.new(0, H + 0.12, 0),
+				Palette.food.ember,
+				{ material = Enum.Material.Neon, shadow = false, name = "Flare" }
 			)
-			slat.Transparency = 1
-			table.insert(rig.shutters[group], slat)
+			ring.Transparency = 1
+			table.insert(rig.flares, ring)
+			local light = Kit.light(hit, rgb(255, 120, 50), 0, 12)
+			light.Name = "FlareGlow"
+			table.insert(rig.flareLights, light)
 		end
 	end
+end
+
+-- Something that fades in as a warning and out again afterwards.
+local function omen(rig: Rig, part: BasePart, solidity: number)
+	part.Transparency = 1
+	rig.omens[part] = solidity
+end
+
+-- Little ghosts hanging over the counters while the poltergeist winds up.
+local function buildGhosts(rig: Rig, model: Model, parsed: Grid.Parsed)
+	local ghosts = Instance.new("Model")
+	ghosts.Name = "Ghosts"
+	local counters: { Grid.StationCell } = {}
+	for _, cell in parsed.stations do
+		local inside = cell.z > 0 and cell.z < parsed.height - 1
+		if cell.kind == "counter" and cell.reachable and inside then
+			table.insert(counters, cell)
+		end
+	end
+	local want = math.min(5, #counters)
+	local pale = rgb(196, 255, 214)
+	local glow: Kit.Options = { material = Enum.Material.Neon, shadow = false, name = "Ghost" }
+	for index = 1, want do
+		local cell = counters[math.floor((index - 0.5) * #counters / want) + 1]
+		local at = CFrame.new(Grid.cellToWorld(parsed, cell.x, cell.z) + V3(0, H + 4.2, 0))
+		omen(rig, Kit.ball(ghosts, 1.7, at, pale, glow), 0.3)
+		local tail = at * CFrame.new(0, -1.0, 0) * CFrame.Angles(math.rad(180), 0, 0)
+		omen(rig, Kit.mesh(ghosts, "Cone", V3(1.5, 1.6, 1.5), tail, pale, glow), 0.45)
+		for _, side in { -1, 1 } do
+			-- (eyes on the camera's side)
+			local eye = at * CFrame.new(side * 0.34, 0.12, 0.74)
+			omen(rig, Kit.ball(ghosts, 0.3, eye, Palette.ui.ink, { shadow = false }), 0)
+		end
+	end
+	ghosts.Parent = model
+end
+
+-- Raccoons peering over the far worktop while a raid is on its way.
+local function buildRaccoons(rig: Rig, model: Model, parsed: Grid.Parsed)
+	local raccoons = Instance.new("Model")
+	raccoons.Name = "Raccoons"
+	local spots: { number } = {}
+	for x = 1, parsed.width - 2 do
+		local clear = true
+		for dx = -1, 1 do
+			local near = Grid.stationAt(parsed, x + dx, 0)
+			clear = clear and near ~= nil and near.kind ~= "pass"
+		end
+		if clear then
+			table.insert(spots, x)
+		end
+	end
+	local want = math.min(4, #spots)
+	local fur, mask = rgb(126, 124, 138), rgb(52, 48, 62)
+	local plain: Kit.Options = { shadow = false, name = "Raccoon" }
+	local bright: Kit.Options = { material = Enum.Material.Neon, shadow = false, name = "RaccoonEye" }
+	for index = 1, want do
+		local x = spots[math.floor((index - 0.5) * #spots / want) + 1]
+		local at = CFrame.new(Grid.cellToWorld(parsed, x, 0) + V3(0, H + 0.9, -CELL / 2 - 1.2))
+		omen(rig, Kit.ball(raccoons, 2.1, at, fur, plain), 0)
+		omen(rig, Kit.ball(raccoons, 2.6, at * CFrame.new(0, -2.1, -0.3), fur, plain), 0)
+		local band = at * CFrame.new(0, 0.2, 0.9)
+		omen(rig, Kit.block(raccoons, V3(1.9, 0.5, 0.3), band, mask, plain), 0)
+		for _, side in { -1, 1 } do
+			omen(rig, Kit.ball(raccoons, 0.7, at * CFrame.new(side * 0.75, 1.0, 0), fur, plain), 0)
+			local eye = at * CFrame.new(side * 0.45, 0.22, 1.02)
+			omen(rig, Kit.ball(raccoons, 0.34, eye, rgb(255, 226, 96), bright), 0)
+		end
+	end
+	raccoons.Parent = model
 end
 
 -- Public -------------------------------------------------------------------------------
@@ -261,19 +490,34 @@ function Twists.build(
 		deckWalk = {},
 		gates = {},
 		gateBars = {},
-		lamps = {},
-		shutters = {},
-		passes = {},
+		covers = {},
+		doors = {},
+		flares = {},
+		flareLights = {},
+		omens = {},
 		arrows = {},
 		tweens = {},
 		state = nil,
 	}
 	buildBridge(rig, model, parsed)
 	buildPortals(model, parsed)
+	buildDoors(rig, model, parsed)
 
 	local kind = if level.twist then level.twist.kind else nil
 	if kind == "windows" then
-		buildWindows(rig, parsed, stations)
+		buildCovers(rig, parsed, stations, "pass")
+	elseif kind == "pantry" then
+		buildCovers(rig, parsed, stations, "crate")
+	elseif kind == "pressure" then
+		buildCovers(rig, parsed, stations, "sink")
+	elseif kind == "lids" then
+		buildCovers(rig, parsed, stations, "counter")
+	elseif kind == "flare" then
+		buildFlares(rig, parsed, stations)
+	elseif kind == "haunt" then
+		buildGhosts(rig, model, parsed)
+	elseif kind == "raid" then
+		buildRaccoons(rig, model, parsed)
 	elseif kind == "reverse" then
 		for _, cell in parsed.stations do
 			local station = stations[cell.id]
@@ -337,19 +581,44 @@ function Twists.apply(rig: Rig, state: Types.TwistState, instant: boolean)
 		fade(rig, part, if open then 1 else 0, instant)
 	end
 
-	-- serving windows
-	for group, lamps in rig.lamps do
-		local serving = state.openGroup == 0 or state.openGroup == group
-		for _, lamp in lamps do
-			lamp.Color = if serving then OPEN_LAMP else SHUT_LAMP
+	-- serving windows, pantries, covered counters and the sink
+	for _, cover in rig.covers do
+		local serving = isOpen(cover, state)
+		if cover.lamp then
+			cover.lamp.Color = if serving then OPEN_LAMP else SHUT_LAMP
 		end
-		for _, part in rig.shutters[group] do
-			fade(rig, part, if serving then 1 else 0, instant)
+		for part, solidity in cover.parts do
+			fade(rig, part, if serving then 1 else solidity, instant)
+		end
+		if cover.water then
+			fade(rig, cover.water, if serving then 0.2 else 1, instant)
 		end
 		-- the client reads this to say "Closed" before a chef tries
-		for _, station in rig.passes[group] do
-			station:SetAttribute("Open", serving)
+		cover.station:SetAttribute("Open", serving)
+	end
+
+	-- swing doors
+	for _, door in rig.doors do
+		local open = state.openGate == 0 or state.openGate == door.group
+		door.wall.CanCollide = not open
+		door.lamp.Color = if open then OPEN_LAMP else SHUT_LAMP
+		for _, leaf in door.leaves do
+			fade(rig, leaf, if open then 1 else 0, instant)
 		end
+	end
+
+	-- stoves running hot
+	local hot = state.heat > 1
+	for _, ring in rig.flares do
+		fade(rig, ring, if hot then 0.1 else 1, instant)
+	end
+	for _, light in rig.flareLights do
+		light.Brightness = if hot then 1.8 else 0
+	end
+
+	-- ghosts and raccoons show themselves while they are on their way
+	for part, solidity in rig.omens do
+		fade(rig, part, if state.warning then solidity else 1, instant)
 	end
 
 	-- belts

@@ -198,7 +198,8 @@ src/server             init.server.luau - the only Script
                        View (Sim -> Instances)
   Hub/                 QueueBook (pure rules for the plaza's queues)
   Shop/                Ledger (pure rules for wallets, receipts and payouts)
-  World/               builders: kitchens, the plaza, stations, food, scenery, twists, lighting
+  World/               builders: kitchens, the plaza, stations, food, scenery, twists, lighting,
+                       Rig (the R6 body every chef spawns in)
   Systems/             Round, Kitchen (remote handlers), Chefs, Data (best scores),
                        Wallet (coins and boosts), Shop (purchases, passes, boosts), Party, Hub
   Mode.luau            which kind of server this is: "hub" (plaza) or "party" (kitchen)
@@ -216,6 +217,37 @@ The server owns all state. `Sim` is a plain-Luau model of the kitchen with no Ro
 dependencies; `View` mirrors it into Instances. Clients learn about the world through
 attributes (round state, stations, items) and a handful of remotes, and only ever send
 requests ("grab at station 12"), which the server validates and rate limits.
+
+### Characters are R6
+
+Every chef is a classic six-part R6 body (Head, Torso, two arms, two legs) wearing their
+own avatar's colours, clothes and accessories, in the plaza and in the kitchens. The
+experience's avatar-type setting is not relied on, because it lives in Roblox's game
+settings and not in this repository. The place enforces it itself:
+
+- `default.project.json` turns `Players.CharacterAutoLoads` off, so the engine never
+  spawns a body on its own, and turns `StarterPlayer.LoadCharacterAppearance` off. It
+  also sets the hidden `StarterPlayer.GameSettingsAvatar` to `R6`, which is where Studio
+  keeps the setting in a place file; that is a hint only and nothing depends on it.
+- `World/Rig` builds one R6 body at start-up
+  (`Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R6)`)
+  and parents it to `StarterPlayer` as `StarterCharacter`, the model the engine clones
+  for every player. `Player:LoadCharacterAsync()` then spawns it the normal way, so spawn
+  pads, `RespawnLocation`, the default Animate and Health scripts and character sounds
+  all still work.
+- A `StarterCharacter` does not wear the player's avatar, so the server fetches it
+  (`Players:GetHumanoidDescriptionFromUserIdAsync`) and applies it to the R6 body
+  (`Humanoid:ApplyDescriptionAsync`). If Roblox does not answer, the chef plays in plain
+  chef's whites; if Roblox cannot build the body either, a hand-built R6 is used.
+- After every spawn the server checks the body really is R6. If it is not, it builds that
+  player's R6 body directly and assigns it as their `Character`.
+- `Systems/Chefs` owns respawning: on join, a second (`Players.RespawnTime`) after a
+  death, straight away after a fall out of the kitchen, and as a safety net whenever a
+  chef has had no living body for a few seconds.
+
+The arm poses (carrying, working), the chef hat, the seat ring and the carry point are
+written for R6 sizes: root part and torso 2 x 2 x 1 centred 3 studs above the floor,
+2 stud legs with a hip height of 0, shoulders half a stud above the torso's centre.
 
 One place serves both kinds of server. A public server is the plaza; a reserved server
 (opened by a queue) is a kitchen. In Studio, where teleports are not available, a launch
@@ -273,7 +305,7 @@ These run inside the saved place through Luau Execution, so save first.
 | Script | What it does |
 | --- | --- |
 | `tests/engine/world.luau` | Builds every kitchen, cooks and plates a dish through the real Sim + View, burns one (so a burner is alight and the extinguisher is out), checks nothing is left floating or unanchored. |
-| `tests/engine/carry.luau` | Gives one chef a stand-in body and checks carrying: the weld, grabbing an item mid-slide on a belt, losing and regaining the body, and rebuilding an item the engine destroyed. |
+| `tests/engine/carry.luau` | Gives one chef a stand-in R6 body, checks its size and that the carry and work poses aim the arms (on Roblox's R6 and on the hand-built spare), then checks carrying: the weld, grabbing an item mid-slide on a belt, losing and regaining the body, and rebuilding an item the engine destroyed. |
 | `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen, with each kitchen's twist running. |
 | `tests/engine/shop.luau` | Drives the shop with in-memory wallets: receipts (twice, unknown, malformed, during an outage, for a chef who has left), buying and arming boosts, a boost that lands mid-round or has to be refunded, pass perks, payouts. |
@@ -283,7 +315,8 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks plaza → queue → shop → kitchen picker → countdown → service → results → plaza, then carries a stack of dirty plates, lets a pot catch fire and puts it out, and walks up to the gadgets locked and owned, failing on any logged error. |
 
 A Luau Execution session has no players, no rendering and no physics stepping, so these
-do not cover real input (which key is which), character physics (sliding on ice or a
+do not cover spawning (that a joining player gets an R6 body in their own avatar, with
+the default animations, and gets a new one after dying), real input (which key is which), character physics (sliding on ice or a
 leaning deck, portals, the drawbridge), particles (flames and smoke are only checked to
 be switched on), DataStore saves, teleports, reserved servers, the MemoryStore party
 hand-off, friend checks or how things look. They also cannot buy anything: Roblox's

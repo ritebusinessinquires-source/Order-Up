@@ -127,6 +127,7 @@ end
 rig.Name = "FakeChef"
 local rigRoot = rig:FindFirstChild("HumanoidRootPart")
 rigRoot.Anchored = true
+rig.PrimaryPart = rigRoot -- older R6 models pivot on the head
 rig.Parent = Workspace
 
 local camera = Instance.new("Camera")
