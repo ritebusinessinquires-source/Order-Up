@@ -167,6 +167,21 @@ function State.passes(): { [string]: boolean }
 	return set("Passes")
 end
 
+-- The DLC packs this party holds between its chefs (pass keys): one owner opens a pack's
+-- kitchens for everybody. Decided and published by the server.
+function State.packs(): { [string]: boolean }
+	local out: { [string]: boolean } = {}
+	local value = json(folder, "Packs", "Packs")
+	if typeof(value) == "table" then
+		for _, key in value :: { unknown } do
+			if typeof(key) == "string" then
+				out[key] = true
+			end
+		end
+	end
+	return out
+end
+
 -- Coins this player took home from the round just finished.
 function State.earned(): number
 	local value = Local.attributes():GetAttribute("Earned")

@@ -171,7 +171,9 @@ local function fetchPrices()
 		prices[product.id] = livePrice(product.id, Enum.InfoType.Product)
 	end
 	for _, pass in Store.passes do
-		prices[pass.id] = livePrice(pass.id, Enum.InfoType.GamePass)
+		if pass.id > 0 then -- (not on sale yet otherwise: there is nothing to ask about)
+			prices[pass.id] = livePrice(pass.id, Enum.InfoType.GamePass)
+		end
 	end
 	refresh()
 end
@@ -188,7 +190,9 @@ function Shop.init()
 			prompt("product", product.id)
 		end,
 		onBuyPass = function(pass)
-			prompt("pass", pass.id)
+			if pass.id > 0 then
+				prompt("pass", pass.id)
+			end
 		end,
 	})
 	view = shop

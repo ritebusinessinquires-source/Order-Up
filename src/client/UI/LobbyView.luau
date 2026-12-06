@@ -1,7 +1,8 @@
 --!strict
 -- The between-rounds panel, docked along the bottom so the practice kitchen stays in
--- view. Three columns: the kitchens as a list, one tab per group of six; the picked
--- kitchen in detail (its picture, twist, how hard it is, the menu, your best result); and
+-- view. Three columns: the kitchens as a list, one tab per group (the three streets of
+-- six, then a DLC pack's three, padlocked until somebody in the party owns the pack); the
+-- picked kitchen in detail (its picture, twist, how hard it is, the menu, your best result); and
 -- the party as player icons, a crown over whoever leads. Only the leader picks and starts.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,6 +27,8 @@ local LIST_X = 18
 local LIST_WIDTH = 420
 local ROW_HEIGHT = 33
 local ROW_GAP = 3
+local TAB_GAP = 5
+local TAB_PAD = 16 -- room in a tab beside its letters
 local DETAIL_X = 452
 local DETAIL_WIDTH = 298
 local PARTY_X = 764
@@ -37,6 +40,8 @@ export type Card = {
 	stars: { ImageLabel },
 	check: Frame,
 	group: number,
+	lock: ImageLabel, -- shown instead of the stars while the kitchen's pack is not owned
+	pack: string?, -- the pass that opens it, for a DLC kitchen
 }
 
 -- One chef of the party: their picture, with a crown over it if they lead.
@@ -50,7 +55,14 @@ export type Row = {
 	shows: number, -- whose picture is loaded
 }
 
-export type Tab = { button: Sticker.Button, page: Frame, color: Color3 }
+export type Tab = {
+	button: Sticker.Button,
+	page: Frame,
+	color: Color3,
+	pack: string?, -- a DLC pack's tab: the pass that opens it
+	lock: ImageLabel?, -- ...its padlock
+	unlock: Sticker.Button?, -- ...and the button under its kitchens that offers the pack
+}
 
 export type Detail = {
 	picture: ImageLabel,
@@ -91,6 +103,7 @@ export type Callbacks = {
 	onStart: () -> (),
 	onLeave: () -> (),
 	onBoost: (boostId: string) -> (), -- a tap on a boost switch
+	onUnlock: (pack: string) -> (), -- a tap on a locked pack's "get it" button
 }
 
 export type Member = {
@@ -113,6 +126,7 @@ export type Model = {
 	twist: string, -- the picked kitchen's twist in a sentence, "" if it has none
 	boosts: { [string]: number }, -- boosts this player owns
 	armed: { [string]: boolean }, -- boosts this player has switched on for the next round
+	packs: { [string]: boolean }, -- DLC packs somebody in the party owns
 }
 
 -- Points a picture at a kitchen's cell of the preview sheet; its colours until that loads.
@@ -224,6 +238,15 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 		})
 	end
 
+	-- a pack's kitchen nobody here may play yet
+	local lock = Sticker.icon(face, "lock", {
+		name = "Lock",
+		size = UDim2.fromOffset(22, 22),
+		position = UDim2.fromOffset(316, 4),
+		z = 5,
+		visible = false,
+	})
+
 	-- "this one" marker
 	local check = Sticker.frame(face, {
 		name = "Check",
@@ -244,7 +267,14 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 		z = 7,
 	})
 
-	return { button = button, stars = stars, check = check, group = level.group }
+	return {
+		button = button,
+		stars = stars,
+		check = check,
+		group = level.group,
+		lock = lock,
+		pack = Levels.packOf(level),
+	}
 end
 
 -- A king's crown out of plain frames: three points behind a jewelled band.
@@ -550,15 +580,22 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 	local view: View
 	local tabs: { Tab } = {}
 	local cards: { [string]: Card } = {}
+	-- (tabs carry the groups' short names and share the row by how long those are)
 	local count = math.max(1, #Levels.groups)
-	local tabWidth = (LIST_WIDTH - (count - 1) * 6) / count
+	local letters = 0
+	for _, group in Levels.groups do
+		letters += #group.tab
+	end
+	local perLetter = (LIST_WIDTH - (count - 1) * TAB_GAP - count * TAB_PAD) / math.max(1, letters)
+	local tabX = LIST_X
 	for index, group in Levels.groups do
+		local tabWidth = math.floor(TAB_PAD + #group.tab * perLetter)
 		local button = Sticker.button(face, {
 			name = "Group" .. index,
 			size = UDim2.fromOffset(tabWidth, 30),
-			position = UDim2.fromOffset(LIST_X + (index - 1) * (tabWidth + 6), 8),
+			position = UDim2.fromOffset(tabX, 8),
 			color = UI.paperShade,
-			text = group.name,
+			text = group.tab,
 			textSize = 13,
 			radius = 10,
 			depth = 4,
@@ -587,7 +624,50 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		for _, level in kitchens do
 			cards[level.id] = levelRow(page, level, callbacks)
 		end
-		tabs[index] = { button = button, page = page, color = group.color }
+		tabX += tabWidth + TAB_GAP
+
+		-- a DLC pack: a padlock on the tab's corner, and under its kitchens a way to get it
+		local pack = group.pack
+		local lock: ImageLabel? = nil
+		local unlock: Sticker.Button? = nil
+		if pack then
+			lock = Sticker.icon(button.root, "lock", {
+				name = "Lock",
+				size = UDim2.fromOffset(17, 17),
+				position = UDim2.new(1, 3, 0, -6),
+				anchor = Vector2.new(1, 0),
+				z = 6,
+			})
+			local pass = Store.pass(pack)
+			local forSale = pass ~= nil and pass.id > 0
+			local offer = Sticker.button(page, {
+				name = "Unlock",
+				size = UDim2.new(1, -8, 0, 42),
+				color = group.color,
+				icon = "lock",
+				iconSize = 22,
+				text = if forSale then "Get the " .. group.name else "Coming soon",
+				textSize = 17,
+				radius = 12,
+				depth = 4,
+				stroke = 2,
+				order = 99,
+				onActivated = function()
+					callbacks.onUnlock(pack)
+				end,
+			})
+			offer.setEnabled(forSale)
+			unlock = offer
+			page.CanvasSize = UDim2.fromOffset(0, #kitchens * (ROW_HEIGHT + ROW_GAP) + 46)
+		end
+		tabs[index] = {
+			button = button,
+			page = page,
+			color = group.color,
+			pack = pack,
+			lock = lock,
+			unlock = unlock,
+		}
 	end
 	-- what the group is like, between its tab and its kitchens
 	local tagline = Sticker.text(face, {
@@ -754,15 +834,33 @@ function LobbyView.update(view: View, model: Model)
 			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
 		end
 
+		-- a pack's kitchens wear a padlock until somebody in the party owns the pack
+		local locked = card.pack ~= nil and model.packs[card.pack] ~= true
+		card.lock.Visible = locked
+		for _, star in card.stars do
+			star.Visible = not locked
+		end
+		card.button.root:SetAttribute("Locked", locked)
+
 		local picked = model.selected == levelId
 		if picked and not card.check.Visible then
 			Sticker.pop(card.check, 1.6)
 		end
 		card.check.Visible = picked
 		card.button.setColor(
-			if picked then UI.white else UI.paper,
+			if picked then UI.white elseif locked then UI.paperShade else UI.paper,
 			if picked then UI.mintDark else UI.ink
 		)
+	end
+	for _, tab in view.tabs do
+		local owned = tab.pack == nil or model.packs[tab.pack] == true
+		if tab.lock then
+			tab.lock.Visible = not owned
+		end
+		if tab.unlock then
+			tab.unlock.root.Visible = not owned
+		end
+		tab.button.root:SetAttribute("Locked", not owned)
 	end
 
 	view.title.Text = if model.leading

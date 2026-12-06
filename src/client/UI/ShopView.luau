@@ -1,6 +1,6 @@
 --!strict
--- The shop: a wallet chip in the corner that opens a window with three pages. Boosts are
--- bought with coins; coin packs, boost packs and passes with Robux, through Roblox's own
+-- The shop: a wallet chip in the corner that opens a window with five pages. Boosts are
+-- bought with coins; coin packs, boost packs, passes and the DLC packs with Robux, through Roblox's own
 -- purchase prompts. Pure UI: what is owned and what things cost is handed in.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,9 +20,9 @@ ShopView.HEIGHT = 566
 
 local MARGIN = 16
 local PAGE_WIDTH = 860
-local TABS = { "Boosts", "Coins", "Passes", "Gadgets" }
+local TABS = { "Boosts", "Coins", "Passes", "Gadgets", "Packs" }
 
-export type Tab = "Boosts" | "Coins" | "Passes" | "Gadgets"
+export type Tab = "Boosts" | "Coins" | "Passes" | "Gadgets" | "Packs"
 
 export type BoostCard = { buy: Sticker.Button, owned: TextLabel }
 export type ProductCard = { buy: Sticker.Button, value: TextLabel? }
@@ -367,7 +367,8 @@ local function passCard(
 	parent: Instance,
 	pass: Store.Pass,
 	x: number,
-	callbacks: Callbacks
+	callbacks: Callbacks,
+	note: string?
 ): PassCard
 	local _, face = Sticker.card(parent, {
 		name = "Pass_" .. pass.key,
@@ -408,7 +409,7 @@ local function passCard(
 	})
 	Sticker.text(face, {
 		name = "Note",
-		text = "Buy once, keep it",
+		text = note or "Buy once, keep it",
 		size = UDim2.new(1, -20, 0, 20),
 		position = UDim2.fromOffset(10, 250),
 		textSize = 13,
@@ -539,11 +540,11 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 	for index, name in TABS do
 		tabs[name] = Sticker.button(face, {
 			name = "Tab_" .. name,
-			size = UDim2.fromOffset(112, 46),
-			position = UDim2.fromOffset(150 + (index - 1) * 120, 12),
+			size = UDim2.fromOffset(91, 46),
+			position = UDim2.fromOffset(142 + (index - 1) * 97, 12),
 			color = UI.paperShade,
 			text = name,
-			textSize = 19,
+			textSize = 17,
 			radius = 14,
 			depth = 5,
 			z = 4,
@@ -657,9 +658,24 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 	-- Passes -------------------------------------------------------------------------------
 	local passPage = page(face, "Passes", "Passes change every round you play from now on.")
 	local passes: { [string]: PassCard } = {}
-	local plain, special = 0, 0
+	-- DLC packs: each opens a group of kitchens for the whole party of whoever owns it ------
+	local packPage = page(
+		face,
+		"Packs",
+		"A pack adds three kitchens with dishes of their own. One chef with the pack brings the whole party."
+	)
+	local plain, special, extra = 0, 0, 0
 	for _, pass in Store.passes do
-		if gadgetPass[pass.key] then
+		if pass.pack then
+			passes[pass.key] = passCard(
+				packPage,
+				pass,
+				extra * 291,
+				callbacks,
+				"Buy once: your party cooks there too"
+			)
+			extra += 1
+		elseif gadgetPass[pass.key] then
 			passes[pass.key] = passCard(gadgetPage, pass, special * 291, callbacks)
 			special += 1
 		else
@@ -678,7 +694,13 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 		panelScale = panelScale,
 		balance = balance,
 		tabs = tabs,
-		pages = { Boosts = boostPage, Coins = coinPage, Passes = passPage, Gadgets = gadgetPage },
+		pages = {
+			Boosts = boostPage,
+			Coins = coinPage,
+			Passes = passPage,
+			Gadgets = gadgetPage,
+			Packs = packPage,
+		},
 		boosts = boosts,
 		products = products,
 		passes = passes,
@@ -734,9 +756,13 @@ function ShopView.update(view: View, model: Model)
 		local card = view.passes[pass.key]
 		local owned = model.passes[pass.key] == true
 		local price = model.prices[pass.id] or pass.price
-		card.buy.setText(if owned then "Owned" else "R$" .. ShopView.comma(price))
+		-- (a pass that is in the catalogue but not yet on sale has no id)
+		local forSale = pass.id > 0
+		card.buy.setText(
+			if owned then "Owned" elseif forSale then "R$" .. ShopView.comma(price) else "Soon"
+		)
 		card.buy.setColor(if owned then UI.mint else UI.sky)
-		card.buy.setEnabled(not owned)
+		card.buy.setEnabled(forSale and not owned)
 	end
 end
 

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
+local Signal = require(Shared.Util.Signal)
 local Store = require(Shared.Store)
 
 local Server = script.Parent.Parent
@@ -30,6 +31,10 @@ local Kitchen = require(script.Parent.Kitchen)
 local Wallet = require(script.Parent.Wallet)
 
 local Shop = {}
+
+-- Fired when what somebody here owns may have changed: a pass was found, bought or lost,
+-- or a chef came or went. (The DLC packs a party holds follow from this: see Round.)
+Shop.PassesChanged = Signal.new() :: Signal.Signal<>
 
 local PASS_RETRIES = { 3, 8, 20 } -- seconds between attempts when Roblox does not answer
 local REFUND_TRIES = 4 -- a boost that has to be handed back is tried this often
@@ -84,6 +89,7 @@ local function applyPerks(chef: Chef)
 	if holder:IsA("Player") then
 		Chefs.redress(holder)
 	end
+	Shop.PassesChanged:Fire()
 end
 
 local function setPass(chef: Chef, key: string, owns: boolean): boolean
@@ -106,7 +112,11 @@ local function checkPasses(chef: Chef): boolean
 	local answered = true
 	local changed = false
 	for _, pass in Store.passes do
-		local ok, owns = pcall(ask, chef.userId, pass.id)
+		-- (a pass that has not been created on Roblox yet has no id: nobody owns it)
+		local ok, owns = true, false
+		if pass.id > 0 then
+			ok, owns = pcall(ask, chef.userId, pass.id)
+		end
 		if chefs[chef.userId] ~= chef then
 			chef.checking = false
 			return true -- left while Roblox was thinking
@@ -447,6 +457,9 @@ local function join(userId: number, holder: Instance)
 	publishPasses(chef)
 	publishArmed(chef)
 	holder:SetAttribute("Earned", 0)
+	if next(chef.passes) then
+		Shop.PassesChanged:Fire() -- back with a pass bought here earlier
+	end
 	if not holder:IsA("Player") then
 		return
 	end
@@ -466,6 +479,7 @@ local function leave(userId: number)
 	if chefs[userId] then
 		chefs[userId] = nil
 		Kitchen.setChefSpeed(userId, 1)
+		Shop.PassesChanged:Fire()
 	end
 end
 

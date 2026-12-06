@@ -70,7 +70,26 @@ local function scalingNote(chefs: number): string
 	)
 end
 
+-- Opens the purchase prompt for a DLC pack (any chef may buy it: one owner in the party
+-- opens its kitchens for everyone).
+local function unlock(pack: string)
+	Audio.play("locked", 0.04)
+	Shop.offer("pass", pack)
+end
+
 local function pick(levelId: string)
+	local level = Levels.get(levelId)
+	if not level then
+		return
+	end
+	if not Levels.unlocked(level, State.packs()) then
+		-- a pack's kitchen, and nobody here owns the pack: offer it instead of asking
+		local pack = Levels.packOf(level)
+		if pack then
+			unlock(pack)
+		end
+		return
+	end
 	if State.leading() and levelId ~= State.level().id then
 		Net.fire("Pick", levelId)
 	end
@@ -121,6 +140,7 @@ local function refreshLobby()
 		note = scalingNote(math.max(1, #members)),
 		boosts = State.boosts(),
 		armed = State.armed(),
+		packs = State.packs(),
 	})
 end
 
@@ -170,6 +190,7 @@ function Menus.init()
 		onStart = start,
 		onLeave = leave,
 		onBoost = toggleBoost,
+		onUnlock = unlock,
 	})
 	lobby = lobbyView
 
@@ -199,7 +220,7 @@ function Menus.init()
 	State.Changed:Connect(function(name)
 		if name == "Phase" or name == "Results" then
 			refreshPhase()
-		elseif name == "LevelId" then
+		elseif name == "LevelId" or name == "Packs" then
 			refreshLobby()
 		elseif name == "Party" or name == "Leader" then
 			refreshLobby()
@@ -241,7 +262,14 @@ local function stepPick(step: number)
 	if not State.leading() then
 		return
 	end
-	local list = Levels.list
+	-- (kitchens of packs nobody here owns are stepped over)
+	local packs = State.packs()
+	local list: { typeof(Levels.list[1]) } = {}
+	for _, level in Levels.list do
+		if Levels.unlocked(level, packs) then
+			table.insert(list, level)
+		end
+	end
 	local current = State.level().id
 	local index = 1
 	for i, level in list do
@@ -291,6 +319,7 @@ end
 function Menus._debug()
 	return {
 		pick = pick,
+		unlock = unlock,
 		start = start,
 		proceed = proceed,
 		leave = leave,

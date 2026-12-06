@@ -51,6 +51,8 @@ local standIns: { number } = {} -- ...and may name chefs who are not really ther
 -- `serial` is how a late one tells whether that round is still the one being played.
 local boosts: { string } = {}
 local serial = 0
+-- Test sessions only: the DLC packs the party is taken to hold, whoever is here.
+local packsOverride: { [string]: boolean }? = nil
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -101,6 +103,33 @@ local function chefIds(): { number }
 	return ids
 end
 
+-- The DLC packs this party holds: one chef owning a pack opens its kitchens for everybody.
+local function partyPacks(): { [string]: boolean }
+	if packsOverride then
+		return packsOverride
+	end
+	local held: { [string]: boolean } = {}
+	for _, userId in chefIds() do
+		for _, pack in Levels.packs do
+			if Shop.owns(userId, pack) then
+				held[pack] = true
+			end
+		end
+	end
+	return held
+end
+
+local function publishPacks()
+	local held = partyPacks()
+	local list: { string } = {}
+	for _, pack in Levels.packs do
+		if held[pack] then
+			table.insert(list, pack)
+		end
+	end
+	stateFolder:SetAttribute("Packs", HttpService:JSONEncode(list))
+end
+
 local function publish()
 	local open = book
 	-- Phase goes last: clients react to it and expect everything else to be current.
@@ -119,6 +148,7 @@ local function publish()
 	stateFolder:SetAttribute("Party", HttpService:JSONEncode(party))
 	stateFolder:SetAttribute("Leader", if leader then leader.UserId else 0)
 	stateFolder:SetAttribute("Results", if results then HttpService:JSONEncode(results) else "")
+	publishPacks()
 	stateFolder:SetAttribute("Phase", phase)
 end
 
@@ -138,6 +168,10 @@ local function clearRound()
 end
 
 local function toLobby()
+	-- a pack's kitchen is only open while somebody here owns the pack
+	if not Levels.unlocked(level, partyPacks()) then
+		level = Levels.fallback()
+	end
 	setPhase("lobby")
 	clearRound()
 	book = nil
@@ -153,6 +187,17 @@ end
 local function pickLevel(choice: Types.LevelDef)
 	level = choice
 	toLobby()
+end
+
+-- Who is here, or what they own, changed: the party may have gained a pack, or lost the
+-- one its picked kitchen needs (its owner left before the round began). A round that is
+-- already counting down or being played carries on.
+local function packsChanged()
+	if phase == "lobby" and not Levels.unlocked(level, partyPacks()) then
+		toLobby()
+	elseif stateFolder then
+		publishPacks()
+	end
 end
 
 -- The plaza: no kitchen, no round.
@@ -421,14 +466,22 @@ function Round.init()
 		if not choice or choice.id == level.id or os.clock() - lastPick < PICK_GAP then
 			return
 		end
+		if not Levels.unlocked(choice, partyPacks()) then
+			return -- a DLC kitchen, and nobody in the party owns its pack
+		end
 		lastPick = os.clock()
 		pickLevel(choice)
 	end)
 
 	-- Leader only: open the doors.
 	Net.handle("Start", 2, 2, function(player)
-		if phase == "lobby" and Party.isLeader(player) then
+		if phase ~= "lobby" or not Party.isLeader(player) then
+			return
+		end
+		if Levels.unlocked(level, partyPacks()) then
 			beginRound(level)
+		else
+			toLobby() -- (falls back to a kitchen the party does have)
 		end
 	end)
 
@@ -440,15 +493,20 @@ function Round.init()
 		if not Party.isLeader(player) then
 			return
 		end
-		if action == "retry" then
+		if action == "retry" and Levels.unlocked(level, partyPacks()) then
 			beginRound(level)
-		elseif action == "lobby" then
+		elseif action == "retry" or action == "lobby" then
+			-- (the pack's owner left during the round: back to the kitchens instead)
 			toLobby()
 		end
 	end)
 
 	-- A new leader, or someone joining or leaving: the party list changed.
 	Party.Changed:Connect(publish)
+	-- ...and with it, perhaps, the packs the party holds between its chefs.
+	Party.Changed:Connect(packsChanged)
+	Shop.PassesChanged:Connect(packsChanged)
+	Chefs.Left:Connect(packsChanged)
 
 	Mode.Changed:Connect(function(kind)
 		if kind == "hub" then
@@ -498,6 +556,20 @@ function Round._debug()
 		setStandIns = function(userIds: { number })
 			standIns = userIds
 		end,
+		-- Stands in for pass ownership: the packs the party holds (nil: ask the shop again).
+		setPacks = function(keys: { string }?)
+			if keys then
+				local held: { [string]: boolean } = {}
+				for _, key in keys do
+					held[key] = true
+				end
+				packsOverride = held
+			else
+				packsOverride = nil
+			end
+			packsChanged()
+		end,
+		packs = partyPacks,
 	}
 end
 

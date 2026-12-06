@@ -1,11 +1,116 @@
 {
-	"title": "Short Order Shuffle",
 	"file": "music.ogg",
-	"length": 45.0,
-	"bpm": 128,
-	"key": "C major",
-	"bars": 24,
-	"form": "A(8) A'(8) B(8)",
+	"length": 366.7507,
 	"loop": true,
-	"volume": 0.3
+	"volume": 0.3,
+	"tracks": {
+		"kitchen": {
+			"title": "Short Order Shuffle",
+			"start": 0.75,
+			"end": 45.75,
+			"volume": 0.3,
+			"bpm": 128,
+			"key": "C major",
+			"bars": 24
+		},
+		"plaza": {
+			"title": "Food Court Stroll",
+			"start": 46.75,
+			"end": 76.75,
+			"volume": 0.3,
+			"bpm": 96,
+			"key": "F major",
+			"bars": 12
+		},
+		"night": {
+			"title": "After Hours Special",
+			"start": 77.75,
+			"end": 103.46429,
+			"volume": 0.3,
+			"bpm": 112,
+			"key": "G minor blues",
+			"bars": 12
+		},
+		"east": {
+			"title": "Paper Lantern Hop",
+			"start": 104.46429,
+			"end": 131.13095,
+			"volume": 0.3,
+			"bpm": 108,
+			"key": "D major pentatonic",
+			"bars": 12
+		},
+		"western": {
+			"title": "Tumbleweed Trot",
+			"start": 132.13095,
+			"end": 161.22186,
+			"volume": 0.3,
+			"bpm": 132,
+			"key": "G major",
+			"bars": 16
+		},
+		"spooky": {
+			"title": "Tiptoe Manor",
+			"start": 162.22186,
+			"end": 192.22186,
+			"volume": 0.3,
+			"bpm": 144,
+			"key": "A minor (harmonic)",
+			"bars": 24
+		},
+		"space": {
+			"title": "Zero-G Kitchen",
+			"start": 193.22186,
+			"end": 223.69805,
+			"volume": 0.3,
+			"bpm": 126,
+			"key": "A lydian",
+			"bars": 16
+		},
+		"sea": {
+			"title": "Flip-Flop Calypso",
+			"start": 224.69805,
+			"end": 256.69805,
+			"volume": 0.3,
+			"bpm": 120,
+			"key": "Bb major",
+			"bars": 16
+		},
+		"frost": {
+			"title": "Snowglobe Slide",
+			"start": 257.69805,
+			"end": 281.69805,
+			"volume": 0.3,
+			"bpm": 120,
+			"key": "E major",
+			"bars": 12
+		},
+		"lava": {
+			"title": "Mount Sizzle Stomp",
+			"start": 282.69805,
+			"end": 310.12662,
+			"volume": 0.3,
+			"bpm": 140,
+			"key": "D minor",
+			"bars": 16
+		},
+		"alien": {
+			"title": "Take Me to Your Larder",
+			"start": 311.12662,
+			"end": 337.30844,
+			"volume": 0.3,
+			"bpm": 110,
+			"key": "C whole-tone",
+			"bars": 12
+		},
+		"zombie": {
+			"title": "Shamble Shuffle",
+			"start": 338.30844,
+			"end": 366.00075,
+			"volume": 0.3,
+			"bpm": 104,
+			"key": "C minor",
+			"bars": 12
+		}
+	}
 }

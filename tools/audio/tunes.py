@@ -260,7 +260,7 @@ def glock(freq: float, dur: float) -> np.ndarray:
 def harpsichord(freq: float, dur: float) -> np.ndarray:
     harm = tuple((1.0 if n % 2 else 0.7) / n**0.8 for n in range(1, 15))
     x = struck(freq, dur, harm, 0.001, 5.5)
-    return fade(highpass(x, 180), 0.0005, 0.03)
+    return fade(lowpass(highpass(x, 180), 5000), 0.0005, 0.03)
 
 
 def koto(freq: float, dur: float) -> np.ndarray:
@@ -479,7 +479,7 @@ def plaza() -> Song:
         low = hz(root(ch, "E2"))
         fifth = low * (1.5 if low < 110 else 0.75)
         for step, length, f in ((0, 2.6, low), (3, 0.9, fifth), (4, 2.6, low), (7, 0.9, fifth)):
-            s.put(bass_note(f, length * s.step, 3.0, 800), bar, step, 0.2, group="bass")
+            s.put(bass_note(f, length * s.step, 3.0, 800), bar, step, 0.12, group="bass")
         for step in (0, 3, 6) if bar % 2 == 0 else (2, 5):
             for i, m in enumerate(voice(ch, "A3")):
                 s.put(epiano(hz(m), 0.9), bar, step, 0.085 * rng.uniform(0.9, 1.05), -0.3 + 0.12 * i, 0.6, "keys")
@@ -489,8 +489,8 @@ def plaza() -> Song:
         s.put(k, bar, 3, 0.14, group="kick")
         for step in range(8):
             s.put(shaker(rng, step % 2 == 1), bar, step, 0.1 if step % 2 else 0.06, 0.4, group="shaker")
-    play_melody(s, nylon, 0.5, 0.12, 0.6, max_len=1.1)
-    play_melody(s, vibes, 0.09, -0.15, 0.8, bars=range(8, 12), octave=1)
+    play_melody(s, nylon, 0.8, 0.12, 0.6, max_len=1.1)
+    play_melody(s, vibes, 0.1, -0.15, 0.8, bars=range(8, 12), octave=1)
     return s
 
 
@@ -544,14 +544,14 @@ def night() -> Song:
         for step in (3, 7) if bar % 2 else (3,):
             ch = s.chord(bar, step)
             for i, m in enumerate(voice(ch, "G3")):
-                s.put(epiano(hz(m), 0.5), bar, step, 0.075, -0.35 + 0.1 * i, 0.6, "keys")
+                s.put(epiano(hz(m), 0.5), bar, step, 0.14, -0.35 + 0.1 * i, 0.6, "keys")
         for step in (0, 2, 3, 4, 6, 7):
-            s.put(ride(rng), bar, step, 0.085 if step % 2 == 0 else 0.055, 0.35, 0.3, "ride")
+            s.put(ride(rng), bar, step, 0.17 if step % 2 == 0 else 0.11, 0.35, 0.3, "ride")
         for step in (2, 6):
-            s.put(brush(rng), bar, step, 0.2, -0.2, 0.4, "brush")
+            s.put(brush(rng), bar, step, 0.34, -0.2, 0.4, "brush")
             s.put(hat(rng, 0.04), bar, step, 0.1, 0.25, group="ride")
         s.put(kick(rng, 0.3), bar, 0, 0.16, group="kick")
-    play_melody(s, vibes, 0.42, 0.1, 0.7, max_len=1.4, hold=0.4)
+    play_melody(s, vibes, 0.24, 0.1, 0.7, max_len=1.4, hold=0.4)
     return s
 
 
@@ -594,11 +594,11 @@ def east() -> Song:
             s.put(pluck(hz(m), 0.6, 0.997, 0.35, seed=7), bar, step, g * 1.6, -0.1, 0.4, "bass")
         # open-fifth strum on the half bar
         for i, m in enumerate(voice(ch, "D4") + [voice(ch, "D4")[0] + 12]):
-            s.put(koto(hz(m), 0.7), bar, 4 + i * 0.06, 0.13, -0.4, 0.6, "strum")
+            s.put(koto(hz(m), 0.7), bar, 4 + i * 0.06, 0.22, -0.4, 0.6, "strum")
         if flute_line[bar]:
-            s.put(sustain(hz(midi(flute_line[bar])), s.bar * 0.9, (1, 0.25, 0.08), a=0.09, r=0.2, vib=0.004, swell=0.3), bar, 0, 0.085, 0.35, 0.8, "flute")
+            s.put(sustain(hz(midi(flute_line[bar])), s.bar * 0.9, (1, 0.25, 0.08), a=0.09, r=0.2, vib=0.004, swell=0.3), bar, 0, 0.04, 0.35, 0.8, "flute")
         for step in (0, 3, 4):
-            s.put(tom(92.0 if step != 3 else 120.0, 0.28), bar, step, 0.3 if step == 0 else 0.2, 0.0, 0.4, "drum")
+            s.put(tom(92.0 if step != 3 else 120.0, 0.28), bar, step, 0.2 if step == 0 else 0.13, 0.0, 0.4, "drum")
         for step in (2, 6):
             s.put(woodblock(1100.0), bar, step, 0.15, 0.3, 0.5, "perc")
         s.put(woodblock(1480.0), bar, 7, 0.09, 0.4, 0.5, "perc")
@@ -606,14 +606,14 @@ def east() -> Song:
             s.put(gong(hz(midi("D4"))), bar, 0, 0.07, -0.2, 0.9, "perc")
     # bar 8 answers the tune on the flute
     for step, length, p in parse_bar(".:4 A5 B5 D6:2")[0]:
-        s.put(sustain(hz(midi(p)), length * s.step * 0.9, (1, 0.25, 0.08), a=0.04, r=0.08, vib=0.004), 7, step, 0.16, 0.35, 0.8, "flute")
+        s.put(sustain(hz(midi(p)), length * s.step * 0.9, (1, 0.25, 0.08), a=0.04, r=0.08, vib=0.004), 7, step, 0.1, 0.35, 0.8, "flute")
     for bar in range(s.bars):
         for step, length, p in s.melody[bar]:
             m = midi(p)
             vel = (1.0 if step in (0, 4) else 0.86) * rng.uniform(0.94, 1.04)
             if step == 0:  # grace note from the scale step below
-                s.add(koto(hz(shift_in_scale(s, m, -1)), 0.08), s.at(bar, 0) - 0.045, 0.2, 0.1, 0.6, "melody")
-            s.put(koto(hz(m), min(length * s.step + 0.5, 1.4)), bar, step, 0.46 * vel, 0.1, 0.7, "melody")
+                s.add(koto(hz(shift_in_scale(s, m, -1)), 0.08), s.at(bar, 0) - 0.045, 0.3, 0.1, 0.6, "melody")
+            s.put(koto(hz(m), min(length * s.step + 0.5, 1.4)), bar, step, 0.75 * vel, 0.1, 0.7, "melody")
     return s
 
 
@@ -675,20 +675,20 @@ def western() -> Song:
         chord = voice(ch, "G3")
         for step in (2, 6):  # the "chick"
             for i, m in enumerate(chord[::-1]):
-                s.put(nylon(hz(m), 0.3), bar, step + i * 0.04, 0.3, -0.35, 0.5, "guitar")
+                s.put(nylon(hz(m), 0.3), bar, step + i * 0.04, 0.42, -0.35, 0.5, "guitar")
         roll = [chord[0], chord[2], chord[1] + 12, chord[2], chord[0] + 12, chord[2], chord[1] + 12, chord[2]]
         for step, m in enumerate(roll):
-            s.put(banjo(hz(m), 0.3), bar, step, 0.085 * (1.15 if step % 2 == 0 else 0.9), 0.4, 0.4, "banjo")
+            s.put(banjo(hz(m), 0.3), bar, step, 0.2 * (1.15 if step % 2 == 0 else 0.9), 0.4, 0.4, "banjo")
         for step, fr in ((0, 1250.0), (1, 880.0), (4, 1250.0), (5, 880.0)):  # clip-clop
-            s.put(woodblock(fr), bar, step, 0.17 if fr > 1000 else 0.13, -0.15, 0.5, "clop")
+            s.put(woodblock(fr), bar, step, 0.24 if fr > 1000 else 0.19, -0.15, 0.5, "clop")
         for step in range(8):
-            s.put(brush(rng), bar, step, 0.1 if step % 2 == 0 else 0.055, 0.2, 0.3, "brush")
-    play_melody(s, whistle, 0.27, 0.1, 0.7, octave=1, legato=True)
+            s.put(brush(rng), bar, step, 0.2 if step % 2 == 0 else 0.11, 0.2, 0.3, "brush")
+    play_melody(s, whistle, 0.15, 0.1, 0.7, legato=True)
     # second time round a soft horn harmonises a third below
     for bar in range(8, 16):
         for step, length, p in s.melody[bar]:
             m = shift_in_scale(s, midi(p), -2)
-            s.put(horn(hz(m), length * s.step * 0.85, None), bar, step, 0.055, -0.2, 0.7, "horn")
+            s.put(horn(hz(m), length * s.step * 0.85, None), bar, step, 0.04, -0.2, 0.7, "horn")
     return s
 
 
@@ -728,7 +728,7 @@ def spooky() -> Song:
         s.put(bass_note(hz(low), 1.6 * s.step, 5.0, 700), bar, 0, 0.14, group="bass")
         for step in (2, 4):  # pah-pah
             for i, m in enumerate(voice(ch, "A3")[:3]):
-                s.put(pluck(hz(m), 0.22, 0.990, 0.5, seed=11), bar, step, 0.2, -0.3 + 0.1 * i, 0.6, "pizz")
+                s.put(pluck(hz(m), 0.22, 0.990, 0.5, seed=11), bar, step, 0.3, -0.3 + 0.1 * i, 0.6, "pizz")
             s.put(woodblock(1650.0), bar, step, 0.05, 0.45, 0.5, "perc")
         if bar % 4 == 0:
             s.put(tom(73.0, 0.5), bar, 0, 0.2, 0.0, 0.6, "perc")
@@ -791,22 +791,22 @@ def space() -> Song:
         for i, idx in enumerate(order):
             x = struck(hz(up[idx] + 12), 0.16, SQUARE, 0.002, 16, lp=3200)
             at = bar * s.bar + i * six
-            s.add(x, at, 0.06, -0.45, 0.5, "arp")
-            s.add(x, at + 3 * six, 0.022, 0.5, 0.6, "arp")  # dotted-eighth echo
-        s.put(pad(s, [hz(m) for m in tones], s.bar), bar, 0, 0.06, 0.0, 0.7, "pad")
+            s.add(x, at, 0.13, -0.45, 0.5, "arp")
+            s.add(x, at + 3 * six, 0.05, 0.5, 0.6, "arp")  # dotted-eighth echo
+        s.put(pad(s, [hz(m) for m in tones], s.bar), bar, 0, 0.1, 0.0, 0.7, "pad")
         low = hz(root(ch, "E2"))
         for step in range(8):
-            s.put(synth_bass(low * (2 if step % 2 else 1), 0.8 * s.step), bar, step, 0.15 if step % 2 == 0 else 0.1, group="bass")
+            s.put(synth_bass(low * (2 if step % 2 else 1), 0.8 * s.step), bar, step, 0.24 if step % 2 == 0 else 0.16, group="bass")
         for step in (0, 2, 4, 6):
             s.put(kick(rng, 0.6), bar, step, 0.34, group="kick")
         for step in (1, 3, 5, 7):
-            s.put(hat(rng), bar, step, 0.1, 0.3, group="hat")
+            s.put(hat(rng), bar, step, 0.17, 0.3, group="hat")
         for step in (2, 6):
-            s.put(clap(rng), bar, step, 0.16, 0.15, 0.5, "clap")
+            s.put(clap(rng), bar, step, 0.22, 0.15, 0.5, "clap")
         if bar % 2 == 1:  # a radar ping somewhere in the scale
             m = midi("A6") + int(rng.choice([0, 2, 4, 7, 9, 11]))
-            s.put(struck(hz(m), 0.5, PURE, 0.002, 9), bar, int(rng.choice([3, 5, 7])), 0.045, float(rng.uniform(-0.7, 0.7)), 1.0, "ping")
-    play_melody(s, lead, 0.3, 0.05, 0.8, legato=True)
+            s.put(struck(hz(m), 0.5, PURE, 0.002, 9), bar, int(rng.choice([3, 5, 7])), 0.07, float(rng.uniform(-0.7, 0.7)), 1.0, "ping")
+    play_melody(s, lead, 0.13, 0.05, 0.8, legato=True)
     return s
 
 
@@ -843,16 +843,16 @@ def sea() -> Song:
         for step in (1, 3, 5, 7):
             ch = s.chord(bar, step)
             for i, m in enumerate(voice(ch, "F4")[:3]):
-                s.put(mallet(hz(m), 0.3, 0.6, 9), bar, step, 0.085 * (1.1 if step in (3, 7) else 0.9), -0.4 + 0.1 * i, 0.6, "marimba")
+                s.put(mallet(hz(m), 0.3, 0.6, 9), bar, step, 0.15 * (1.1 if step in (3, 7) else 0.9), -0.4 + 0.1 * i, 0.6, "marimba")
         for step, fr, slap in ((0, 150.0, False), (2, 235.0, True), (3, 235.0, False), (4, 150.0, False), (6, 235.0, True), (7, 200.0, False)):
             s.put(conga(rng, fr, slap), bar, step, 0.2 if slap else 0.24, 0.3 if fr > 200 else 0.15, 0.4, "conga")
         for step in (0, 4):
             s.put(kick(rng, 0.5), bar, step, 0.26, group="kick")
         for step in range(8):
-            s.put(shaker(rng, step % 2 == 1), bar, step, 0.15 if step % 2 else 0.08, 0.45, group="shaker")
+            s.put(shaker(rng, step % 2 == 1), bar, step, 0.2 if step % 2 else 0.11, 0.45, group="shaker")
         if bar % 2 == 1:
             s.put(cowbell(), bar, 6, 0.05, -0.3, 0.5, "perc")
-    play_melody(s, steel, 0.4, 0.05, 0.7, max_len=1.0, hold=0.3)
+    play_melody(s, steel, 0.3, 0.05, 0.7, max_len=1.0, hold=0.3)
     play_melody(s, steel, 0.1, 0.25, 0.8, bars=range(8, 16), octave=1, max_len=0.6)
     return s
 
@@ -893,18 +893,18 @@ def frost() -> Song:
         tones = voice(ch, "B3")
         arp = [tones[0], tones[1], tones[2], tones[0] + 12, tones[2], tones[1] + 12, tones[2], tones[1]]
         for step, m in enumerate(arp):
-            s.put(mallet(hz(m), 0.5, 0.9, 7), bar, step, 0.1 * (1.1 if step % 2 == 0 else 0.85), -0.4, 0.7, "celesta")
+            s.put(mallet(hz(m), 0.5, 0.9, 7), bar, step, 0.13 * (1.1 if step % 2 == 0 else 0.85), -0.4, 0.7, "celesta")
         s.put(pad(s, [hz(m) for m in tones], s.bar, 2000), bar, 0, 0.07, 0.0, 0.8, "pad")
         low = hz(root(ch, "E2"))
         s.put(bass_note(low, 2.6 * s.step, 3.2, 900), bar, 0, 0.22, group="bass")
         s.put(bass_note(low * (1.5 if low < 110 else 0.75), 2.2 * s.step, 3.2, 900), bar, 4, 0.17, group="bass")
         for step in (0, 2, 4, 6):
-            s.put(sleigh(rng), bar, step, 0.09 if step in (0, 4) else 0.065, 0.4, 0.4, "sleigh")
+            s.put(sleigh(rng), bar, step, 0.13 if step in (0, 4) else 0.09, 0.4, 0.4, "sleigh")
         s.put(kick(rng, 0.3), bar, 0, 0.22, group="kick")
         s.put(rim(), bar, 4, 0.1, -0.2, 0.6, "perc")
         if bar % 2 == 1:
             s.put(triangle(), bar, 6, 0.035, 0.5, 0.9, "perc")
-    play_melody(s, glock, 0.26, 0.1, 0.9, max_len=1.3, hold=0.5)
+    play_melody(s, glock, 0.22, 0.1, 0.9, max_len=1.3, hold=0.5)
     return s
 
 
@@ -957,9 +957,9 @@ def lava() -> Song:
             s.put(kick(rng), bar, step, 0.38, group="kick")
         s.put(kick(rng), bar, 3, 0.22, group="kick")
         for step in (2, 6):
-            s.put(snare(rng), bar, step, 0.2, 0.1, 0.4, "snare")
+            s.put(snare(rng), bar, step, 0.3, 0.1, 0.4, "snare")
         for step in range(8):
-            s.put(hat(rng, 0.04), bar, step, 0.085 if step % 2 == 0 else 0.05, 0.35, group="hat")
+            s.put(hat(rng, 0.04), bar, step, 0.14 if step % 2 == 0 else 0.08, 0.35, group="hat")
         if bar % 4 == 3:  # tom run into the next phrase
             for i, fr in enumerate((165.0, 140.0, 110.0, 92.0)):
                 s.add(tom(fr, 0.22), bar * s.bar + (6 + i * 0.5) * s.step, 0.22, -0.4 + 0.25 * i, 0.4, "tom")
@@ -967,7 +967,7 @@ def lava() -> Song:
             s.put(tom(98.0), bar, 7, 0.2, -0.3, 0.4, "tom")
         if bar % 8 == 0:
             s.put(crash(rng), bar, 0, 0.07, 0.3, 0.5, "crash")
-    play_melody(s, lambda f, d: mallet(f, d, 1.25, 11), 0.42, 0.08, 0.6, max_len=0.5, hold=0.15)
+    play_melody(s, lambda f, d: mallet(f, d, 1.25, 11), 0.36, 0.08, 0.6, max_len=0.5, hold=0.15)
     play_melody(s, lambda f, d: sustain(f, d, REED, a=0.02, r=0.05, lp=2400), 0.05, -0.2, 0.6, bars=range(8, 16), octave=-1, hold=0.0, max_len=2.0)
     return s
 
@@ -1020,23 +1020,23 @@ def alien() -> Song:
         low = hz(root(ch, "E2"))
         for step, mult, g in ((0, 1, 0.25), (3, 1, 0.18), (4, 2 ** (4 / 12), 0.2), (6, 2 ** (8 / 12), 0.2)):
             s.put(rubber(low * mult, 1.5 * s.step), bar, step, g, group="bass")
-        s.put(pad(s, [hz(m) for m in voice(ch, "C4")], s.bar, 2200, wobble=0.004), bar, 0, 0.075, 0.0, 0.8, "pad")
+        s.put(pad(s, [hz(m) for m in voice(ch, "C4")], s.bar, 2200, wobble=0.004), bar, 0, 0.1, 0.0, 0.8, "pad")
         for step in (1, 3, 5, 6, 7):  # bubbles, anywhere in the whole-tone scale
             if rng.random() < 0.7:
                 m = midi("C6") + int(rng.choice(steps_wt)) + 12 * int(rng.integers(0, 2))
-                s.put(bubble(hz(m)), bar, step, 0.075, float(rng.uniform(-0.8, 0.8)), 0.8, "blips")
+                s.put(bubble(hz(m)), bar, step, 0.15, float(rng.uniform(-0.8, 0.8)), 0.8, "blips")
         for step in (0, 4):
             s.put(kick(rng, 0.5), bar, step, 0.3, group="kick")
         for step in (2, 6):
-            s.put(zap(), bar, step, 0.1, 0.3 if step == 2 else -0.3, 0.6, "zap")
+            s.put(zap(), bar, step, 0.17, 0.3 if step == 2 else -0.3, 0.6, "zap")
         for step in (1, 3, 5, 7):
-            s.put(hat(rng, 0.035), bar, step, 0.06, 0.4, group="hat")
+            s.put(hat(rng, 0.035), bar, step, 0.12, 0.4, group="hat")
         if bar >= 8:  # beep-boop computer chatter under the last phrase
             tones = voice(ch, "C5")
             for i in range(16):
                 m = tones[(i * 2 + bar) % 3] + 12 * ((i // 3) % 2)
-                s.add(struck(hz(m), 0.07, SQUARE, 0.002, 30, lp=4000), bar * s.bar + i * s.step / 2, 0.035, -0.5, 0.4, "blips")
-    play_melody(s, theremin, 0.3, 0.05, 0.8, legato=True)
+                s.add(struck(hz(m), 0.07, SQUARE, 0.002, 30, lp=4000), bar * s.bar + i * s.step / 2, 0.06, -0.5, 0.4, "blips")
+    play_melody(s, theremin, 0.125, 0.05, 0.8, legato=True)
     return s
 
 
@@ -1083,23 +1083,23 @@ def zombie() -> Song:
     for bar in range(s.bars):
         ch = s.chord(bar)
         low = hz(root(ch, "C2"))
-        s.put(tuba(low, 1.5 * s.step), bar, 0, 0.3, group="tuba")
-        s.put(tuba(low * (1.5 if low < 82 else 0.75), 1.5 * s.step), bar, 4, 0.26, group="tuba")
+        s.put(tuba(low, 1.5 * s.step), bar, 0, 0.17, group="tuba")
+        s.put(tuba(low * (1.5 if low < 82 else 0.75), 1.5 * s.step), bar, 4, 0.15, group="tuba")
         if bar % 4 == 3:
-            s.put(tuba(low * 2 ** (-1 / 12) if bar != 11 else low * 2 ** (2 / 12), 0.8 * s.step), bar, 7, 0.2, group="tuba")
+            s.put(tuba(low * 2 ** (-1 / 12) if bar != 11 else low * 2 ** (2 / 12), 0.8 * s.step), bar, 7, 0.12, group="tuba")
         for step in (2, 6):  # pah
             for i, m in enumerate(voice(ch, "G3")[:3]):
                 x = sustain(hz(m) * (1 + 0.003 * (i - 1)), 0.7 * s.step, ORGAN, a=0.012, r=0.05, vib=0.006, vib_hz=6.5)
-                s.put(x, bar, step, 0.05, -0.35 + 0.1 * i, 0.6, "organ")
+                s.put(x, bar, step, 0.085, -0.35 + 0.1 * i, 0.6, "organ")
         for step in (0, 4):
             s.put(kick(rng, 0.5), bar, step, 0.28, group="kick")
         for step in (2, 6):
-            s.put(brush(rng), bar, step, 0.13, 0.2, 0.4, "perc")
+            s.put(brush(rng), bar, step, 0.22, 0.2, 0.4, "perc")
         for step in (1, 3, 5, 7):
-            s.put(hat(rng, 0.035), bar, step, 0.05, 0.4, group="perc")
+            s.put(hat(rng, 0.035), bar, step, 0.1, 0.4, group="perc")
         if bar % 4 == 1:  # rattling bones at the end of the bar
             for i, fr in enumerate((1900.0, 1500.0, 1700.0)):
-                s.add(woodblock(fr), bar * s.bar + (6 + i * 2 / 3) * s.step, 0.1, 0.5 - 0.2 * i, 0.5, "perc")
+                s.add(woodblock(fr), bar * s.bar + (6 + i * 2 / 3) * s.step, 0.17, 0.5 - 0.2 * i, 0.5, "perc")
     for bar, f0, f1 in ((3, "G3", "C3"), (7, "C3", "G3"), (7, "G3", "C3")):  # trombone slides answer the tune
         step = 4 if (bar, f0) != (7, "G3") else 6
         dur = (3.2 if bar == 3 else 1.7) * s.step

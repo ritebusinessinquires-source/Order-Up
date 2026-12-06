@@ -176,6 +176,7 @@ local Input = require(Client.Controllers.Input)
 local Camera = require(Client.Controllers.Camera)
 local Hud = require(Client.Controllers.Hud)
 local Cinema = require(Client.Controllers.Cinema)
+local QuickChat = require(Client.Controllers.QuickChat)
 local Menus = require(Client.Controllers.Menus)
 local Plaza = require(Client.Controllers.Plaza)
 local ShopClient = require(Client.Controllers.Shop)
@@ -1349,6 +1350,94 @@ do
 	fakePlayer:SetAttribute("FlippedUntil", 0)
 	check("and they come back", not Twist.flipped())
 	table.insert(out.steps, "gadgets ok")
+end
+
+-- 4d. Throwing, the quick chat, and labels that come back --------------------------------------
+do
+	local crate = find("crate")
+	check("pick something up to throw", grab(crate, "throw: crate"))
+	check("holding it", State.held() ~= "", State.held())
+	local before = #Net.sent
+	Input.throw()
+	check(
+		"throwing asks the server",
+		#Net.sent == before + 1 and Net.sent[#Net.sent].name == "Throw",
+		Net.sent[#Net.sent].name
+	)
+	-- the server reads where the chef stands and which way they face: straight at the crate
+	local parsed = Kitchen._current().built.parsed
+	local root = rig:FindFirstChild("HumanoidRootPart")
+	local cell = Config.CELL
+	local x = math.round(root.Position.X / cell + (parsed.width - 1) / 2)
+	local z = math.round(root.Position.Z / cell + (parsed.height - 1) / 2)
+	local look = root.CFrame.LookVector
+	local dx, dz = 0, 0
+	if math.abs(look.X) > math.abs(look.Z) then
+		dx = if look.X > 0 then 1 else -1
+	else
+		dz = if look.Z > 0 then 1 else -1
+	end
+	local outcome = sim():throw(ME, x, z, dx, dz)
+	mirror()
+	task.wait(0.4)
+	check("thrown back into its crate", outcome == "landed", outcome)
+	check("hands are empty again", State.held() == "", State.held())
+	local sentBefore = #Net.sent
+	Input.throw()
+	check("empty hands throw nothing", #Net.sent == sentBefore)
+
+	-- quick chat: the menu, a call, and the bubble everybody sees
+	check("quick chat starts closed", not QuickChat.isOpen())
+	QuickChat.open()
+	local chat = QuickChat.view()
+	check(
+		"the menu opens with four calls",
+		QuickChat.isOpen() and #chat.buttons == 4,
+		#chat.buttons
+	)
+	check("and is on screen", chat.root.Visible)
+	QuickChat.choose(3)
+	local sent = Net.sent[#Net.sent]
+	check(
+		"a call asks the server to shout it",
+		sent.name == "Shout" and sent.args[1] == "fire",
+		tostring(sent.name) .. " " .. tostring(sent.args[1])
+	)
+	check("the menu closes behind it", not QuickChat.isOpen() and not chat.root.Visible)
+	Net.sendAll("Fx", "shout_fire", 0, ME)
+	task.wait(0.2)
+	local bubble = QuickChat.bubbleOf(ME)
+	check("the chef shouts it", bubble ~= nil and bubble:GetAttribute("Call") == "fire")
+	check(
+		"over their head",
+		bubble ~= nil and bubble.Adornee ~= nil and bubble.Adornee:IsDescendantOf(rig)
+	)
+	Net.sendAll("Fx", "shout_nonsense", 0, ME)
+	task.wait(0.1)
+	check("only the four calls exist", QuickChat.bubbleOf(ME) == bubble)
+	QuickChat.open()
+	task.wait(0.1)
+	snapshot("shout", nil, "fire") -- (same kitchen: its world is already sent)
+	QuickChat.close()
+
+	-- a label that goes missing is put back within a second or so
+	local world = fakeGui.OrderUpWorld
+	local function crateLabels()
+		local count = 0
+		for _, gui in world:GetChildren() do
+			if gui.Name == "Crate" then
+				count += 1
+			end
+		end
+		return count
+	end
+	local labels = crateLabels()
+	check("crates are labelled", labels > 0, labels)
+	world:FindFirstChild("Crate"):Destroy()
+	check("one label lost", crateLabels() == labels - 1)
+	task.wait(1.6)
+	check("and it is back", crateLabels() == labels, crateLabels())
+	table.insert(out.steps, "throw, shout and heal ok")
 end
 
 -- 5. Twists, as the client sees them ---------------------------------------------------------
