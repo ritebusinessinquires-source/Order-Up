@@ -281,6 +281,7 @@ local function onServed(player: Player?, stationId: number, contents: { string }
 		streak = open.streak,
 		delta = result.delta,
 		tip = result.tip,
+		multiplier = result.multiplier,
 		reason = if result.ok then "serve" else "wrong",
 		stationId = stationId,
 		orderId = if result.order then result.order.id else nil,
@@ -315,6 +316,7 @@ local function step(dt: number)
 					streak = open.streak,
 					delta = -Config.EXPIRE_PENALTY,
 					tip = 0,
+					multiplier = 1,
 					reason = "expired",
 					orderId = event.order.id,
 				}

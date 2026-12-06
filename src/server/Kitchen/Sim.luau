@@ -20,15 +20,16 @@ export type Holder = { kind: "station" | "player" | "none", id: number }
 
 export type Item = {
 	id: number,
-	kind: "ingredient" | "plate",
-	ingredient: string, -- "" for plates
+	kind: "ingredient" | "plate" | "tool",
+	ingredient: string, -- "" for plates; which tool it is for tools
 	state: Types.ItemState, -- ingredients only
 	dirty: boolean, -- plates only
 	contents: { string }, -- plates only: ingredient ids, each in its plated state
+	count: number, -- plates only: dirty plates travel as one stack of this many
 	holder: Holder,
 }
 
-export type Mode = "idle" | "chop" | "wash" | "cook" | "ready" | "burnt"
+export type Mode = "idle" | "chop" | "wash" | "cook" | "ready" | "burnt" | "fire"
 
 export type Station = {
 	id: number,
@@ -44,7 +45,10 @@ export type Station = {
 	warned: boolean,
 	clean: number, -- clean plates stacked here (rack, sink)
 	dirty: number, -- dirty plates stacked here (return, sink)
-	user: number?, -- player currently chopping / washing here
+	user: number?, -- player currently chopping / washing here, or spraying it
+	burning: boolean, -- on fire: nothing can be done here until it is put out
+	douse: number, -- seconds of spraying this fire has had
+	spread: number, -- seconds since this fire last spread
 	nextBelt: number?, -- belt: station the item travels to
 	prevBelt: number?, -- belt: station that feeds this one (where items go in reverse)
 	beltClock: number,
@@ -54,7 +58,7 @@ export type Station = {
 export type PlayerState = {
 	id: number,
 	held: Item?,
-	using: number?, -- station id being chopped / washed at
+	using: number?, -- station id being chopped / washed at, or sprayed
 }
 
 export type Listener = {
@@ -81,6 +85,9 @@ export type Sim = typeof(setmetatable(
 		returns: { number }, -- countdowns for plates on their way back from the dining room
 		rackId: number?,
 		returnId: number?,
+		toolHome: number?, -- the counter the extinguisher starts on
+		tool: Item?, -- the extinguisher, wherever it is
+		fireTurn: number, -- which way the next fire spreads first
 		width: number,
 		byCell: { [number]: Station }, -- z * width + x -> station
 		phase: number, -- where the kitchen's twist is in its cycle (1-based)
@@ -95,6 +102,8 @@ export type Sim = typeof(setmetatable(
 
 local NONE: Holder = table.freeze({ kind = "none" :: "none", id = 0 })
 
+local stockTool: (self: Sim) -> ()
+
 local function isCooker(kind: Types.StationKind): boolean
 	return kind == "grill" or kind == "pot"
 end
@@ -105,6 +114,84 @@ local function holdsOneItem(kind: Types.StationKind): boolean
 		or kind == "belt"
 		or kind == "grill"
 		or kind == "pot"
+end
+
+-- What a fire can spread to.
+local function flammable(kind: Types.StationKind): boolean
+	return kind == "counter" or kind == "board" or kind == "grill" or kind == "pot"
+end
+
+local SPREAD_ORDER: { Grid.Dir } = { "E", "S", "W", "N" }
+
+-- Where the extinguisher starts: a plain counter a few steps' walk from the heat and
+-- never right beside a burner (the first thing a fire spreads to). The walk is over
+-- ordinary floor only, so it is on the cooks' side of any drawbridge or portal and can
+-- be reached without standing on one.
+local function pickToolHome(
+	stations: { Station },
+	byCell: { [number]: Station },
+	parsed: Grid.Parsed
+): number?
+	local width = parsed.width
+	local walk: { [number]: number } = {}
+	local queue: { Grid.Cell } = {}
+	local function visit(x: number, z: number, steps: number)
+		local key = z * width + x
+		local ch = Grid.charAt(parsed, x, z)
+		local plain = ch == "." or (ch >= "1" and ch <= "9")
+		if walk[key] == nil and plain and x >= 0 and x < width then
+			walk[key] = steps
+			table.insert(queue, { x = x, z = z })
+		end
+	end
+	local cookers = 0
+	for _, station in stations do
+		if isCooker(station.kind) then
+			cookers += 1
+			for _, o in Grid.OFFSET do
+				visit(station.x + o.x, station.z + o.z, 0)
+			end
+		end
+	end
+	if cookers == 0 then
+		return nil
+	end
+	local head = 1
+	while head <= #queue do
+		local cell = queue[head]
+		head += 1
+		local steps = walk[cell.z * width + cell.x]
+		for _, o in Grid.OFFSET do
+			visit(cell.x + o.x, cell.z + o.z, steps + 1)
+		end
+	end
+
+	local best: number? = nil
+	local bestScore = math.huge
+	for _, station in stations do
+		if station.kind == "counter" and station.reachable then
+			local nearest = math.huge
+			local beside = false
+			for _, o in Grid.OFFSET do
+				local x, z = station.x + o.x, station.z + o.z
+				if x >= 0 and x < width then
+					local neighbour = byCell[z * width + x]
+					if neighbour and isCooker(neighbour.kind) then
+						beside = true
+					end
+					local steps = walk[z * width + x]
+					if steps and steps < nearest then
+						nearest = steps
+					end
+				end
+			end
+			local score = if nearest == math.huge then 1000 else math.abs(nearest - 3)
+			if not beside and score < bestScore then
+				best, bestScore = station.id, score
+			end
+		end
+	end
+	return best
 end
 
 function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener): Sim
@@ -118,6 +205,9 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		returns = {},
 		rackId = nil :: number?,
 		returnId = nil :: number?,
+		toolHome = nil :: number?,
+		tool = nil :: Item?,
+		fireTurn = 0,
 		width = parsed.width,
 		byCell = {},
 		phase = 1,
@@ -149,6 +239,9 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 			clean = 0,
 			dirty = 0,
 			user = nil,
+			burning = false,
+			douse = 0,
+			spread = 0,
 			nextBelt = nil,
 			prevBelt = nil,
 			beltClock = 0,
@@ -176,6 +269,11 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		end
 	end
 
+	if Config.FIRE then
+		self.toolHome = pickToolHome(self.stations, self.byCell, parsed)
+		stockTool(self)
+	end
+
 	return self
 end
 
@@ -199,6 +297,10 @@ end
 -- clients extrapolate, so progress bars cost no per-frame network traffic.
 function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	local item = station.item
+	if station.burning then
+		local rate = if station.user then 1 / Config.DOUSE_TIME else 0
+		return "fire", station.douse / Config.DOUSE_TIME, rate
+	end
 	if station.kind == "sink" then
 		if station.dirty > 0 then
 			local rate = if station.user then prepRate(self, station.user) / Config.WASH_TIME else 0
@@ -247,7 +349,7 @@ end
 
 -- Internals -------------------------------------------------------------------
 
-local function newItem(self: Sim, kind: "ingredient" | "plate", ingredient: string): Item
+local function newItem(self: Sim, kind: "ingredient" | "plate" | "tool", ingredient: string): Item
 	local item: Item = {
 		id = self.nextItemId,
 		kind = kind,
@@ -255,6 +357,7 @@ local function newItem(self: Sim, kind: "ingredient" | "plate", ingredient: stri
 		state = "raw",
 		dirty = false,
 		contents = {},
+		count = 1,
 		holder = NONE,
 	}
 	self.nextItemId += 1
@@ -330,6 +433,9 @@ local function destroy(self: Sim, item: Item)
 	detach(self, item)
 	item.holder = NONE
 	self.items[item.id] = nil
+	if self.tool == item then
+		self.tool = nil
+	end
 	self.listener.itemRemoved(item)
 	touchHolder(self, from)
 end
@@ -372,6 +478,101 @@ local function deny(self: Sim, station: Station, player: PlayerState): boolean
 	return false
 end
 
+-- Fire ------------------------------------------------------------------------
+
+local function ignite(self: Sim, station: Station)
+	if station.burning then
+		return
+	end
+	if station.user then
+		self:stopUse(station.user)
+	end
+	station.burning = true
+	station.douse = 0
+	station.spread = 0
+	self.listener.stationChanged(station)
+	self.listener.fx("fire", station.id, nil)
+end
+
+-- A fire that is being sprayed dies down; one that is left alone catches the next
+-- thing along the worktop. It never takes the counter the extinguisher is resting on.
+local function stepFire(self: Sim, station: Station, dt: number)
+	local userId = station.user
+	if userId then
+		station.douse += dt
+		if station.douse >= Config.DOUSE_TIME then
+			station.burning = false
+			station.douse = 0
+			station.spread = 0
+			self:stopUse(userId)
+			self.listener.stationChanged(station)
+			self.listener.fx("fire_out", station.id, userId)
+		end
+		return
+	end
+	station.spread += dt
+	if station.spread < Config.FIRE_SPREAD then
+		return
+	end
+	station.spread = 0
+	self.fireTurn += 1
+	for i = 1, #SPREAD_ORDER do
+		local o = Grid.OFFSET[SPREAD_ORDER[(self.fireTurn + i) % #SPREAD_ORDER + 1]]
+		local x, z = station.x + o.x, station.z + o.z
+		local near = if x >= 0 and x < self.width then self.byCell[z * self.width + x] else nil
+		local item = near and near.item
+		-- (only worktops a chef can stand at: a fire nobody could spray would never go out)
+		local catches = near ~= nil and near.reachable and flammable(near.kind) and not near.burning
+		if near and catches and not (item and item.kind == "tool") then
+			ignite(self, near)
+			return
+		end
+	end
+end
+
+-- The nearest free counter to the extinguisher's own.
+local function toolSpot(self: Sim): Station?
+	local home = self.toolHome and self.stations[self.toolHome]
+	if not home then
+		return nil
+	end
+	local best: Station? = nil
+	local bestDistance = math.huge
+	for _, station in self.stations do
+		local free = station.kind == "counter" and station.reachable and not station.item
+		if free and not station.burning then
+			local distance = math.abs(station.x - home.x) + math.abs(station.z - home.z)
+			if distance < bestDistance then
+				best, bestDistance = station, distance
+			end
+		end
+	end
+	return best
+end
+
+-- The extinguisher is never lost: it goes back to its counter, or the nearest free one.
+local function rehome(self: Sim, tool: Item)
+	local spot = toolSpot(self)
+	if spot then
+		give(self, tool, stationHolder(spot))
+	else
+		destroy(self, tool) -- every counter is taken: stockTool brings one out later
+	end
+end
+
+-- Puts the extinguisher out if the kitchen should have one and does not.
+stockTool = function(self: Sim)
+	if self.tool then
+		return
+	end
+	local spot = toolSpot(self)
+	if spot then
+		local tool = newItem(self, "tool", "extinguisher")
+		self.tool = tool
+		give(self, tool, stationHolder(spot), true)
+	end
+end
+
 -- Players ---------------------------------------------------------------------
 
 function Sim.addPlayer(self: Sim, playerId: number)
@@ -402,11 +603,15 @@ function Sim.removePlayer(self: Sim, playerId: number)
 	end
 	self:stopUse(playerId)
 	local held = player.held
-	if held then
-		local wasPlate, wasDirty = held.kind == "plate", held.dirty
+	if held and held.kind == "tool" then
+		rehome(self, held)
+	elseif held then
+		local wasPlate, wasDirty, count = held.kind == "plate", held.dirty, held.count
 		destroy(self, held)
 		if wasPlate then
-			recyclePlate(self, wasDirty)
+			for _ = 1, count do
+				recyclePlate(self, wasDirty)
+			end
 		end
 	end
 	self.players[playerId] = nil
@@ -428,8 +633,9 @@ function Sim.stopUse(self: Sim, playerId: number)
 	self.listener.playerChanged(player)
 end
 
--- Chop at a board / scrub at a sink. Work continues on its own until it is finished,
--- the chef walks away (the server calls stopUse) or grabs something.
+-- Chop at a board, scrub at a sink, or spray a fire with the extinguisher. Work
+-- continues on its own until it is finished, the chef walks away (the server calls
+-- stopUse) or grabs something.
 function Sim.use(self: Sim, playerId: number, stationId: number): boolean
 	local player = self.players[playerId]
 	local station = self.stations[stationId]
@@ -439,12 +645,18 @@ function Sim.use(self: Sim, playerId: number, stationId: number): boolean
 	if player.using == stationId then
 		return true
 	end
-	if player.held or (station.user and station.user ~= playerId) then
+	if station.user and station.user ~= playerId then
 		return deny(self, station, player)
 	end
 
+	local held = player.held
 	local ok = false
-	if station.kind == "board" then
+	if station.burning then
+		-- the only thing to do with a fire is spray it
+		ok = held ~= nil and held.kind == "tool"
+	elseif held then
+		ok = false
+	elseif station.kind == "board" then
 		local item = station.item
 		if item and item.kind == "ingredient" and item.state == "raw" then
 			local def = Items.get(item.ingredient)
@@ -477,6 +689,17 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	local held = player.held
 	local kind = station.kind
 	local fx = self.listener.fx
+
+	if station.burning then
+		-- Nothing comes off a burning worktop, except the extinguisher itself.
+		local on = station.item
+		if not held and on and on.kind == "tool" then
+			give(self, on, playerHolder(player))
+			fx("grab", station.id, playerId)
+			return true
+		end
+		return deny(self, station, player)
+	end
 
 	if kind == "crate" then
 		if not held then
@@ -541,17 +764,27 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 	end
 
 	if kind == "return" then
-		if not held and station.dirty > 0 then
-			station.dirty -= 1
-			local plate = newItem(self, "plate", "")
-			plate.dirty = true
-			give(self, plate, playerHolder(player), true)
+		-- Dirty plates travel as one stack: a chef takes every plate that is waiting,
+		-- and takes the newcomers too if they come back for more.
+		local holdsDirty = held ~= nil and held.kind == "plate" and held.dirty
+		if station.dirty > 0 and (not held or holdsDirty) then
+			local waiting = station.dirty
+			station.dirty = 0
+			if held then
+				held.count += waiting
+				self.listener.itemChanged(held)
+			else
+				local stack = newItem(self, "plate", "")
+				stack.dirty = true
+				stack.count = waiting
+				give(self, stack, playerHolder(player), true)
+			end
 			self.listener.stationChanged(station)
 			fx("grab", station.id, playerId)
 			return true
-		elseif held and held.kind == "plate" and held.dirty then
+		elseif held and holdsDirty then
+			station.dirty += held.count
 			destroy(self, held)
-			station.dirty += 1
 			self.listener.stationChanged(station)
 			fx("place", station.id, playerId)
 			return true
@@ -561,8 +794,8 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 
 	if kind == "sink" then
 		if held and held.kind == "plate" and held.dirty then
+			station.dirty += held.count
 			destroy(self, held)
-			station.dirty += 1
 			self.listener.stationChanged(station)
 			fx("place", station.id, playerId)
 			return true
@@ -627,6 +860,14 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 			return true
 		end
 	end
+	if held.kind == "plate" and held.dirty and on.kind == "plate" and on.dirty then
+		-- dirty plates stack on each other wherever they are put down
+		on.count += held.count
+		destroy(self, held)
+		self.listener.itemChanged(on)
+		fx("place", station.id, playerId)
+		return true
+	end
 	return deny(self, station, player)
 end
 
@@ -663,6 +904,9 @@ local function stepCooker(self: Sim, station: Station, dt: number)
 			self.listener.itemChanged(item)
 			self.listener.stationChanged(station)
 			self.listener.fx("burnt", station.id, nil)
+			if Config.FIRE then
+				ignite(self, station)
+			end
 		end
 	end
 end
@@ -785,7 +1029,7 @@ end
 local function slide(self: Sim, lean: number)
 	local movers: { Station } = {}
 	for _, station in self.stations do
-		if station.kind == "counter" and station.item then
+		if station.kind == "counter" and station.item and not station.burning then
 			table.insert(movers, station)
 		end
 	end
@@ -796,7 +1040,9 @@ local function slide(self: Sim, lean: number)
 	for _, station in movers do
 		local downhill = self.byCell[station.z * self.width + station.x + lean]
 		local onMap = station.x + lean >= 0 and station.x + lean < self.width
-		if onMap and downhill and downhill.kind == "counter" and not downhill.item then
+		local free = downhill and downhill.kind == "counter" and not downhill.item
+		-- (never into a corner nobody can reach, and never into a fire)
+		if onMap and downhill and free and downhill.reachable and not downhill.burning then
 			give(self, station.item :: Item, stationHolder(downhill))
 			moved = true
 		end
@@ -847,7 +1093,9 @@ function Sim.step(self: Sim, dt: number)
 	end
 
 	for _, station in self.stations do
-		if station.kind == "board" then
+		if station.burning then
+			stepFire(self, station, dt)
+		elseif station.kind == "board" then
 			stepBoard(self, station, dt)
 		elseif station.kind == "sink" then
 			stepSink(self, station, dt)
@@ -862,6 +1110,10 @@ function Sim.step(self: Sim, dt: number)
 			table.remove(self.returns, i)
 			recyclePlate(self, true)
 		end
+	end
+
+	if self.toolHome and not self.tool then
+		stockTool(self)
 	end
 end
 

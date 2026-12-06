@@ -48,11 +48,34 @@ end
 
 local function find(sim, kind, ingredient)
 	for _, s in sim.stations do
-		if s.kind == kind and s.reachable and (not ingredient or s.ingredient == ingredient) then
+		local right = s.kind == kind and (not ingredient or s.ingredient == ingredient)
+		-- (a counter means a free one: the extinguisher is resting on one of them)
+		if right and s.reachable and (kind ~= "counter" or not s.item) then
 			return s
 		end
 	end
 	error(`no reachable {kind} {ingredient or ""}`)
+end
+
+-- The counter the extinguisher is on.
+local function toolCounter(sim)
+	local tool = sim.tool
+	h.truthy(tool and tool.holder.kind == "station", "the extinguisher is on a worktop")
+	return sim:getStation(tool.holder.id)
+end
+
+-- Cooks a patty on the diner's grill and leaves it there until it burns.
+local function burnPatty(sim)
+	local grill = find(sim, "grill")
+	sim:grab(1, find(sim, "crate", "patty").id)
+	sim:grab(1, grill.id)
+	local cook = Items.get("patty").cook
+	local t = 0
+	while t < cook.time + cook.burn + 0.2 do
+		sim:step(0.05)
+		t += 0.05
+	end
+	return grill
 end
 
 local function findAll(sim, kind)
@@ -106,6 +129,28 @@ for _, level in Levels.list do
 			end
 		end
 		h.eq(count, #parsed.floor, "connected floor cells")
+	end)
+
+	h.test(`{level.id}: the extinguisher starts somewhere a cook can get at it`, function()
+		local sim, parsed = newSim(level.id)
+		local home = toolCounter(sim)
+		h.eq(home.id, sim.toolHome, "on its own counter")
+		h.truthy(home.kind == "counter" and home.reachable, "a counter with floor beside it")
+		local plainFloor = false
+		for _, o in Grid.OFFSET do
+			local x, z = home.x + o.x, home.z + o.z
+			local ch = Grid.charAt(parsed, x, z)
+			-- (not a portal pad or the drawbridge: standing there is not an option)
+			if ch == "." or (ch >= "1" and ch <= "9") then
+				plainFloor = true
+			end
+			local near = Grid.stationAt(parsed, x, z)
+			h.truthy(
+				not near or (near.kind ~= "grill" and near.kind ~= "pot"),
+				"not beside a burner"
+			)
+		end
+		h.truthy(plainFloor, "reachable from ordinary floor")
 	end)
 
 	h.test(`{level.id}: every dish can be cooked with the stations present`, function()
@@ -178,8 +223,8 @@ h.test("cook and serve a full burger", function()
 	h.eq(rack.clean, 4, "plate came back clean (no sink in this kitchen)")
 end)
 
-h.test("food burns if left on the heat, and burnt food cannot be plated", function()
-	local sim = newSim("diner")
+h.test("food left on the heat burns, sets the burner alight and has to be put out", function()
+	local sim, _, log = newSim("diner")
 	local grill = find(sim, "grill")
 	sim:grab(1, find(sim, "crate", "patty").id)
 	sim:grab(1, grill.id)
@@ -188,12 +233,108 @@ h.test("food burns if left on the heat, and burnt food cannot be plated", functi
 	h.eq(mode, "ready", "mode after cooking")
 	run(sim, 9.5)
 	h.eq(grill.item.state, "burnt", "state")
+	h.truthy(grill.burning, "the grill is on fire")
+	h.eq((sim:progressOf(grill)), "fire", "mode while burning")
+	h.eq(sim:grab(1, grill.id), false, "nothing comes off a burning grill")
+	h.eq(sim:use(1, grill.id), false, "bare hands do not put a fire out")
+
+	local home = toolCounter(sim)
+	h.eq(home.kind, "counter", "the extinguisher starts on a counter")
+	h.truthy(sim:grab(1, home.id), "pick up the extinguisher")
+	h.eq(sim:getPlayer(1).held.kind, "tool", "holding it")
+	h.truthy(sim:use(1, grill.id), "spray the fire")
+	local _, _, rate = sim:progressOf(grill)
+	h.truthy(rate > 0, "the fire is dying down")
+	run(sim, Config.DOUSE_TIME + 0.2)
+	h.eq(grill.burning, false, "the fire is out")
+	h.eq(sim:getPlayer(1).using, nil, "spraying stops by itself")
+	h.truthy(table.find(log.fx, "fire") and table.find(log.fx, "fire_out"), "both announced")
+	h.eq((sim:progressOf(grill)), "burnt", "the food is still burnt")
+
+	h.eq(sim:grab(1, grill.id), false, "the extinguisher does not go on a burner")
+	h.eq(sim:grab(1, find(sim, "trash").id), false, "or in the bin")
+	h.eq(sim:grab(1, find(sim, "pass").id), false, "or out to a customer")
+	h.truthy(sim:grab(1, home.id), "put it back down")
 	sim:grab(1, find(sim, "rack").id)
 	h.eq(sim:grab(1, grill.id), false, "plate refuses burnt food")
 	sim:grab(1, find(sim, "rack").id) -- put the plate back
 	h.truthy(sim:grab(1, grill.id), "pick burnt patty by hand")
 	h.truthy(sim:grab(1, find(sim, "trash").id), "bin it")
 	h.eq(sim:getPlayer(1).held, nil, "hands empty")
+end)
+
+h.test("a fire nobody tends spreads along the worktop, but never traps the extinguisher", function()
+	local sim = newSim("diner")
+	local grill = burnPatty(sim)
+	local home = toolCounter(sim)
+	local function burning()
+		local list = {}
+		for _, s in sim.stations do
+			if s.burning then
+				table.insert(list, s)
+			end
+		end
+		return list
+	end
+	h.eq(#burning(), 1, "one fire to begin with")
+	run(sim, Config.FIRE_SPREAD + 0.2)
+	h.eq(#burning(), 2, "it caught the next worktop")
+	local second
+	for _, s in burning() do
+		if s ~= grill then
+			second = s
+		end
+	end
+	h.eq(math.abs(second.x - grill.x) + math.abs(second.z - grill.z), 1, "right beside it")
+	run(sim, 240)
+	h.truthy(#burning() > 4, "left alone it keeps going")
+	for _, s in burning() do
+		local worktop = s.kind == "counter"
+			or s.kind == "board"
+			or s.kind == "grill"
+			or s.kind == "pot"
+		h.truthy(worktop, `only worktops and burners burn, not a {s.kind}`)
+		h.truthy(s.reachable, "and only ones a chef can stand at and spray")
+	end
+	h.eq(home.burning, false, "the extinguisher's counter never catches")
+	h.truthy(sim:grab(1, home.id), "so it can always be picked up")
+	-- one press per fire, and every one of them can be put out
+	for _ = 1, 60 do
+		local list = burning()
+		if #list == 0 then
+			break
+		end
+		h.truthy(sim:use(1, list[1].id), "spray")
+		run(sim, Config.DOUSE_TIME + 0.1)
+	end
+	h.eq(#burning(), 0, "the kitchen is saved")
+end)
+
+h.test("a fire stops the chef working there, and the extinguisher outlives its holder", function()
+	local sim = newSim("diner")
+	local board = find(sim, "board")
+	sim:grab(1, find(sim, "crate", "lettuce").id)
+	sim:grab(1, board.id)
+	sim:use(1, board.id)
+	run(sim, 0.5)
+	h.eq(sim:getPlayer(1).using, board.id, "chopping")
+	-- (a fire reaching the board, without waiting for one to spread there)
+	board.burning = true
+	sim:stopUse(1)
+	h.eq(sim:use(1, board.id), false, "no chopping on a burning board")
+	h.eq(sim:grab(1, board.id), false, "and the lettuce stays where it is")
+	local before = board.progress
+	run(sim, 1)
+	h.eq(board.progress, before, "nothing gets chopped meanwhile")
+
+	sim:addPlayer(2)
+	local home = toolCounter(sim)
+	h.truthy(sim:grab(2, home.id), "second chef takes the extinguisher")
+	h.truthy(sim:use(2, board.id), "and sprays the board")
+	sim:removePlayer(2)
+	h.eq(board.user, nil, "nobody is spraying any more")
+	h.eq(toolCounter(sim).id, home.id, "the extinguisher is back on its counter")
+	h.truthy(board.burning, "the fire is still there")
 end)
 
 h.test("plates reject ingredients that lead to no dish", function()
@@ -286,6 +427,53 @@ h.test("dirty plates come back, get washed and reused", function()
 	h.truthy(sim:grab(1, rack.id), "back on the rack")
 	h.eq(rack.clean, 4, "all plates accounted for")
 end)
+
+h.test(
+	"dirty plates are carried as one stack, washed in one go, and clean ones go singly",
+	function()
+		local sim = newSim("market")
+		local ret, sink, rack = find(sim, "return"), find(sim, "sink"), find(sim, "rack")
+		local counter = find(sim, "counter")
+		ret.dirty = 3
+		h.truthy(sim:grab(1, ret.id), "take the dirty plates")
+		local held = sim:getPlayer(1).held
+		h.eq(held.count, 3, "all three in one trip")
+		h.truthy(held.dirty, "they are dirty")
+		h.eq(ret.dirty, 0, "none left behind")
+		h.eq(sim:grab(1, rack.id), false, "the rack refuses them")
+
+		ret.dirty = 1 -- another one comes back
+		h.truthy(sim:grab(1, ret.id), "back for the newcomer")
+		h.eq(held.count, 4, "it joins the stack in hand")
+		h.truthy(sim:grab(1, counter.id), "put the stack down")
+		h.eq(counter.item.count, 4, "it stays a stack on the counter")
+
+		sim:addPlayer(2)
+		ret.dirty = 1
+		sim:grab(2, ret.id)
+		h.truthy(sim:grab(2, counter.id), "a second chef adds to the stack")
+		h.eq(counter.item.count, 5, "five high")
+		h.eq(sim:getPlayer(2).held, nil, "their hands are free again")
+
+		h.truthy(sim:grab(1, counter.id), "pick the whole stack back up")
+		h.truthy(sim:grab(1, sink.id), "all of it into the sink")
+		h.eq(sink.dirty, 5, "five to wash")
+		h.eq(sim:getPlayer(1).held, nil, "hands empty")
+		h.truthy(sim:use(1, sink.id), "start scrubbing")
+		run(sim, Config.WASH_TIME * 5 + 0.5)
+		h.eq(sink.clean, 5, "one press washes the lot, a plate at a time")
+		h.eq(sim:getPlayer(1).using, nil, "and stops when the sink is empty")
+
+		h.truthy(sim:grab(1, sink.id), "take a clean plate")
+		h.eq(sim:getPlayer(1).held.count, 1, "clean plates leave one at a time")
+		h.eq(sink.clean, 4, "the rest wait")
+
+		ret.dirty = 2
+		sim:grab(2, ret.id)
+		sim:removePlayer(2)
+		h.eq(ret.dirty, 2, "a chef who leaves with a stack leaves every plate behind")
+	end
+)
 
 h.test("belts carry items to the far end and queue up", function()
 	local sim = newSim("canyon")
@@ -440,6 +628,9 @@ h.test("tilt: loose food slides downhill along the counters and stops at the end
 		return a.x < b.x
 	end)
 	h.truthy(#row >= 8, "a long run of counters")
+	-- (the extinguisher slides like everything else: keep it in a second chef's hands)
+	sim:addPlayer(2)
+	sim:grab(2, toolCounter(sim).id)
 	local middle = row[4]
 	sim:grab(1, find(sim, "crate", "bun").id)
 	h.truthy(sim:grab(1, middle.id), "bun on the counter")
@@ -468,6 +659,26 @@ h.test("tilt: loose food slides downhill along the counters and stops at the end
 	advance(6.5 + slideTime * 3.5) -- the rest of the calm, then three and a half slides west
 	h.eq(sim.state.tilt, -1, "leaning west")
 	h.truthy(row[#row - 3].item, "three counters back west")
+end)
+
+h.test("tilt: nothing slides into a corner no chef can reach", function()
+	local sim = newSim("harbor")
+	-- the counter beside the top-left corner: the corner itself has no floor next to it
+	local corner, beside
+	for _, s in sim.stations do
+		if s.kind == "counter" and s.z == 0 and s.x == 0 then
+			corner = s
+		elseif s.kind == "counter" and s.z == 0 and s.x == 1 then
+			beside = s
+		end
+	end
+	h.truthy(corner and not corner.reachable, "the corner is out of reach")
+	h.truthy(beside and beside.reachable, "the counter beside it is not")
+	sim:grab(1, find(sim, "rack").id)
+	h.truthy(sim:grab(1, beside.id), "a plate beside the corner")
+	run(sim, 7 + 6 + 7 + 6 + 7) -- a whole cycle: it leans both ways
+	h.truthy(beside.item, "the plate is still where a chef can pick it up")
+	h.eq(corner.item, nil, "nothing in the corner")
 end)
 
 h.test("bridge and blackout keep time", function()
@@ -539,7 +750,7 @@ h.test("two chefs cannot chop the same board", function()
 end)
 
 print("orders")
-h.test("orders arrive, score with tips and streaks, and expire", function()
+h.test("orders arrive, score with tips, and expire", function()
 	local level = Levels.get("diner")
 	local book = OrderBook.new(level, 1, 42)
 	local events = {}
@@ -558,13 +769,14 @@ h.test("orders arrive, score with tips and streaks, and expire", function()
 
 	local first = book:serve({ "patty", "bun" })
 	h.truthy(first.ok, "served")
-	h.truthy(first.tip > 10, "fast service earns a tip")
-	h.eq(first.delta, 30 + first.tip, "no streak bonus on the first dish")
-	h.eq(book.streak, 1, "streak")
+	h.truthy(first.tip >= 9, "fast service earns a tip")
+	h.eq(first.multiplier, 1, "nothing multiplies the first tip")
+	h.eq(first.delta, 30 + first.tip, "price plus tip")
+	h.eq(book.streak, 1, "one ticket served in order")
 
 	local wrong = book:serve({ "bun" })
 	h.eq(wrong.ok, false, "junk dish")
-	h.eq(book.streak, 0, "streak reset")
+	h.eq(book.streak, 0, "and the run is over")
 
 	step(400)
 	h.truthy(book.missed > 0, "orders expire")
@@ -579,18 +791,58 @@ h.test("orders arrive, score with tips and streaks, and expire", function()
 	h.truthy(sawExpired, "expired event")
 end)
 
-h.test("streak multiplies the payout", function()
+h.test("serving tickets in the order they came multiplies the tip, up to four times", function()
 	local level = Levels.get("diner")
 	local book = OrderBook.new(level, 2, 7)
+	local function rail(...)
+		local orders = {}
+		for id, recipe in { ... } do
+			orders[id] = { id = id, recipe = recipe, duration = 50, remaining = 50 }
+		end
+		book.orders = orders
+	end
+	local salad, burger = { "lettuce", "tomato" }, { "patty", "bun" }
+	rail("salad", "burger_plain", "salad", "burger_plain", "salad", "burger_plain", "salad")
+
+	-- a 30-point dish served at once tips 10; in order that becomes 21, 31, 42, 42
+	local tips, multipliers = {}, {}
+	for index, dish in { salad, burger, salad, burger, salad } do
+		local result = book:serve(dish)
+		h.eq(result.order.id, index, "the oldest ticket each time")
+		h.eq(result.delta, 30 + result.tip, "the price is never multiplied, only the tip")
+		table.insert(tips, result.tip)
+		table.insert(multipliers, result.multiplier)
+	end
+	h.eq(table.concat(multipliers, ","), "1,2,3,4,4", "multipliers")
+	h.eq(table.concat(tips, ","), "10,21,31,42,42", "tips")
+	h.eq(book.streak, 5, "five in a row")
+	h.eq(OrderBook.tipMultiplier(book.streak), Config.TIP_MULTIPLIER_MAX, "capped")
+
+	-- the rail now reads burger, salad: sending the salad first jumps the queue
+	local jumped = book:serve(salad)
+	h.eq(jumped.order.id, 7, "the salad ticket")
+	h.eq(jumped.multiplier, 1, "out of order: no multiplier")
+	h.eq(jumped.tip, 10, "plain tip")
+	h.eq(book.streak, 0, "and the run starts again")
+	local nextOne = book:serve(burger)
+	h.eq(nextOne.multiplier, 1, "first of a new run")
+	h.eq(book.streak, 1, "counting again")
+	h.eq(book.bestStreak, 5, "the best run is remembered")
+
+	-- two tickets for the same dish: the plate goes to the older one, which is in order
 	book.orders = {
-		{ id = 1, recipe = "salad", duration = 50, remaining = 0.001 },
-		{ id = 2, recipe = "salad", duration = 50, remaining = 0.002 },
+		{ id = 20, recipe = "salad", duration = 50, remaining = 20 },
+		{ id = 21, recipe = "salad", duration = 50, remaining = 40 },
 	}
-	local a = book:serve({ "lettuce", "tomato" })
-	local b = book:serve({ "tomato", "lettuce" })
-	h.eq(a.delta, 30, "base")
-	h.eq(b.delta, 33, "10% streak bonus")
-	h.eq(a.order.id, 1, "most urgent order first")
+	local twin = book:serve(salad)
+	h.eq(twin.order.id, 20, "most urgent ticket for that dish")
+	h.eq(twin.multiplier, 2, "still in order")
+
+	-- a ticket that runs out breaks the run as well
+	book.orders = { { id = 30, recipe = "salad", duration = 50, remaining = 0.05 } }
+	h.eq(book.streak, 2, "two in a row before it")
+	book:step(0.1)
+	h.eq(book.streak, 0, "an expired ticket resets the multiplier")
 end)
 
 h.test("star thresholds scale with chef count", function()

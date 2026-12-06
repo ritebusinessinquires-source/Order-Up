@@ -146,6 +146,7 @@ export type ScoreView = {
 	streak: number,
 	delta: number,
 	tip: number,
+	multiplier: number, -- what the tip was multiplied by (1 when there was none)
 	reason: "serve" | "expired" | "wrong",
 	stationId: number?,
 	orderId: number?,

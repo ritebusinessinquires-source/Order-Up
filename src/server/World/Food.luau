@@ -308,6 +308,22 @@ local function drawContents(ctx: Ctx, contents: { string }, dish: Dish)
 	end
 end
 
+-- The kitchen's one tool. Its nozzle points the way the chef carrying it faces.
+local function drawExtinguisher(ctx: Ctx)
+	mesh(ctx, "SoftCyl", V3(1.05, 1.7, 1.05), V3(0, 0.85, 0), C.tomato)
+	mesh(ctx, "SoftCyl", V3(1.1, 0.46, 1.1), V3(0, 1.0, 0), C.plate)
+	mesh(ctx, "SoftCyl", V3(0.5, 0.4, 0.5), V3(0, 1.88, 0), C.burnt)
+	mesh(ctx, "RoundBox", V3(0.3, 0.16, 1.0), V3(0, 2.14, -0.15), C.burnt)
+	mesh(
+		ctx,
+		"SoftCyl",
+		V3(0.26, 0.8, 0.26),
+		V3(0, 1.86, -0.55),
+		C.burnt,
+		CFrame.Angles(math.rad(90), 0, 0)
+	)
+end
+
 local function drawDish(ctx: Ctx, dish: Dish, dirty: boolean)
 	if dish == "bowl" then
 		mesh(ctx, "Bowl", V3(2.4, 1.1, 2.4), V3(0, 0.55, 0), C.bowl)
@@ -329,11 +345,12 @@ end
 
 export type ItemData = {
 	id: number,
-	kind: "ingredient" | "plate",
+	kind: "ingredient" | "plate" | "tool",
 	ingredient: string,
 	state: Types.ItemState,
 	dirty: boolean,
 	contents: { string },
+	count: number,
 }
 
 local function addSmoke(root: BasePart)
@@ -376,11 +393,16 @@ function Food.refresh(model: Model, item: ItemData, dish: Dish)
 	visual.Name = "Visual"
 	local ctx: Ctx = { parent = visual, origin = root.CFrame, scale = 1 }
 
-	if item.kind == "plate" then
+	if item.kind == "plate" and item.dirty and item.count > 1 then
+		-- dirty plates are carried and put down as one stack
+		Food.stack(visual, root.CFrame, item.count, true, dish)
+	elseif item.kind == "plate" then
 		drawDish(ctx, dish, item.dirty)
 		if #item.contents > 0 then
 			drawContents(ctx, item.contents, dish)
 		end
+	elseif item.kind == "tool" then
+		drawExtinguisher(ctx)
 	else
 		drawIngredient(ctx, item.ingredient, item.state)
 		if item.state == "burnt" then
@@ -396,6 +418,7 @@ function Food.refresh(model: Model, item: ItemData, dish: Dish)
 	model:SetAttribute("State", item.state)
 	model:SetAttribute("Dirty", item.dirty)
 	model:SetAttribute("Contents", table.concat(item.contents, ","))
+	model:SetAttribute("Count", item.count)
 end
 
 function Food.create(item: ItemData, dish: Dish): Model

@@ -46,13 +46,17 @@ local CARRY_OFFSET = CFrame.new(0, 0.3, -1.95)
 local BELT_TWEEN = TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 local LIMBO = CFrame.new(0, -400, 0)
 
--- Compact description of an item for client hints: "i:tomato:raw" or "p:0:bun,patty".
+-- Compact description of an item for client hints: "i:tomato:raw", "p:0:bun,patty:1"
+-- (a plate: dirty flag, contents, how many are stacked) or "t:extinguisher:".
 local function describe(item: Sim.Item?): string
 	if not item then
 		return ""
 	end
 	if item.kind == "plate" then
-		return `p:{if item.dirty then 1 else 0}:{table.concat(item.contents, ",")}`
+		local dirty = if item.dirty then 1 else 0
+		return `p:{dirty}:{table.concat(item.contents, ",")}:{item.count}`
+	elseif item.kind == "tool" then
+		return `t:{item.ingredient}:`
 	end
 	return `i:{item.ingredient}:{item.state}`
 end
@@ -180,6 +184,10 @@ local function syncStation(self: View, station: Sim.Station)
 	model:SetAttribute("Stamp", Workspace:GetServerTimeNow())
 	model:SetAttribute("User", station.user or 0)
 	model:SetAttribute("Item", describe(station.item))
+	if model:GetAttribute("Burning") ~= station.burning then
+		model:SetAttribute("Burning", station.burning)
+		Stations.setFire(model, station.burning)
+	end
 
 	local kind = station.kind
 	if kind == "rack" or kind == "return" or kind == "sink" then

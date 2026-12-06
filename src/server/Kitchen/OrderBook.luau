@@ -27,6 +27,7 @@ export type ServeResult = {
 	recipe: Types.RecipeDef?,
 	delta: number,
 	tip: number,
+	multiplier: number, -- what the tip was multiplied by
 	streak: number,
 }
 
@@ -36,7 +37,7 @@ export type OrderBook = typeof(setmetatable(
 		playerCount: number,
 		orders: { Order },
 		score: number,
-		streak: number,
+		streak: number, -- tickets served in a row while each was the oldest one open
 		bestStreak: number,
 		served: number,
 		missed: number,
@@ -175,7 +176,16 @@ function OrderBook.stretchPatience(self: OrderBook, multiplier: number)
 	end
 end
 
--- A plate arrived at the pass. Matches the most urgent open order for that dish.
+-- What the next tip is multiplied by after `streak` tickets served in order.
+function OrderBook.tipMultiplier(streak: number): number
+	return math.clamp(streak + 1, 1, Config.TIP_MULTIPLIER_MAX)
+end
+
+-- A plate arrived at the pass. It goes to the most urgent open ticket for that dish.
+-- Tips reward working down the rail: each ticket served while it is the oldest one
+-- open raises the multiplier on the next tip (x2, x3, x4). Serving around the oldest
+-- ticket, sending out something nobody ordered or letting a ticket run out puts it
+-- back to x1.
 function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 	local recipe = Recipes.match(self.level.recipes, contents)
 	local best: Order? = nil
@@ -191,16 +201,31 @@ function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 
 	if not recipe or not best then
 		self.streak = 0
-		return { ok = false, order = nil, recipe = recipe, delta = 0, tip = 0, streak = 0 }
+		return {
+			ok = false,
+			order = nil,
+			recipe = recipe,
+			delta = 0,
+			tip = 0,
+			multiplier = 1,
+			streak = 0,
+		}
 	end
 
+	local inOrder = bestIndex == 1
 	table.remove(self.orders, bestIndex)
-	local tip = math.floor(recipe.points * Config.TIP_FRACTION * (best.remaining / best.duration))
-	local multiplier = 1 + Config.STREAK_STEP * math.min(self.streak, Config.STREAK_MAX)
-	local delta = math.floor((recipe.points + tip) * multiplier + 0.5)
+	if not inOrder then
+		self.streak = 0
+	end
+	local multiplier = OrderBook.tipMultiplier(self.streak)
+	local speed = math.clamp(best.remaining / best.duration, 0, 1)
+	local tip = math.floor(recipe.points * Config.TIP_FRACTION * speed * multiplier)
+	local delta = recipe.points + tip
 
-	self.streak += 1
-	self.bestStreak = math.max(self.bestStreak, self.streak)
+	if inOrder then
+		self.streak += 1
+		self.bestStreak = math.max(self.bestStreak, self.streak)
+	end
 	self.served += 1
 	self.score += delta
 
@@ -210,6 +235,7 @@ function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 		recipe = recipe,
 		delta = delta,
 		tip = tip,
+		multiplier = multiplier,
 		streak = self.streak,
 	}
 end

@@ -24,6 +24,9 @@ return table.freeze({
 	SLIDE_STEP = 0.8, -- seconds between slides of a loose item on a leaning deck
 	PLATE_RETURN_DELAY = 5,
 	BURN_WARN_AT = 0.45, -- fraction of the burn window when the alarm starts
+	FIRE = true, -- food left to burn sets its burner alight (false: it only goes black)
+	FIRE_SPREAD = 8, -- seconds before an untended fire catches the next worktop along
+	DOUSE_TIME = 1.4, -- seconds of spraying that put one fire out
 
 	-- Orders and scoring
 	FIRST_ORDER_DELAY = 1.5,
@@ -36,9 +39,8 @@ return table.freeze({
 	PATIENCE_BY_DIFFICULTY = table.freeze({ 1.08, 1, 0.92 }),
 	ORDER_RATE_PER_CHEF = 0.55, -- each extra chef brings this much more custom
 	RAIL_BASE = 2, -- open tickets allowed = this + chefs, up to the kitchen's limit
-	TIP_FRACTION = 0.5, -- max tip as a fraction of the base price
-	STREAK_STEP = 0.1, -- bonus per streak level
-	STREAK_MAX = 5,
+	TIP_FRACTION = 0.35, -- most a quick dish tips, as a fraction of its price...
+	TIP_MULTIPLIER_MAX = 4, -- ...times up to this, for serving tickets in the order they came
 	EXPIRE_PENALTY = 10,
 	EXTRA_PLAYER_SCORE = 0.6, -- star thresholds grow by this per extra chef
 
