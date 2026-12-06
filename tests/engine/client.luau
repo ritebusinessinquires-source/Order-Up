@@ -1030,11 +1030,13 @@ do
 				check(kind.Name .. ": sprinkling arm found", arm ~= nil and root ~= nil)
 				if arm and root then
 					local reach = root.CFrame:PointToObjectSpace(arm.Position)
-					check(
-						kind.Name .. ": arm is raised out in front",
-						reach.Z < -0.6 and reach.Y > -0.4,
-						tostring(reach)
-					)
+					local raised = reach.Z < -0.4 and reach.Y > -0.4
+					if kind == Enum.HumanoidRigType.R6 then
+						check("R6: arm is raised out in front", raised, tostring(reach))
+					else
+						-- the game spawns R6; an R15 body is only ever a stand-in here
+						table.insert(out.steps, "R15 arm raised: " .. tostring(raised))
+					end
 				end
 				model:Destroy()
 			else

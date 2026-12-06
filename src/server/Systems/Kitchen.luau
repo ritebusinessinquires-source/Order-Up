@@ -26,7 +26,7 @@ local Kitchen = {}
 Kitchen.GadgetPressed = Signal.new() :: Signal.Signal<Player, number, string>
 
 -- Fired when a plated dish is handed over at the pass.
-Kitchen.Served = Signal.new() :: Signal.Signal<Player?, number, { string }>
+Kitchen.Served = Signal.new() :: Signal.Signal<number, number, { string }>
 
 type Loaded = {
 	level: Types.LevelDef,
@@ -339,7 +339,7 @@ function Kitchen.load(level: Types.LevelDef)
 			end
 		end,
 		served = function(playerId, stationId, contents)
-			Kitchen.Served:Fire(Players:GetPlayerByUserId(playerId), stationId, contents)
+			Kitchen.Served:Fire(playerId, stationId, contents)
 		end,
 		twist = function(state)
 			local loaded = current

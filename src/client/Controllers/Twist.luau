@@ -26,8 +26,19 @@ export type Status = {
 	left: number?, -- seconds until the phase ends, for twists that keep time
 }
 
-local CALM: Types.TwistState =
-	table.freeze({ tilt = 0, dark = false, bridgeOpen = true, reversed = false, openGroup = 0 })
+local CALM: Types.TwistState = table.freeze({
+	tilt = 0,
+	dark = false,
+	bridgeOpen = true,
+	reversed = false,
+	openGroup = 0,
+	openCrates = 0,
+	water = true,
+	heat = 1,
+	lids = false,
+	openGate = 0,
+	warning = false,
+})
 
 local roll = 0 -- radians the camera is rolled by, eased towards the deck's lean
 local feet = Vector3.zero -- where the chef's legs are taking them (ice lags the stick)

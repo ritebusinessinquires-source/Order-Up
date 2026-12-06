@@ -780,11 +780,22 @@ local SOUNDS: { [string]: string } = {
 	portal = "portal",
 	shuffle = "shuffle",
 	slide = "slide",
+	haunt = "shuffle",
+	raid = "dizzy",
+	flare = "fire_start",
 	boost = "boost",
 	gadget_cat = "meow",
 	gadget_bell = "dinner_bell",
 	gadget_spray = "sparkle_spray",
 	gadget_chicken = "chicken",
+}
+
+-- What a station says when a kitchen's twist has it shut.
+local CLOSED: { [string]: { string } } = {
+	pass = { "Closed!", "Try the other window" },
+	crate = { "Shut!", "The other pantry is open" },
+	sink = { "No water!", "Wait for the tap" },
+	counter = { "Covered!", "Wait for the cases to lift" },
 }
 
 -- What a gadget says when it goes off, and when it will not.
@@ -905,11 +916,12 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 		return
 	end
 	if name == "closed" then
-		-- a shuttered serving window: tell the chef who tried where to go instead
+		-- something the twist has shut: tell the chef who tried what to do instead
 		if mine then
 			Audio.play("wrong", 0.1)
 			if station then
-				popup(station.pos, "Closed!", "Try the other window", UI.tomato)
+				local said = CLOSED[station.kind] or CLOSED.pass
+				popup(station.pos, said[1], said[2], UI.tomato)
 			end
 		end
 		return
@@ -958,6 +970,22 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 		for _, fx in stationFx do
 			if fx.station.kind == "crate" then
 				emit("Sparkle", fx.station.pos + Vector3.new(0, 1.4, 0), 6)
+			end
+		end
+	elseif name == "haunt" then
+		-- the poltergeist: a shimmer wherever something just landed
+		for _, fx in stationFx do
+			if fx.station.kind == "counter" and attr(fx.station, "Item") ~= "" then
+				emit("Sparkle", fx.station.pos + Vector3.new(0, 1.2, 0), 8)
+			end
+		end
+	elseif name == "raided" and station then
+		emit("Puff", station.pos + Vector3.new(0, 1, 0), 12)
+		popup(station.pos, "Pinched!", "Plated food is safe", UI.tomato)
+	elseif name == "flare" then
+		for _, fx in stationFx do
+			if fx.station.kind == "grill" or fx.station.kind == "pot" then
+				emit("Puff", fx.station.pos + Vector3.new(0, 1.2, 0), 6)
 			end
 		end
 	end
@@ -1110,6 +1138,17 @@ function WorldFx.start()
 			Audio.play("bridge", 0.04)
 		elseif published.kind == "windows" or published.kind == "reverse" then
 			Audio.play("window", 0.04)
+		elseif published.kind == "pantry" or published.kind == "lids" then
+			Audio.play("window", 0.04)
+		elseif published.kind == "gates" then
+			Audio.play("bridge", 0.04)
+		elseif published.kind == "pressure" then
+			Audio.play(if Twist.state().water then "wash_done" else "locked", 0.04)
+		elseif published.kind == "haunt" or published.kind == "raid" then
+			-- (what they do when the warning ends makes its own noise)
+			if Twist.state().warning then
+				Audio.play("burn_warn", 0.04)
+			end
 		end
 	end)
 

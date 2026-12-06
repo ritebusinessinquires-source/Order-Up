@@ -271,9 +271,8 @@ local function finish()
 	publishOrders()
 end
 
-local function onServed(player: Player?, stationId: number, contents: { string })
+local function onServed(userId: number, stationId: number, contents: { string })
 	local open = book
-	local userId = if player then player.UserId else 0
 	if phase ~= "playing" or not open then
 		-- practice in the lobby: celebrate, but nothing is scored
 		Net.sendAll("Fx", "serve", stationId, userId)

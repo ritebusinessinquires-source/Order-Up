@@ -559,7 +559,7 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 			position = UDim2.fromOffset(LIST_X + (index - 1) * (tabWidth + 6), 8),
 			color = UI.paperShade,
 			text = group.name,
-			textSize = 15,
+			textSize = 13,
 			radius = 10,
 			depth = 4,
 			stroke = 2,
