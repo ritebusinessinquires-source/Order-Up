@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Palette = require(Shared.Palette)
 local Signal = require(Shared.Util.Signal)
+local Hats = require(script.Parent.Parent.World.Hats)
 local Kit = require(script.Parent.Parent.World.Kit)
 local Rig = require(script.Parent.Parent.World.Rig)
 
@@ -137,19 +138,17 @@ local function dress(player: Player, character: Model)
 	end
 	local top = head.CFrame * CFrame.new(0, crown, 0)
 	local vip = player:GetAttribute("Vip") == true
-	local hat = Kit.mesh(
-		outfit,
-		"ChefHat",
-		Vector3.new(1.75, 1.5, 1.75),
-		top * CFrame.new(0, 0.55, 0),
-		if vip then VIP_GOLD else Palette.ui.white
-	)
+	-- The hat they have on (the `Hat` attribute follows their wallet: see Systems/Perks).
+	-- A VIP's plain toque is golden, and whatever a VIP wears sparkles.
+	local hat = Hats.build(outfit, top, player:GetAttribute("Hat"), vip)
 	if vip then
-		sparkle(hat)
+		sparkle(hat[1])
+	end
+	for _, part in hat do
+		weldTo(head, part)
 	end
 	local band =
 		Kit.mesh(outfit, "Torus", Vector3.new(1.66, 0.3, 1.66), top * CFrame.new(0, 0.02, 0), color)
-	weldTo(head, hat)
 	weldTo(head, band)
 
 	-- A coloured ring on the floor so each chef can find themselves from above.
@@ -221,7 +220,8 @@ local function setupCharacter(player: Player, character: Model)
 	end)
 end
 
--- Dresses a chef again, after something about their outfit changed (a VIP pass). Before
+-- Dresses a chef again, after something about their outfit changed (a VIP pass, another
+-- hat). Before
 -- the first dressing there is nothing to redo: that one will see the change itself.
 function Chefs.redress(player: Player)
 	local character = player.Character

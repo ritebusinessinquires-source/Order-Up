@@ -506,7 +506,9 @@ function Round.init()
 	-- ...and with it, perhaps, the packs the party holds between its chefs.
 	Party.Changed:Connect(packsChanged)
 	Shop.PassesChanged:Connect(packsChanged)
-	Chefs.Left:Connect(packsChanged)
+	Chefs.Left:Connect(function()
+		packsChanged()
+	end)
 
 	Mode.Changed:Connect(function(kind)
 		if kind == "hub" then

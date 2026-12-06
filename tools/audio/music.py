@@ -400,16 +400,18 @@ def loudness(x: np.ndarray) -> float:
     return -0.691 + 10 * np.log10(total + 1e-12)
 
 
-def master(raw: np.ndarray, target: float) -> tuple[np.ndarray, float]:
+def master(raw: np.ndarray, target: float, ceiling: float = -1.0) -> tuple[np.ndarray, float]:
     """Rumble filter, then soft saturation chosen so the loop lands on the target loudness
-    with its peak at or under -1 dBFS. Returns the loop and the drive used."""
+    with its peak at or under `ceiling` dBFS. Returns the loop and the drive used. A loop
+    that would need more than MAX_DRIVE stays a little quiet instead: its playback volume in
+    the manifest makes up the difference."""
     x = np.stack([highpass_loop(raw[:, 0]), highpass_loop(raw[:, 1])], axis=1)
     x = x / np.max(np.abs(x))
 
     def shaped(drive: float) -> np.ndarray:
-        return np.tanh(x * drive) / np.tanh(drive) * db(-1.0)
+        return np.tanh(x * drive) / np.tanh(drive) * db(ceiling)
 
-    lo, hi = 0.05, 3.0
+    lo, hi = 0.05, MAX_DRIVE
     if loudness(shaped(lo)) >= target:  # already loud enough: just turn it down
         y = shaped(lo)
         return y * db(target - loudness(y)), lo
@@ -439,29 +441,17 @@ def render_tune(name: str) -> dict:
     }
 
 
+MAX_DRIVE = 2.0
 GAP = 0.5  # silence between tracks
 ROLL = 0.25  # each loop's own end before it / start after it
 VOLUME = 0.3
-QUALITY = 0.6  # libsndfile compression level (lower is bigger and better)
+QUALITY = 0.5  # libsndfile compression level (lower is bigger and better)
 MAX_SECONDS = 400.0  # Roblox takes audio up to 7 minutes and 20 MB
 MAX_BYTES = 20 * 1024 * 1024
 
 
-def main() -> None:
-    check_score()
-    kitchen = render()
-    target = loudness(kitchen)
-    print(f"kitchen loudness {target:.2f} LUFS (the target for every other track)")
-    tracks = [{"name": "kitchen", "audio": kitchen, "title": "Short Order Shuffle", "bpm": BPM, "key": "C major", "bars": BARS, "bar": BAR, "drive": 1.25}]
-    with Pool() as pool:
-        rendered = pool.map(render_tune, list(tunes.TUNES))
-    for r in rendered:
-        r["audio"], r["drive"] = master(r.pop("raw"), target)
-        print(f"[{r['name']}] \"{r['title']}\" {r['key']}, {r['bpm']} BPM, {r['bars']} bars: drive {r['drive']:.2f}, strong beats on chord tones {100 * r['chord_tones']:.0f}%")
-        print(f"[{r['name']}] stem energy share: {r['shares']}")
-        tracks.append(r)
-
-    # --- lay the loops into one file
+def lay_out(tracks: list[dict]) -> tuple[np.ndarray, dict]:
+    """Concatenate the loops: silence, the loop's last moments, the loop, its first moments."""
     roll, gap = int(ROLL * SR), int(GAP * SR)
     ramp = int(0.05 * SR)
     parts, pos, regions = [], 0, {}
@@ -487,8 +477,10 @@ def main() -> None:
     parts.append(np.zeros((gap, 2)))
     out = np.concatenate(parts)
     assert len(out) / SR < MAX_SECONDS, f"sprite is {len(out) / SR:.1f}s"
-    assert np.max(np.abs(out)) <= db(-1.0) + 1e-6
+    return out, regions
 
+
+def encode(out: np.ndarray) -> tuple[np.ndarray, int]:
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, "music.ogg")
     with sf.SoundFile(path, "w", samplerate=SR, channels=2, format="OGG", subtype="VORBIS", compression_level=QUALITY) as fh:
@@ -497,8 +489,41 @@ def main() -> None:
     size = os.path.getsize(path)
     assert size < MAX_BYTES
     dec, sr2 = sf.read(path)
-    print(f"wrote {path}: {len(out) / SR:.2f}s, {size / 1024:.0f} KB, decoded {len(dec)} samples at {sr2} Hz (source {len(out)})")
     assert sr2 == SR and len(dec) == len(out), "the codec changed the length: regions would drift"
+    return dec, size
+
+
+def main() -> None:
+    check_score()
+    kitchen = render()
+    target = loudness(kitchen)
+    print(f"kitchen loudness {target:.2f} LUFS (the target for every other track)")
+    tracks = [{"name": "kitchen", "audio": kitchen, "title": "Short Order Shuffle", "bpm": BPM, "key": "C major", "bars": BARS, "bar": BAR, "drive": 1.25}]
+    with Pool() as pool:
+        rendered = pool.map(render_tune, list(tunes.TUNES))
+    for r in rendered:
+        r["ceiling"] = -1.5
+        r["audio"], r["drive"] = master(r["raw"], target, r["ceiling"])
+        print(f"[{r['name']}] \"{r['title']}\" {r['key']}, {r['bpm']} BPM, {r['bars']} bars: drive {r['drive']:.2f}, strong beats on chord tones {100 * r['chord_tones']:.0f}%")
+        print(f"[{r['name']}] stem energy share: {r['shares']}")
+        tracks.append(r)
+
+    # --- lay the loops into one file; a lossy codec can overshoot on sharp attacks, so any
+    # track whose decoded peak gets too close to full scale is mastered again with more headroom
+    for attempt in range(4):
+        out, regions = lay_out(tracks)
+        dec, size = encode(out)
+        hot = [t for t in tracks if "raw" in t and np.max(np.abs(dec[t["a"] : t["b"]])) > db(-0.3)]
+        if not hot:
+            break
+        for t in hot:
+            over = 20 * np.log10(np.max(np.abs(dec[t["a"] : t["b"]]))) - t["ceiling"]
+            t["ceiling"] = -0.5 - over
+            t["audio"], t["drive"] = master(t["raw"], target, t["ceiling"])
+            print(f"[{t['name']}] decoded peak overshoots by {over:.2f} dB: mastered again with a {t['ceiling']:.2f} dBFS ceiling, drive {t['drive']:.2f}")
+    path = os.path.join(OUT_DIR, "music.ogg")
+    roll, gap = int(ROLL * SR), int(GAP * SR)
+    print(f"wrote {path}: {len(out) / SR:.2f}s, {size / 1024:.0f} KB, decoded {len(dec)} samples (source {len(out)})")
 
     # --- check what the player will hear: every region of the decoded file
     rows = []
@@ -517,7 +542,9 @@ def main() -> None:
             + " / ".join(f"{b:.0f}" for b in st["bands"])
         )
         assert st["clipped"] == 0, f"{t['name']} clips"
-        assert abs(st["lufs"] - target) < 1.5, f"{t['name']} is {st['lufs'] - target:+.1f} dB off the target loudness"
+        assert abs(st["lufs"] - target) < 2.5, f"{t['name']} is {st['lufs'] - target:+.1f} dB off the target loudness"
+        # playback volume evens out whatever difference in loudness is left
+        r["volume"] = round(min(0.45, max(0.2, VOLUME * db(target - st["lufs"]))), 3)
         assert st["seam"] <= st["seam_ref"] * 2, f"{t['name']}: the loop point would click"
         assert st["gap"] < 0.01, f"{t['name']}: the gap before it is not silent"
 

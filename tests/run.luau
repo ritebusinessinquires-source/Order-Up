@@ -505,9 +505,23 @@ h.test("belts carry items to the far end and queue up", function()
 end)
 
 print("twists")
+-- The kitchens everyone has: the three streets (a DLC pack's group names its pass).
+local function coreLevels()
+	local out = {}
+	for _, level in Levels.list do
+		if not Levels.packOf(level) then
+			table.insert(out, level)
+		end
+	end
+	return out
+end
+
 h.test("three groups of six kitchens, each climbing from easy to hard", function()
-	h.eq(#Levels.list, 18, "eighteen kitchens")
-	h.eq(#Levels.groups, 3, "three groups")
+	h.eq(#coreLevels(), 18, "eighteen kitchens that everyone has")
+	h.eq(#Levels.groups - #Levels.packs, 3, "three groups of them")
+	for g = 1, 3 do
+		h.eq(Levels.groups[g].pack, nil, "the streets come first, and need no pass")
+	end
 	local seenIds = {}
 	local means = {}
 	local index = 0
@@ -515,8 +529,9 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 		h.eq(group.index, g, "groups are numbered in order")
 		h.truthy(#group.name > 0 and #group.tagline > 0, "a group has a name and a line")
 		h.eq(typeof(group.color), "Color3", "and a colour")
+		h.truthy(#group.tab > 0 and #group.tab <= 11, "and a short name for its tab")
 		local members = Levels.inGroup(g)
-		h.eq(#members, 6, group.name .. " holds six kitchens")
+		h.eq(#members, if group.pack then 3 else 6, group.name .. ": how many kitchens")
 		local last = 0
 		local spread = { 0, 0, 0 }
 		for order, level in members do
@@ -533,9 +548,14 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 			spread[level.difficulty] += 1
 		end
 		means[g] = spread
-		h.eq(table.concat(spread, ","), "2,2,2", group.name .. ": two easy, two medium, two hard")
+		h.eq(
+			table.concat(spread, ","),
+			if group.pack then "1,1,1" else "2,2,2",
+			group.name .. ": as many easy kitchens as medium and hard ones"
+		)
 	end
-	h.eq(#Levels.inGroup(4), 0, "there is no fourth group")
+	h.eq(index, #Levels.list, "every kitchen is in a group")
+	h.eq(#Levels.inGroup(#Levels.groups + 1), 0, "there is no group after the last")
 	-- best scores are saved by id: the kitchens that were here before keep theirs
 	for _, id in
 		{
@@ -560,7 +580,8 @@ h.test("every twist belongs to one kitchen, and only three kitchens go without",
 	local seen = {}
 	local plain = {}
 	local kinds = 0
-	for _, level in Levels.list do
+	-- (the DLC packs' kitchens borrow twists, or go without: see the packs' own tests)
+	for _, level in coreLevels() do
 		local twist = level.twist
 		if twist then
 			h.eq(seen[twist.kind], nil, twist.kind .. " is used once")
@@ -1080,7 +1101,7 @@ h.test("random play never loses a plate, the extinguisher or track of who is wor
 			end
 		end
 	end
-	h.eq(#kitchens, 11, "the kitchens that are played at random")
+	h.eq(#kitchens, 13, "the kitchens that are played at random")
 	for _, levelId in kitchens do
 		local sim, _, log, level = newSim(levelId)
 		sim:addPlayer(2)
@@ -1513,7 +1534,16 @@ end)
 
 h.test("the shop sells what the brief asked for, and says what it does", function()
 	h.truthy(#Store.products >= 5 and #Store.products <= 10, "5 to 10 products")
-	h.truthy(#Store.passes >= 2 and #Store.passes <= 5, "a handful of passes")
+	local perks, dlc = 0, 0
+	for _, pass in Store.passes do
+		if pass.pack then
+			dlc += 1
+		else
+			perks += 1
+		end
+	end
+	h.truthy(perks >= 2 and perks <= 5, "a handful of passes")
+	h.eq(dlc, #Levels.packs, "and one for each DLC pack")
 	local seen = {}
 	for _, product in Store.products do
 		h.truthy(product.id > 0 and not seen[product.id], product.key .. " has its own id")
@@ -1532,10 +1562,16 @@ h.test("the shop sells what the brief asked for, and says what it does", functio
 		h.eq(Store.productById(product.id), product, "found by id")
 	end
 	for _, pass in Store.passes do
-		h.truthy(pass.id > 0 and not seen[pass.id], pass.key .. " has its own id")
-		seen[pass.id] = true
-		h.eq(Store.passById(pass.id), pass, "found by id")
+		-- (a DLC pack may be in the catalogue before tools/store.py has created it: its id
+		-- is 0 until then, and it is neither sold nor owned)
+		if pass.id > 0 or not pass.pack then
+			h.truthy(pass.id > 0 and not seen[pass.id], pass.key .. " has its own id")
+			seen[pass.id] = true
+			h.eq(Store.passById(pass.id), pass, "found by id")
+		end
+		h.truthy(pass.price >= 1 and #pass.perk > 0, pass.key .. " has a price and a perk")
 	end
+	h.eq(Store.passById(0), nil, "no pass is found by a missing id")
 	-- the numbers on the labels are the numbers the game uses
 	h.truthy(string.find(Store.boost("time").text, tostring(Config.BOOST_TIME), 1, true), "time")
 	local patience = math.floor((Config.BOOST_PATIENCE - 1) * 100 + 0.5) .. "%"
@@ -1771,6 +1807,161 @@ h.test("coins follow the score, the stars and the passes", function()
 	h.eq(Ledger.payout(-10, 9, 1), 3 * Config.COINS_PER_STAR, "clamped")
 	h.eq(Ledger.payout(0 / 0, 1, 1), 0, "NaN pays nothing")
 end)
+
+print("packs")
+h.test("each DLC pack is a pass and three kitchens of its own: easy, medium, hard", function()
+	h.eq(table.concat(Levels.packs, ","), "pack_alien,pack_zombie", "the two packs")
+	for g, group in Levels.groups do
+		if group.pack then
+			local pass = Store.pass(group.pack)
+			h.truthy(pass and pass.pack, group.name .. ": its pass is in the shop, as a pack")
+			h.eq(pass.name, group.name, "the pack and its kitchens go by one name")
+			-- "pack_alien" -> "alien": theme ids start with it (the music follows them)
+			local prefix = string.sub(group.pack, 6)
+			local members = Levels.inGroup(g)
+			h.eq(#members, 3, group.name .. " holds three kitchens")
+			for order, level in members do
+				h.eq(level.difficulty, order, level.id .. ": easy, then medium, then hard")
+				h.eq(Levels.packOf(level), group.pack, level.id .. " needs the pack")
+				h.eq(string.sub(level.theme, 1, #prefix), prefix, level.id .. ": theme of the pack")
+				h.eq(string.sub(level.id, 1, #prefix), prefix, level.id .. ": id of the pack")
+				for _, recipeId in level.recipes do
+					local wanted = prefix .. "_"
+					h.eq(
+						string.sub(recipeId, 1, #wanted),
+						wanted,
+						recipeId .. " is the pack's dish"
+					)
+				end
+			end
+		end
+	end
+	-- nothing from a pack is served in the kitchens everyone has
+	for _, level in coreLevels() do
+		for _, recipeId in level.recipes do
+			h.truthy(
+				not string.find(recipeId, "^alien_") and not string.find(recipeId, "^zombie_"),
+				level.id .. " serves no DLC dish"
+			)
+		end
+	end
+end)
+
+h.test("a pack's kitchens open when one chef in the party owns the pack", function()
+	local none, alien, zombie = {}, { pack_alien = true }, { pack_zombie = true }
+	local both = { pack_alien = true, pack_zombie = true }
+	for _, level in Levels.list do
+		local pack = Levels.packOf(level)
+		if pack == nil then
+			h.truthy(Levels.unlocked(level, none), level.id .. " is open to everyone")
+		else
+			h.eq(Levels.unlocked(level, none), false, level.id .. " is locked without its pack")
+			h.eq(Levels.unlocked(level, alien), pack == "pack_alien", level.id .. ": alien pack")
+			h.eq(Levels.unlocked(level, zombie), pack == "pack_zombie", level.id .. ": zombie pack")
+			h.truthy(Levels.unlocked(level, both), level.id .. " opens with both")
+			h.eq(Levels.unlocked(level, { [pack] = false }), false, "a pack nobody holds")
+		end
+	end
+	local fallback = Levels.fallback()
+	h.eq(Levels.packOf(fallback), nil, "a party that loses its pack lands in a kitchen it has")
+	h.truthy(Levels.unlocked(fallback, none), "which is open")
+end)
+
+h.test("every dish on every menu can be made from that kitchen's crates and stations", function()
+	local Assets = h.require(Shared.Assets)
+	for _, level in Levels.list do
+		local parsed = Grid.parse(level)
+		local have = {}
+		local crates = {}
+		for _, station in parsed.stations do
+			if station.reachable then
+				have[station.kind] = true
+				if station.kind == "crate" then
+					crates[station.ingredient] = true
+				end
+			end
+		end
+		local used = {}
+		for _, recipeId in level.recipes do
+			local recipe = Recipes.get(recipeId)
+			h.truthy(recipe, level.id .. ": " .. recipeId .. " is a dish")
+			h.truthy(Assets.icons[recipe.icon], recipeId .. " has an icon")
+			h.eq(Recipes.match(level.recipes, recipe.parts), recipe, recipeId .. " is told apart")
+			for _, part in recipe.parts do
+				local def = Items.get(part)
+				h.truthy(def, part .. " is an ingredient")
+				used[part] = true
+				h.truthy(crates[part], level.id .. ": a crate of " .. part)
+				h.truthy(not def.chopTime or have.board, level.id .. ": a board for " .. part)
+				h.truthy(
+					not def.cook or have[def.cook.station],
+					level.id .. ": a stove for " .. part
+				)
+				for state, icon in def.icons do
+					h.truthy(Assets.icons[icon], part .. " (" .. state .. ") has an icon")
+				end
+				h.truthy(Assets.icons[Items.platedIcon(part)], part .. " has an icon on a ticket")
+			end
+		end
+		-- (a pack's kitchens stock nothing their menus leave out)
+		if Levels.packOf(level) then
+			for ingredient in crates do
+				h.truthy(
+					used[ingredient],
+					level.id .. ": the crate of " .. ingredient .. " is used"
+				)
+			end
+		end
+	end
+	-- an icon names its sheet when it is not on the first one
+	for name, cell in Assets.icons do
+		local sheet = cell[3] or 1
+		h.truthy(Assets.atlases[sheet] ~= nil, name .. " is on a sheet that exists")
+	end
+end)
+
+-- Makes `recipe` the long way (plate on a counter, every part prepared and brought to it)
+-- and serves it.
+local function cookAndServe(sim, recipe)
+	h.truthy(sim:grab(1, find(sim, "rack").id), "take a plate")
+	local spot = find(sim, "counter")
+	h.truthy(sim:grab(1, spot.id), "put it down")
+	for _, part in recipe.parts do
+		local def = Items.get(part)
+		h.truthy(sim:grab(1, find(sim, "crate", part).id), "take " .. part)
+		if def.chopTime then
+			local board = find(sim, "board")
+			h.truthy(sim:grab(1, board.id), part .. " onto the board")
+			h.truthy(sim:use(1, board.id), "chop " .. part)
+			run(sim, def.chopTime + 0.3)
+			h.truthy(sim:grab(1, board.id), "pick up the chopped " .. part)
+		end
+		if def.cook then
+			local stove = find(sim, def.cook.station)
+			h.truthy(sim:grab(1, stove.id), part .. " onto the " .. def.cook.station)
+			run(sim, def.cook.time + 0.3)
+			h.truthy(sim:grab(1, stove.id), "take the cooked " .. part)
+		end
+		h.eq(sim:getPlayer(1).held.state, def.plateState, part .. " is ready for the plate")
+		h.truthy(sim:grab(1, spot.id), part .. " onto the plate")
+	end
+	h.truthy(sim:grab(1, spot.id), "lift the dish")
+	h.truthy(sim:grab(1, find(sim, "pass").id), "serve it")
+end
+
+for _, levelId in { "alien_bar", "zombie_graveyard" } do
+	h.test(levelId .. ": every dish on the menu is cooked and served through the Sim", function()
+		local sim, _, log, level = newSim(levelId)
+		for index, recipeId in level.recipes do
+			local recipe = Recipes.get(recipeId)
+			cookAndServe(sim, recipe)
+			h.eq(#log.served, index, recipeId .. " went out")
+			h.eq(Recipes.match(level.recipes, log.served[index]), recipe, "and is what was ordered")
+		end
+		-- a dish is one of this pack's or nothing: a plate takes no stranger's food
+		h.eq(Recipes.canExtend(level.recipes, {}, "bun"), false, "no burgers here")
+	end)
+end
 
 print("gadgets")
 

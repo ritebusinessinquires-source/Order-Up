@@ -275,6 +275,13 @@ function Wallet.loaded(userId: number): boolean
 	return profile ~= nil and profile.loaded
 end
 
+-- The stored wallet as this server last saw it, to read from and nothing else (hats,
+-- the daily reward, one-time flags). Nil for somebody who is not here.
+function Wallet.peek(userId: number): Ledger.Wallet?
+	local profile = profiles[userId]
+	return if profile then profile.view else nil
+end
+
 -- False on a live server that has no DataStores to write to: whatever it "saved" would be
 -- gone when it closes, so nothing paid for with Robux may be acknowledged there.
 function Wallet.persists(): boolean

@@ -390,7 +390,14 @@ do
 		return false
 	end)
 	check("the check is answered", shop.checkPasses(OTHER) == true)
-	check("every pass is asked about", asked == #Store.passes, asked)
+	-- (a pass still waiting to be created on Roblox has no id, and nobody is asked about it)
+	local forSale = 0
+	for _, pass in Store.passes do
+		if pass.id > 0 then
+			forSale += 1
+		end
+	end
+	check("every pass is asked about", asked == forSale, asked)
 	check("a late 'no' does not take back a pass bought here", list(other, "Passes") == "vip")
 	-- a pass Roblox knows about (bought on the website) is picked up, and lapses again
 	shop.setOwnership(function(_, passId)

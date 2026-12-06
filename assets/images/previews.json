@@ -1,83 +1,107 @@
 {
   "size": [
     1020,
-    1022
+    770
   ],
   "cell": [
-    340,
-    146
+    255,
+    110
   ],
   "cells": {
     "diner": [
       0,
       0
     ],
-    "beach": [
+    "drivein": [
       1,
       0
     ],
-    "grocer": [
+    "bistro": [
       2,
       0
     ],
-    "drivein": [
+    "bamboo": [
+      3,
+      0
+    ],
+    "canteen": [
       0,
       1
     ],
-    "pipes": [
+    "saloon": [
       1,
       1
     ],
-    "market": [
+    "grocer": [
       2,
+      1
+    ],
+    "pipes": [
+      3,
       1
     ],
     "space": [
       0,
       2
     ],
-    "glacier": [
-      1,
-      2
-    ],
-    "volcano": [
-      2,
-      2
-    ],
-    "bistro": [
-      0,
-      3
-    ],
-    "bamboo": [
-      1,
-      3
-    ],
     "manor": [
+      1,
+      2
+    ],
+    "castle": [
       2,
-      3
+      2
     ],
     "canyon": [
+      3,
+      2
+    ],
+    "beach": [
       0,
-      4
+      3
+    ],
+    "market": [
+      1,
+      3
+    ],
+    "glacier": [
+      2,
+      3
+    ],
+    "volcano": [
+      3,
+      3
     ],
     "harbor": [
-      1,
+      0,
       4
     ],
     "camp": [
+      1,
+      4
+    ],
+    "alien_bar": [
       2,
       4
     ],
-    "castle": [
+    "alien_moonbase": [
+      3,
+      4
+    ],
+    "alien_mothership": [
       0,
       5
     ],
-    "canteen": [
+    "zombie_graveyard": [
       1,
       5
     ],
-    "saloon": [
+    "zombie_crypt": [
       2,
+      5
+    ],
+    "zombie_ballroom": [
+      3,
       5
     ],
     "plaza": [

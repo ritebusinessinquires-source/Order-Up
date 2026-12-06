@@ -257,7 +257,7 @@ Store.passes = table.freeze({
 	},
 	{
 		key = "pack_alien",
-		id = 0,
+		id = 2111051591,
 		name = "Alien Dishes Pack",
 		perk = "3 alien kitchens for your whole party",
 		price = 199,
@@ -269,7 +269,7 @@ Store.passes = table.freeze({
 	},
 	{
 		key = "pack_zombie",
-		id = 0,
+		id = 2108289596,
 		name = "Zombie Dishes Pack",
 		perk = "3 zombie kitchens for your whole party",
 		price = 199,

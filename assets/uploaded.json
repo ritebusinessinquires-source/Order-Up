@@ -34,5 +34,11 @@
     "type": "Image",
     "file": "assets/images/previews.png",
     "moderation": "Approved"
+  },
+  "atlas2": {
+    "assetId": "74387474655741",
+    "type": "Image",
+    "file": "assets/images/atlas2.png",
+    "moderation": "Reviewing"
   }
 }

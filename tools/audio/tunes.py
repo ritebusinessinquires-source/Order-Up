@@ -264,7 +264,7 @@ def harpsichord(freq: float, dur: float) -> np.ndarray:
 
 
 def koto(freq: float, dur: float) -> np.ndarray:
-    return pluck(freq, dur, 0.9965, 0.85, seed=3)
+    return lowpass(pluck(freq, dur, 0.9965, 0.55, seed=3), 5000)
 
 
 def banjo(freq: float, dur: float) -> np.ndarray:
@@ -739,7 +739,7 @@ def spooky() -> Song:
             s.put(sustain(f, s.bar * 0.97, (1, 0.2, 0.05), a=0.08, r=0.12, vib=0.012, vib_hz=5.2, f_from=prev, glide=0.09), bar, 0, 0.075, -0.35, 0.9, "theremin")
             prev = f
     play_melody(s, harpsichord, 0.2, 0.1, 0.6, hold=0.12, max_len=0.8)
-    play_melody(s, lambda f, d: mallet(f, d, 1.1, 5.0), 0.12, 0.3, 0.8, bars=range(8, 24), octave=1, max_len=0.9)
+    play_melody(s, lambda f, d: mallet(f, d, 1.1, 5.0), 0.085, 0.3, 0.8, bars=range(8, 24), octave=1, max_len=0.9)
     return s
 
 

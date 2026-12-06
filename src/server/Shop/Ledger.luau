@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Perks = require(Shared.Perks)
 local Store = require(Shared.Store)
 
 local Ledger = {}
@@ -16,11 +17,17 @@ Ledger.MAX_COINS = 10000000
 Ledger.MAX_BOOSTS = 9999
 Ledger.MAX_RECEIPTS = 100 -- purchase ids remembered per chef, newest kept
 Ledger.MAX_WRITES = 6 -- ids of the latest writes remembered per chef, newest kept
+Ledger.MAX_HATS = 64 -- hats one chef can own
+Ledger.MAX_DAY = 1000000 -- (UTC day numbers; far beyond any real date)
 
 export type Wallet = {
 	coins: number,
 	boosts: { [string]: number },
 	receipts: { string }, -- PurchaseIds already granted, oldest first
+	hats: { string }, -- ids of the hats bought (the default hat is not listed)
+	hat: string, -- id of the hat being worn
+	daily: { day: number, streak: number }, -- last daily reward: its UTC day, and the run
+	flags: { [string]: boolean }, -- one-time things already done ("tutorial", "group")
 }
 
 -- One change to make to a stored wallet. `apply` is handed the wallet as it is stored
@@ -35,7 +42,15 @@ local function whole(value: unknown, max: number): number
 end
 
 function Ledger.new(): Wallet
-	return { coins = 0, boosts = {}, receipts = {} }
+	return {
+		coins = 0,
+		boosts = {},
+		receipts = {},
+		hats = {},
+		hat = Perks.DEFAULT_HAT,
+		daily = { day = 0, streak = 0 },
+		flags = {},
+	}
 end
 
 -- A well-formed wallet from whatever is stored (nothing at all, for a new chef).
@@ -67,6 +82,37 @@ function Ledger.read(stored: unknown): Wallet
 			table.remove(wallet.receipts, 1)
 		end
 	end
+	-- Everything below was added after the first wallets were stored: all of it may be
+	-- missing. Hats and flags this build does not know are kept, like the boosts.
+	if typeof(doc.hats) == "table" then
+		for _, id in doc.hats :: { unknown } do
+			if
+				typeof(id) == "string"
+				and #id >= 1
+				and #id <= 32
+				and id ~= Perks.DEFAULT_HAT
+				and #wallet.hats < Ledger.MAX_HATS
+				and not table.find(wallet.hats, id)
+			then
+				table.insert(wallet.hats, id)
+			end
+		end
+	end
+	if typeof(doc.hat) == "string" and #doc.hat >= 1 and #doc.hat <= 32 then
+		wallet.hat = doc.hat
+	end
+	if typeof(doc.daily) == "table" then
+		local daily = doc.daily :: { [string]: unknown }
+		wallet.daily.day = whole(daily.day, Ledger.MAX_DAY)
+		wallet.daily.streak = whole(daily.streak, Ledger.MAX_DAY)
+	end
+	if typeof(doc.flags) == "table" then
+		for name, value in doc.flags :: { [unknown]: unknown } do
+			if typeof(name) == "string" and #name <= 32 and value == true then
+				wallet.flags[name] = true
+			end
+		end
+	end
 	return wallet
 end
 
@@ -88,6 +134,20 @@ function Ledger.write(wallet: Wallet, stored: unknown): { [string]: any }
 	doc.coins = wallet.coins
 	doc.boosts = table.clone(wallet.boosts)
 	doc.receipts = table.clone(wallet.receipts)
+	-- (written only once there is something to say, so a wallet that has none of these
+	-- is stored exactly as it was before they existed)
+	if #wallet.hats > 0 then
+		doc.hats = table.clone(wallet.hats)
+	end
+	if wallet.hat ~= Perks.DEFAULT_HAT or doc.hat ~= nil then
+		doc.hat = wallet.hat
+	end
+	if wallet.daily.day > 0 then
+		doc.daily = { day = wallet.daily.day, streak = wallet.daily.streak }
+	end
+	if next(wallet.flags) ~= nil then
+		doc.flags = table.clone(wallet.flags)
+	end
 	return doc
 end
 
@@ -152,6 +212,84 @@ function Ledger.refund(wallet: Wallet, ids: { string })
 	for _, id in ids do
 		addBoost(wallet, id, 1)
 	end
+end
+
+-- Hats, the daily reward and one-time rewards -----------------------------------------
+
+function Ledger.ownsHat(wallet: Wallet, hatId: string): boolean
+	return hatId == Perks.DEFAULT_HAT or table.find(wallet.hats, hatId) ~= nil
+end
+
+-- Buys a hat with coins: "ok", or what stopped it ("owned", "poor") with nothing changed.
+function Ledger.buyHat(wallet: Wallet, hat: Perks.Hat): string
+	if Ledger.ownsHat(wallet, hat.id) or hat.price <= 0 then
+		return "owned"
+	end
+	if wallet.coins < hat.price or #wallet.hats >= Ledger.MAX_HATS then
+		return "poor"
+	end
+	wallet.coins -= hat.price
+	table.insert(wallet.hats, hat.id)
+	return "ok"
+end
+
+-- Puts on a hat the chef owns (the default one is everybody's). False if it is not theirs.
+function Ledger.wearHat(wallet: Wallet, hatId: string): boolean
+	if not Ledger.ownsHat(wallet, hatId) then
+		return false
+	end
+	wallet.hat = hatId
+	return true
+end
+
+-- What claiming on `day` would do, without doing it: the streak it would reach and the
+-- coins it would pay, or nil if that day (or a later one) has been claimed already.
+function Ledger.dailyOffer(wallet: Wallet, day: number): (number?, number?)
+	if day ~= day or day ~= math.floor(day) or day < 1 or day > Ledger.MAX_DAY then
+		return nil, nil
+	end
+	local daily = wallet.daily
+	if daily.day >= day then
+		return nil, nil
+	end
+	local streak = if daily.day == day - 1 then math.min(daily.streak + 1, Ledger.MAX_DAY) else 1
+	return streak, Perks.dailyReward(streak)
+end
+
+-- Claims the daily reward for `day` - a UTC day number handed in by the caller, never
+-- read from a clock in here (this runs inside a write, perhaps more than once). Pays once
+-- per day; a claim the day after the last one carries the streak on, a later one starts
+-- again at day 1. Returns the coins paid, or nil if there was nothing to claim.
+function Ledger.claimDaily(wallet: Wallet, day: number): number?
+	local streak, reward = Ledger.dailyOffer(wallet, day)
+	if not streak or not reward then
+		return nil
+	end
+	wallet.daily = { day = day, streak = streak }
+	Ledger.earn(wallet, reward)
+	return reward
+end
+
+function Ledger.flag(wallet: Wallet, name: string): boolean
+	return wallet.flags[name] == true
+end
+
+-- Remembers a one-time thing without paying for it. False if it was known already.
+function Ledger.setFlag(wallet: Wallet, name: string): boolean
+	if wallet.flags[name] then
+		return false
+	end
+	wallet.flags[name] = true
+	return true
+end
+
+-- Pays a one-time reward: true the first time `name` is claimed, false ever after.
+function Ledger.claimOnce(wallet: Wallet, name: string, coins: number): boolean
+	if not Ledger.setFlag(wallet, name) then
+		return false
+	end
+	Ledger.earn(wallet, coins)
+	return true
 end
 
 type Written = { id: string, r: { any } }

@@ -1470,16 +1470,93 @@ do
 		"plain kitchens are not",
 		lobbyView.cards.diner.button.face:FindFirstChild("Twist") == nil
 	)
-	-- the kitchens are a list: a tab per group, six to a tab, in order
-	check("three groups of kitchens", #lobbyView.tabs == 3, #lobbyView.tabs)
+	-- the kitchens are a list: a tab per group (three streets of six, then a DLC pack's
+	-- three), in order
+	check("a tab for every group", #lobbyView.tabs == #Levels.groups, #lobbyView.tabs)
+	local tabsEnd = 0
 	for index, tab in lobbyView.tabs do
 		local rows = 0
 		for _, child in tab.page:GetChildren() do
-			if child:IsA("GuiButton") then
+			if child:IsA("GuiButton") and string.sub(child.Name, 1, 6) == "Level_" then
 				rows += 1
 			end
 		end
-		check("group " .. index .. " lists six kitchens", rows == 6, rows)
+		local want = #Levels.inGroup(index)
+		check("group " .. index .. " lists its kitchens", rows == want and want >= 3, rows)
+		local root = tab.button.root
+		check(
+			"tab " .. index .. " follows the one before",
+			root.Position.X.Offset >= tabsEnd,
+			root.Position.X.Offset
+		)
+		tabsEnd = root.Position.X.Offset + root.Size.X.Offset
+	end
+	check("the tabs fit above the list", tabsEnd <= 18 + 420, tabsEnd)
+
+	-- DLC packs: locked until somebody in the party owns the pass; a tap offers the pack
+	do
+		local Store = require(Shared.Store)
+		local alien = Levels.get("alien_bar")
+		local tab = lobbyView.tabs[alien.group]
+		local card = lobbyView.cards.alien_bar
+		check("nobody owns a pack yet", next(State.packs()) == nil)
+		check("a pack's tab wears a padlock", tab.lock ~= nil and tab.lock.Visible)
+		check("so do its kitchens", card.lock.Visible and not card.stars[1].Visible)
+		check("and it offers the pack", tab.unlock ~= nil and tab.unlock.root.Visible)
+		check("street kitchens have no padlock", not lobbyView.cards.diner.lock.Visible)
+		local pass = Store.pass("pack_alien")
+		local prompts, sends = #ShopClient.prompted, #Net.sent
+		Menus._debug().pick("alien_bar")
+		check("a locked kitchen is not asked for", #Net.sent == sends, #Net.sent - sends)
+		-- (the prompt needs the pass to exist on Roblox: its id is 0 until tools/store.py ran)
+		check(
+			"it opens the pack's purchase prompt instead",
+			#ShopClient.prompted == prompts + (if pass.id > 0 then 1 else 0),
+			#ShopClient.prompted - prompts
+		)
+		if pass.id > 0 then
+			local offered = ShopClient.prompted[#ShopClient.prompted]
+			check("for that pass", offered.kind == "pass" and offered.id == pass.id)
+		end
+
+		-- one chef in the party has the alien pack
+		Round._debug().setPacks({ "pack_alien" })
+		task.wait(0.3)
+		check("the party's pack is published", State.packs().pack_alien == true)
+		check("the zombie pack is still locked", State.packs().pack_zombie ~= true)
+		check("padlocks come off", not tab.lock.Visible and not card.lock.Visible)
+		check("stars come back", card.stars[1].Visible and not tab.unlock.root.Visible)
+		check(
+			"the other pack keeps its own",
+			lobbyView.cards.zombie_graveyard.lock.Visible
+				and lobbyView.tabs[Levels.get("zombie_graveyard").group].lock.Visible
+		)
+		sends = #Net.sent
+		Menus._debug().pick("alien_bar")
+		local sent = Net.sent[#Net.sent]
+		check(
+			"an open pack kitchen is picked like any other",
+			#Net.sent == sends + 1 and sent.name == "Pick" and sent.args[1] == "alien_bar",
+			#Net.sent - sends
+		)
+		pickKitchen("alien_bar")
+		check("the party cooks there", State.level().id == "alien_bar", State.level().id)
+		check(
+			"the picker shows it",
+			lobbyView.tab == alien.group and lobbyView.detail.name.Text == alien.name,
+			lobbyView.detail.name.Text
+		)
+		snapshot("alien_bar")
+		-- the owner leaves before the round starts: back to a kitchen everyone has
+		Round._debug().setPacks(nil)
+		fakeParty(ME)
+		task.wait(0.6)
+		check(
+			"without the pack the party falls back",
+			State.level().id == "diner",
+			State.level().id
+		)
+		check("and the padlock is back", tab.lock.Visible and card.lock.Visible)
 	end
 
 	-- a rocking deck: status, camera roll, and a push on the chef

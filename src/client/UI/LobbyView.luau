@@ -627,10 +627,10 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		tabX += tabWidth + TAB_GAP
 
 		-- a DLC pack: a padlock on the tab's corner, and under its kitchens a way to get it
-		local pack = group.pack
 		local lock: ImageLabel? = nil
 		local unlock: Sticker.Button? = nil
-		if pack then
+		if group.pack then
+			local pack: string = group.pack
 			lock = Sticker.icon(button.root, "lock", {
 				name = "Lock",
 				size = UDim2.fromOffset(17, 17),
@@ -664,7 +664,7 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 			button = button,
 			page = page,
 			color = group.color,
-			pack = pack,
+			pack = group.pack,
 			lock = lock,
 			unlock = unlock,
 		}
@@ -835,7 +835,8 @@ function LobbyView.update(view: View, model: Model)
 		end
 
 		-- a pack's kitchens wear a padlock until somebody in the party owns the pack
-		local locked = card.pack ~= nil and model.packs[card.pack] ~= true
+		local needs = card.pack
+		local locked = needs ~= nil and model.packs[needs] ~= true
 		card.lock.Visible = locked
 		for _, star in card.stars do
 			star.Visible = not locked
@@ -853,7 +854,8 @@ function LobbyView.update(view: View, model: Model)
 		)
 	end
 	for _, tab in view.tabs do
-		local owned = tab.pack == nil or model.packs[tab.pack] == true
+		local needs = tab.pack
+		local owned = needs == nil or model.packs[needs] == true
 		if tab.lock then
 			tab.lock.Visible = not owned
 		end
