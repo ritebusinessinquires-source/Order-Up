@@ -204,6 +204,10 @@ function Ticket.close(ticket: Ticket, verdict: "served" | "expired" | "gone")
 	end
 	ticket.closing = true
 	ticket.card.Rotation = 0
+	local first = ticket.card:FindFirstChild("First")
+	if first then
+		first:Destroy() -- the flag moves on to the next ticket
+	end
 	local face = ticket.card:FindFirstChild("Face")
 	if face and face:IsA("Frame") and verdict ~= "gone" then
 		face.BackgroundColor3 = if verdict == "served" then UI.mint else UI.tomato

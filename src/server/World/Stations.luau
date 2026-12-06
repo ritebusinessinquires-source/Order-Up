@@ -446,67 +446,69 @@ function Stations.setHeat(model: Model, mode: string)
 	end
 end
 
+local function buildFire(model: Model, hit: BasePart): Attachment
+	local socketY = model:GetAttribute("SocketY")
+	local height = if typeof(socketY) == "number" then socketY else H
+	local point = Kit.attachment(hit, "FirePoint", V3(0, height - H / 2 + 0.2, 0))
+
+	local flames = emitter(point, "Flames")
+	flames.Texture = "rbxasset://textures/particles/fire_main.dds"
+	flames.Rate = 34
+	flames.Lifetime = NumberRange.new(0.45, 0.85)
+	flames.Speed = NumberRange.new(4, 7.5)
+	flames.SpreadAngle = Vector2.new(16, 16)
+	flames.Rotation = NumberRange.new(0, 360)
+	flames.RotSpeed = NumberRange.new(-80, 80)
+	flames.LightEmission = 0.85
+	flames.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 2.1),
+		NumberSequenceKeypoint.new(0.5, 1.5),
+		NumberSequenceKeypoint.new(1, 0.3),
+	})
+	flames.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	flames.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(255, 226, 120)),
+		ColorSequenceKeypoint.new(0.45, rgb(255, 138, 40)),
+		ColorSequenceKeypoint.new(1, rgb(214, 54, 34)),
+	})
+
+	local soot = emitter(point, "Soot")
+	soot.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	soot.Rate = 9
+	soot.Lifetime = NumberRange.new(1.3, 2.1)
+	soot.Speed = NumberRange.new(4, 6)
+	soot.SpreadAngle = Vector2.new(20, 20)
+	soot.LightEmission = 0
+	soot.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.1),
+		NumberSequenceKeypoint.new(1, 3.2),
+	})
+	soot.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	soot.Color = ColorSequence.new(rgb(58, 50, 60))
+
+	local glow = Kit.light(point, rgb(255, 150, 60), 0, 14)
+	glow.Name = "FireGlow"
+	return point
+end
+
 -- Flames on a worktop that has caught fire (built the first time it does).
 function Stations.setFire(model: Model, burning: boolean)
 	local hit = model.PrimaryPart
 	if not hit then
 		return
 	end
-	local point = hit:FindFirstChild("FirePoint")
-	if not point then
-		if not burning then
-			return
-		end
-		local socketY = model:GetAttribute("SocketY")
-		local height = if typeof(socketY) == "number" then socketY else H
-		local created = Kit.attachment(hit, "FirePoint", V3(0, height - H / 2 + 0.2, 0))
-		point = created
-
-		local flames = emitter(created, "Flames")
-		flames.Texture = "rbxasset://textures/particles/fire_main.dds"
-		flames.Rate = 34
-		flames.Lifetime = NumberRange.new(0.45, 0.85)
-		flames.Speed = NumberRange.new(4, 7.5)
-		flames.SpreadAngle = Vector2.new(16, 16)
-		flames.Rotation = NumberRange.new(0, 360)
-		flames.RotSpeed = NumberRange.new(-80, 80)
-		flames.LightEmission = 0.85
-		flames.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 2.1),
-			NumberSequenceKeypoint.new(0.5, 1.5),
-			NumberSequenceKeypoint.new(1, 0.3),
-		})
-		flames.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(0.7, 0.35),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		flames.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 226, 120)),
-			ColorSequenceKeypoint.new(0.45, rgb(255, 138, 40)),
-			ColorSequenceKeypoint.new(1, rgb(214, 54, 34)),
-		})
-
-		local soot = emitter(created, "Soot")
-		soot.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		soot.Rate = 9
-		soot.Lifetime = NumberRange.new(1.3, 2.1)
-		soot.Speed = NumberRange.new(4, 6)
-		soot.SpreadAngle = Vector2.new(20, 20)
-		soot.LightEmission = 0
-		soot.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1.1),
-			NumberSequenceKeypoint.new(1, 3.2),
-		})
-		soot.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.45),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		soot.Color = ColorSequence.new(rgb(58, 50, 60))
-
-		local glow = Kit.light(created, rgb(255, 150, 60), 0, 14)
-		glow.Name = "FireGlow"
+	local existing = hit:FindFirstChild("FirePoint")
+	if not existing and not burning then
+		return
 	end
+	local point: Instance = existing or buildFire(model, hit)
 	for _, child in point:GetChildren() do
 		if child:IsA("ParticleEmitter") then
 			child.Enabled = burning

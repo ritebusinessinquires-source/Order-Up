@@ -42,6 +42,9 @@ local lastSend = 0
 local lastStop = 0
 local touch: TouchView.View? = nil
 local touchLift = 0
+local touchRead = 0 -- when the touch buttons last re-read the prompt
+local touchTarget: World.Station? = nil
+local touchIcon: string? = nil
 local grounded: Humanoid? = nil -- the humanoid that has already been told not to jump
 
 local LOBBY_CLEARANCE = 30 -- gap kept between the lobby panel and the touch buttons
@@ -123,10 +126,13 @@ function Input.prompt(): Prompt
 	local clean = if typeof(attr(station, "Clean")) == "number" then attr(station, "Clean") else 0
 	local dirty = if typeof(attr(station, "Dirty")) == "number" then attr(station, "Dirty") else 0
 	local prompt: Prompt = {}
+	-- one chef works at a station at a time
+	local user = attr(station, "User")
+	local free = user == 0 or user == Local.userId()
 
 	if attr(station, "Burning") == true then
 		-- a fire: nothing comes off it, and only the extinguisher does anything to it
-		if held and held.kind == "t" then
+		if held and held.kind == "t" and free then
 			prompt.use = "Spray"
 			prompt.useIcon = "bubbles"
 		elseif not held and onStation and onStation.kind == "t" then
@@ -202,7 +208,7 @@ function Input.prompt(): Prompt
 		end
 	end
 
-	if not held then
+	if not held and free then
 		if kind == "board" and onStation and onStation.kind == "i" then
 			local def = Items.get(onStation.a)
 			if def and def.chopTime and onStation.b == "raw" then
@@ -360,10 +366,16 @@ function Input.start()
 					touchLift = lift
 					TouchView.setLift(view, lift)
 				end
-				local prompt = Input.prompt()
 				-- The hand button works whenever something is in reach, exactly like the
-				-- E key: the server decides what it does, the prompt is only a forecast.
-				TouchView.update(view, target ~= nil, prompt.useIcon)
+				-- pick-up key: the server decides what it does, the prompt is only a
+				-- forecast, re-read a few times a second (and at once for a new target).
+				local now = os.clock()
+				if now - touchRead > 0.15 or touchTarget ~= target then
+					touchRead = now
+					touchTarget = target
+					touchIcon = Input.prompt().useIcon
+				end
+				TouchView.update(view, target ~= nil, touchIcon)
 			end
 		end
 	end)

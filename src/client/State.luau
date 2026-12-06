@@ -173,7 +173,8 @@ function State.earned(): number
 	return if typeof(value) == "number" then value else 0
 end
 
--- Held item description published by the server: "" | "i:<ingredient>:<state>" | "p:<dirty>:<a,b,c>".
+-- Held item description published by the server: "" | "i:<ingredient>:<state>" |
+-- "p:<dirty>:<a,b,c>:<how many stacked>" | "t:<tool>:".
 function State.held(): string
 	local value = Local.attributes():GetAttribute("Held")
 	return if typeof(value) == "string" then value else ""

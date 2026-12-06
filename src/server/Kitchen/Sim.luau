@@ -185,8 +185,12 @@ local function pickToolHome(
 					end
 				end
 			end
+			-- (beside a burner, or off the cooks' floor, only if there is nowhere better)
 			local score = if nearest == math.huge then 1000 else math.abs(nearest - 3)
-			if not beside and score < bestScore then
+			if beside then
+				score += 500
+			end
+			if score < bestScore then
 				best, bestScore = station.id, score
 			end
 		end

@@ -1113,6 +1113,10 @@ do
 		Input.prompt().use == "Spray" and Input.prompt().grab == nil,
 		Input.prompt().use
 	)
+	-- one chef sprays a fire at a time: the prompt does not offer what the server refuses
+	potModel:SetAttribute("User", 4242)
+	check("no spray prompt while another chef is on it", Input.prompt().use == nil)
+	potModel:SetAttribute("User", 0)
 	local sentBefore = #Net.sent
 	Input.use()
 	check(

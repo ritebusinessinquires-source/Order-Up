@@ -61,6 +61,7 @@ local emitters: { [string]: ParticleEmitter } = {}
 local labelsHidden = false -- crate labels go dark with the kitchen in a blackout
 local lastAlarm = 0
 local fireNow = false -- something in the kitchen is burning
+local lastBurnt = 0
 
 -- The prompt is small and sits just past the station, on the far side from the chef,
 -- so it never covers the food, the crate's label or the chef. Sizes are in studs.
@@ -192,6 +193,8 @@ local function onModeChanged(fx: StationFx)
 	if mode == "idle" then
 		clearBar(fx)
 		restKnife(fx)
+	elseif mode == "fire" then
+		restKnife(fx) -- (a board that catches fire mid-chop)
 	end
 	refreshLoops()
 end
@@ -720,6 +723,11 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 		return
 	end
 	local sound = SOUNDS[name]
+	if name == "burnt" then
+		lastBurnt = os.clock()
+	elseif name == "fire" and os.clock() - lastBurnt < 0.2 then
+		sound = nil -- (the burner that just burnt its food: that whoosh covers both)
+	end
 	if sound then
 		Audio.play(sound)
 	end
@@ -888,6 +896,8 @@ function WorldFx.start()
 				burning = true
 			end
 		end
+		-- (a kitchen frozen for the countdown or the results has nobody to warn)
+		burning = burning and World.active()
 		-- a kitchen on fire keeps saying so, and points at the extinguisher
 		if burning ~= fireNow then
 			fireNow = burning
