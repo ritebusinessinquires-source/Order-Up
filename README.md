@@ -103,10 +103,25 @@ launches on its own.
 A launch reserves a private server of this same place, stores who is in the party (and
 who leads it) for that server, and teleports the party there. The kitchen server waits
 for the whole party to arrive (up to 12 seconds) before anyone leads, sends anyone who
-is not in the party back to the plaza, and shows the party list with a chef's hat next
-to the leader. The leader picks the kitchen (the
+is not in the party back to the plaza. The leader picks the kitchen (the
 picked one is open for practice straight away), starts the round, and decides between
 **Again** and **Kitchens** afterwards; anyone can leave to the plaza.
+
+The kitchen picker (`src/client/UI/LobbyView.luau`) is a list: a tab for each of the
+three groups, its six kitchens as rows (place in the group, picture, name and twist,
+flames for difficulty, best stars), the picked kitchen in full beside it, and the party
+as player icons (avatar headshots) with a **crown over the party leader**. Anyone can
+leaf through the tabs; the list turns back to the leader's pick whenever it changes.
+
+### The finishing flourish
+
+When a chef serves a dish that was ordered (or any dish while practising), the server
+sends `Dish` (who, which recipe, what it earned) and every client plays a short
+cinematic in the bottom right corner (`src/client/Controllers/Cinema.luau`): a copy of
+that chef in a ViewportFrame, seen from the front, shaking a last sprinkle over the
+plate while the camera pushes in, with turning rays, a flash, a burst of sparkles, the
+dish's name and its points. It lasts 2.5 seconds, a newer dish replaces an older one,
+and it sits above the kitchen picker in the lobby and above the touch buttons on phones.
 
 ### Difficulty and party size
 
@@ -371,7 +386,7 @@ python3 tools/shots.py --viewport 844x390 --device touch --tag phone
 
 Output goes to `out/shots/` (ignored by git).
 
-The kitchen pictures on the picker's cards come from the same renderer:
+The kitchen pictures in the picker come from the same renderer:
 `tools/previews.py` renders the `preview_*` scenes that the client test records and
 packs them into `assets/images/previews.png` (layout in `assets/images/previews.json`).
 
