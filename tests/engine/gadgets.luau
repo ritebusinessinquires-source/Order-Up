@@ -199,6 +199,8 @@ do
 
 	-- A wallet that cannot be written: nothing happens, nothing is lost.
 	loaded.built.stations[at.bell]:SetAttribute("ReadyAt", 0)
+	check("a chef's own rest outlasts a reset gadget", press(ME, at.bell, "bell") == "wait")
+	systems.Gadgets._debug().rested()
 	book:step(5)
 	bank.failWrites(3)
 	local outcome = press(ME, at.bell, "bell")

@@ -970,7 +970,8 @@ end
 function Sim.dirtyPlates(self: Sim): number
 	local count = 0
 	for _, station in self.stations do
-		if station.kind == "return" or station.kind == "sink" then
+		-- (the return's plates go back to the rack, so they need one to go to)
+		if station.kind == "sink" or (station.kind == "return" and self.rackId) then
 			count += station.dirty
 		end
 	end

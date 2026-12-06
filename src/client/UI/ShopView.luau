@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Palette = require(Shared.Palette)
+local Gadgets = require(Shared.Gadgets)
 local Store = require(Shared.Store)
 local Sticker = require(script.Parent.Sticker)
 
@@ -19,9 +20,9 @@ ShopView.HEIGHT = 566
 
 local MARGIN = 16
 local PAGE_WIDTH = 860
-local TABS = { "Boosts", "Coins", "Passes" }
+local TABS = { "Boosts", "Coins", "Passes", "Gadgets" }
 
-export type Tab = "Boosts" | "Coins" | "Passes"
+export type Tab = "Boosts" | "Coins" | "Passes" | "Gadgets"
 
 export type BoostCard = { buy: Sticker.Button, owned: TextLabel }
 export type ProductCard = { buy: Sticker.Button, value: TextLabel? }
@@ -77,6 +78,12 @@ end
 local function grantText(product: Store.Product): string
 	if product.coins > 0 then
 		return ShopView.comma(product.coins) .. " coins"
+	end
+	for _, gadget in Gadgets.list do
+		local uses = gadget.charge and product.boosts[gadget.charge]
+		if uses then
+			return string.format("%d uses, in any kitchen", uses)
+		end
 	end
 	local kinds, each = 0, 0
 	local only = ""
@@ -228,12 +235,13 @@ local function packCard(
 	parent: Instance,
 	product: Store.Product,
 	x: number,
-	callbacks: Callbacks
+	callbacks: Callbacks,
+	y: number?
 ): ProductCard
 	local _, face = Sticker.card(parent, {
 		name = "Product_" .. product.key,
 		size = UDim2.fromOffset(205, 184),
-		position = UDim2.fromOffset(x, 280),
+		position = UDim2.fromOffset(x, y or 280),
 		color = UI.white,
 		radius = 16,
 		depth = 5,
@@ -531,11 +539,11 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 	for index, name in TABS do
 		tabs[name] = Sticker.button(face, {
 			name = "Tab_" .. name,
-			size = UDim2.fromOffset(140, 46),
-			position = UDim2.fromOffset(150 + (index - 1) * 150, 12),
+			size = UDim2.fromOffset(112, 46),
+			position = UDim2.fromOffset(150 + (index - 1) * 120, 12),
 			color = UI.paperShade,
 			text = name,
-			textSize = 21,
+			textSize = 19,
 			radius = 14,
 			depth = 5,
 			z = 4,
@@ -614,10 +622,30 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 		"Coins buy boosts. Every round pays some too: more points and more stars, more coins."
 	)
 
+	-- Gadgets: the two passes and the two packs of charges for the things on the counters --
+	local gadgetPage = page(
+		face,
+		"Gadgets",
+		"Gadgets sit on the counters of every kitchen. Walk up to one and press a button."
+	)
+	local gadgetPass: { [string]: boolean } = {}
+	local gadgetCharge: { [string]: boolean } = {}
+	for _, gadget in Gadgets.list do
+		if gadget.pass then
+			gadgetPass[gadget.pass] = true
+		elseif gadget.product then
+			gadgetCharge[gadget.product] = true
+		end
+	end
+
 	local products: { [string]: ProductCard } = {}
-	local packs, coins = 0, 0
+	local packs, coins, charges = 0, 0, 0
 	for _, product in Store.products do
-		if product.coins > 0 then
+		if gadgetCharge[product.key] then
+			products[product.key] =
+				packCard(gadgetPage, product, 620, callbacks, 50 + charges * 196)
+			charges += 1
+		elseif product.coins > 0 then
 			products[product.key] = coinCard(coinPage, product, coins * 218.3, callbacks)
 			coins += 1
 		else
@@ -629,8 +657,15 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 	-- Passes -------------------------------------------------------------------------------
 	local passPage = page(face, "Passes", "Passes change every round you play from now on.")
 	local passes: { [string]: PassCard } = {}
-	for index, pass in Store.passes do
-		passes[pass.key] = passCard(passPage, pass, (index - 1) * 291, callbacks)
+	local plain, special = 0, 0
+	for _, pass in Store.passes do
+		if gadgetPass[pass.key] then
+			passes[pass.key] = passCard(gadgetPage, pass, special * 291, callbacks)
+			special += 1
+		else
+			passes[pass.key] = passCard(passPage, pass, plain * 291, callbacks)
+			plain += 1
+		end
 	end
 
 	view = {
@@ -643,7 +678,7 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 		panelScale = panelScale,
 		balance = balance,
 		tabs = tabs,
-		pages = { Boosts = boostPage, Coins = coinPage, Passes = passPage },
+		pages = { Boosts = boostPage, Coins = coinPage, Passes = passPage, Gadgets = gadgetPage },
 		boosts = boosts,
 		products = products,
 		passes = passes,

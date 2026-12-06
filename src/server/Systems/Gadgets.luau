@@ -21,6 +21,7 @@ local Chefs = require(script.Parent.Chefs)
 local Kitchen = require(script.Parent.Kitchen)
 local Round = require(script.Parent.Round)
 local Shop = require(script.Parent.Shop)
+local Wallet = require(script.Parent.Wallet)
 
 local Gadgets = {}
 
@@ -28,6 +29,10 @@ local Gadgets = {}
 export type Outcome = "used" | "wait" | "idle" | "lock" | "none" | "fail" | "busy"
 
 local busy: { [number]: boolean } = {} -- user id -> a charge of theirs is being written
+-- When each chef last set off each gadget ("userId:gadget"). A gadget's rest is kept on
+-- its model, which a new kitchen replaces; this one follows the chef, so picking kitchens
+-- over and over in the lobby does not make the Rubber Chicken a machine gun.
+local lastUse: { [string]: number } = {}
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -92,6 +97,10 @@ local function press(userId: number, stationId: number, id: string): Outcome
 	if typeof(readyAt) == "number" and readyAt > now() then
 		return "wait"
 	end
+	local mine = tostring(userId) .. ":" .. id
+	if lastUse[mine] and now() - lastUse[mine] < gadget.rest then
+		return "wait"
+	end
 	if not gadget.anytime and not Round.playing() then
 		return "idle"
 	end
@@ -99,6 +108,9 @@ local function press(userId: number, stationId: number, id: string): Outcome
 		return "lock"
 	end
 	local charge = gadget.charge
+	if charge and not Wallet.loaded(userId) then
+		return "fail" -- their wallet has not been read yet: not the moment to say "buy more"
+	end
 	if charge and Shop.charges(userId, charge) < 1 then
 		return "lock"
 	end
@@ -107,23 +119,33 @@ local function press(userId: number, stationId: number, id: string): Outcome
 	end
 
 	-- Rested from this moment, so two chefs pressing together cannot both set it off.
-	model:SetAttribute("ReadyAt", now() + gadget.rest)
+	local stamp = now() + gadget.rest
+	model:SetAttribute("ReadyAt", stamp)
+	-- Takes the rest back off, unless somebody else has used the gadget since.
+	local function unrest()
+		if model:GetAttribute("ReadyAt") == stamp then
+			model:SetAttribute("ReadyAt", 0)
+		end
+	end
 	if charge then
 		busy[userId] = true
 		local paid = Shop.useCharge(userId, charge)
 		busy[userId] = nil
 		if not paid then
-			model:SetAttribute("ReadyAt", 0)
+			unrest()
 			return "fail"
 		end
 	end
-	if not apply(gadget, userId) then
+	-- The write can take a while. If the kitchen was swapped under it, or there is
+	-- nothing left for the gadget to do, the charge goes back.
+	if Kitchen.stationModel(stationId) ~= model or not apply(gadget, userId) then
 		if charge then
 			Shop.returnCharge(userId, charge)
 		end
-		model:SetAttribute("ReadyAt", 0)
+		unrest()
 		return "idle"
 	end
+	lastUse[mine] = now()
 	if gadget.lasts > 0 then
 		model:SetAttribute("ActiveUntil", now() + gadget.lasts)
 	end
@@ -134,24 +156,34 @@ function Gadgets.init()
 	Kitchen.GadgetPressed:Connect(function(player: Player, stationId: number, id: string)
 		local userId = player.UserId
 		local outcome = press(userId, stationId, id)
-		if player.Parent ~= Players then
-			return
-		end
 		if outcome == "used" then
 			Net.sendAll("Fx", "gadget_" .. id, stationId, userId)
-		elseif outcome ~= "busy" then
+		elseif outcome ~= "busy" and player.Parent == Players then
 			Net.send(player, "Fx", "gadget_" .. outcome, stationId, userId)
 		end
 	end)
 
 	Chefs.Left:Connect(function(player)
 		busy[player.UserId] = nil
+		local prefix = tostring(player.UserId) .. ":"
+		for key in lastUse do
+			if string.sub(key, 1, #prefix) == prefix then
+				lastUse[key] = nil
+			end
+		end
 	end)
 end
 
 -- For tests and tooling.
 function Gadgets._debug()
-	return { press = press, victims = victims }
+	return {
+		press = press,
+		victims = victims,
+		-- Forgets who used what when, as if every chef had waited the rests out.
+		rested = function()
+			table.clear(lastUse)
+		end,
+	}
 end
 
 return Gadgets

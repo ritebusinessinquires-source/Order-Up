@@ -150,7 +150,7 @@ purchase prompt for it.
 | Lucky Cat | Lucky Cat pass | Every tip is doubled for 20 seconds (on top of the in-order multiplier). | 60 s |
 | Dinner Bell | A charge (Dinner Bell x5) | Every ticket on the rail gets 12 seconds back, up to what it started with. | 8 s |
 | Sparkle Spray | A charge (Sparkle Spray x5) | Every dirty plate at the return and in the sink is clean: the sink's where they are, the return's back on the rack. | 5 s |
-| Rubber Chicken (the troll) | Rubber Chicken pass | The **other** chefs' movement controls are back to front for 4 seconds. Squeeze it with nobody else in the kitchen and they are yours. | 12 s |
+| Rubber Chicken (the troll) | Rubber Chicken pass | The **other** chefs' movement controls are back to front for 4 seconds. Squeeze it with nobody else in the kitchen and they are yours. | 20 s |
 
 The cat, bell and spray only work during a round; the chicken also works in the kitchen
 lobby. A gadget rests for everyone after any chef uses it. The server decides all of it
@@ -159,7 +159,7 @@ for it to do - and only then is a charge used up, by one wallet write that has t
 before anything happens. Nothing is spent on a bell with nobody waiting or a spray with
 nothing dirty, and a charge whose round ended while it was being written is handed back.
 The chicken is a prank and nothing more: it costs no points, drops nothing and cannot be
-used again for 12 seconds.
+used again for 20 seconds.
 
 The catalogue lives in `assets/store.json`. `tools/store.py` creates the products and
 passes on Roblox (matching by name, so it is safe to run again) and writes their ids to

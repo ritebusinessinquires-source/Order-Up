@@ -877,7 +877,7 @@ local function onGadgetFx(name: string, station: World.Station?, mine: boolean):
 		)
 		if gadget.pass then
 			Shop.offer("pass", gadget.pass)
-		elseif gadget.product then
+		elseif gadget.product and State.walletReady() then
 			Shop.offer("product", gadget.product)
 		end
 	elseif name == "gadget_none" and gadget then

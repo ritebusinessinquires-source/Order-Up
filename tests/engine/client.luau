@@ -565,6 +565,18 @@ do
 	task.wait(0.3)
 	snapshot("shop_coins", nil, "lobby")
 
+	ShopView.setTab(shop, "Gadgets")
+	check(
+		"the gadget passes are on their own tab",
+		shop.passes.lucky_cat.buy.label.Text == "R$" .. Store.pass("lucky_cat").price
+	)
+	check(
+		"with the charge packs",
+		shop.products.gadget_spray ~= nil and shop.products.gadget_bell ~= nil
+	)
+	task.wait(0.2)
+	snapshot("shop_gadgets", nil, "lobby")
+
 	ShopView.setTab(shop, "Passes")
 	local vip = Store.pass("vip")
 	check("pass for sale", shop.passes.vip.buy.label.Text == "R$" .. vip.price)
@@ -584,7 +596,7 @@ do
 	)
 	check("VIP star in the party list", lobbyView.rows[1].vip.Visible)
 	check("but not on the others", not lobbyView.rows[2].vip.Visible)
-	snapshot("shop_passes", nil, "lobby")
+	-- (no picture of this tab: the session may only hand back 4 MB, and the Gadgets tab above shows the same cards)
 	ShopClient.close()
 	task.wait(0.3)
 	check("shop closed", not shop.open and not shop.panel.Visible)
@@ -1231,7 +1243,7 @@ do
 	check("owned: the prompt says what it does", Input.prompt().use == "Pat", Input.prompt().use)
 	check("owned: the tag is ready", tagOf(cat) == "GO", tagOf(cat))
 	check("charges show on the tag", tagOf(bell) == "x5", tagOf(bell))
-	snapshot("gadgets")
+	snapshot("gadgets", nil, "fire") -- (same kitchen: its world is already sent)
 
 	-- the chicken works in the lobby: it rests, and with nobody else about the joke is on you
 	check("squeeze the chicken", press(ME, chicken.id, "chicken") == "used")

@@ -375,7 +375,9 @@ function Round.calm(seconds: number): boolean
 	if phase ~= "playing" or not open then
 		return false
 	end
-	open:calm(seconds)
+	if open:calm(seconds) < 1 then
+		return false -- nobody was waiting after all
+	end
 	publishOrders()
 	return true
 end
