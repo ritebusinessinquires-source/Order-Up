@@ -194,7 +194,10 @@ local function describe(item)
 		return ""
 	end
 	if item.kind == "plate" then
-		return `p:{if item.dirty then 1 else 0}:{table.concat(item.contents, ",")}`
+		local dirty = if item.dirty then 1 else 0
+		return `p:{dirty}:{table.concat(item.contents, ",")}:{item.count}`
+	elseif item.kind == "tool" then
+		return `t:{item.ingredient}:`
 	end
 	return `i:{item.ingredient}:{item.state}`
 end
@@ -729,12 +732,27 @@ do
 		-- the prompt is small and sits past the station, away from the chef
 		local station = World.station(crate.id)
 		local gui = fakeGui.OrderUpWorld:FindFirstChild("Prompt")
-		check("prompt shown", gui ~= nil and gui.Enabled)
 		check("prompt is small", gui.Size.X.Scale <= 4.1 and gui.Size.Y.Scale <= 2.3, gui.Size)
-		local offset = gui.StudsOffsetWorldSpace
-		local chef = rigRoot.Position
-		local away = (station.pos - chef) * Vector3.new(1, 0, 1)
-		check("prompt sits beyond the station", offset:Dot(away.Unit) >= 3 and offset.Y < 1, offset)
+		if Input.device() == "touch" then
+			-- touch has its own buttons: no key prompt in the world
+			check("no key prompt on touch", gui ~= nil and not gui.Enabled)
+		else
+			check("prompt shown", gui ~= nil and gui.Enabled)
+			local offset = gui.StudsOffsetWorldSpace
+			local chef = rigRoot.Position
+			local away = (station.pos - chef) * Vector3.new(1, 0, 1)
+			check(
+				"prompt sits beyond the station",
+				offset:Dot(away.Unit) >= 3 and offset.Y < 1,
+				offset
+			)
+		end
+		if Input.device() == "keyboard" then
+			-- the genre's keys: Space picks up, Ctrl chops (E and F still work)
+			local key = gui.Stack.Grab.Key
+			check("prompt names the pick-up key", key.Text == "SPACE", key.Text)
+			check("and gives a named key a wider cap", key.Size.X.Scale > 0.3, key.Size)
+		end
 		local side = WorldFx.promptOffset(station, station.pos - Vector3.new(4, 0, 0), false)
 		check("prompt goes to the side for a chef at the side", side.X > 3 and side.Z == 0, side)
 	end
@@ -783,6 +801,15 @@ do
 		if label:IsA("TextLabel") then
 			table.insert(hintText, label.Text)
 		end
+	end
+	if Input.device() == "keyboard" then
+		local all = table.concat(hintText, " ")
+		check(
+			"hints list both sets of keys",
+			string.find(all, "SPACE / E", 1, true) ~= nil
+				and string.find(all, "CTRL / F", 1, true) ~= nil,
+			all
+		)
 	end
 	check(
 		"hints do not mention dashing",
@@ -889,6 +916,15 @@ do
 	local pass = find("pass")
 	standAt(pass)
 	check("serve prompt", Input.prompt().grab == "Serve", Input.prompt().grab)
+	do
+		-- the oldest ticket is flagged: serving it is what builds the tip multiplier
+		local ticket = Hud.view().tickets[order.id]
+		check(
+			"oldest ticket is flagged",
+			ticket ~= nil and ticket.card:FindFirstChild("First") ~= nil
+		)
+		check("no tip chip before the first dish", not Hud.view().streakChip.Visible)
+	end
 	snapshot("playing")
 	local scoreBefore = State.score()
 	check("serve", grab(pass, "pass"))
@@ -901,6 +937,12 @@ do
 		hud.scoreLabel.Text
 	)
 	check("held cleared", State.held() == "", State.held())
+	check("one ticket served in order", State.streak() == 1, State.streak())
+	check(
+		"tip chip shows the multiplier now at stake",
+		hud.streakChip.Visible and hud.streakLabel.Text == "Tip x2",
+		hud.streakLabel.Text
+	)
 	snapshot("served")
 	table.insert(out.steps, "served " .. order.recipe .. " for " .. State.score())
 end
@@ -995,6 +1037,105 @@ for _, id in { "market", "space" } do
 	check(id .. ": camera refit", Camera.goal() ~= nil)
 	snapshot(id)
 end
+-- 4b. Plate stacks, a fire and the extinguisher, as the client sees them --------------------
+do
+	Round._debug().pickLevel(Levels.get("market"))
+	fakeParty(ME)
+	task.wait(0.5)
+	sim():addPlayer(ME)
+	mirror()
+	local ret, sink = find("return"), find("sink")
+	ret.dirty = 3 -- three bowls came back from the dining room
+	sim().listener.stationChanged(ret)
+	task.wait(0.2)
+	standAt(ret)
+	check("stack prompt at the return", Input.prompt().grab == "Take all", Input.prompt().grab)
+	check("take the stack", grab(ret, "return"))
+	check("held is a stack of three", State.held() == "p:1::3", State.held())
+	do
+		local stack = sim():getPlayer(ME).held
+		local model = Kitchen._current().built.items:FindFirstChild("Item_" .. stack.id)
+		local bowls = 0
+		for _, part in model.Visual:GetChildren() do
+			if part.Name == "Bowl" then
+				bowls += 1
+			end
+		end
+		check("the carried stack shows three bowls", bowls == 3, bowls)
+		check("and says how many it is", model:GetAttribute("Count") == 3)
+	end
+	standAt(sink)
+	check("drop-in prompt", Input.prompt().grab == "Drop in", Input.prompt().grab)
+	check("stack into the sink", grab(sink, "sink"))
+	check(
+		"the sink holds all three",
+		World.station(sink.id).model:GetAttribute("Dirty") == 3,
+		World.station(sink.id).model:GetAttribute("Dirty")
+	)
+	check("wash prompt", Input.prompt().use == "Wash", Input.prompt().use)
+
+	-- leave noodles in the pot until they burn
+	local pot = find("pot")
+	check("take noodles", grab(find("crate", "noodles"), "noodles"))
+	check("noodles in the pot", grab(pot, "pot"))
+	local cook = Items.get("noodles").cook
+	run(cook.time + cook.burn + 0.3)
+	task.wait(0.3)
+	local potModel = World.station(pot.id).model
+	check(
+		"the pot is on fire",
+		potModel:GetAttribute("Burning") == true and potModel:GetAttribute("Mode") == "fire",
+		potModel:GetAttribute("Mode")
+	)
+	local firePoint = potModel.PrimaryPart:FindFirstChild("FirePoint")
+	local flames = firePoint and firePoint:FindFirstChild("Flames")
+	check("flames on the pot", flames ~= nil and flames.Enabled)
+	local function toolFlag()
+		local flag = fakeGui.OrderUpWorld:FindFirstChild("Tool")
+		return flag ~= nil and flag.Enabled
+	end
+	check("the extinguisher is flagged while something burns", toolFlag())
+	standAt(pot)
+	check(
+		"nothing to do there bare-handed",
+		Input.prompt().grab == nil and Input.prompt().use == nil,
+		Input.prompt().grab
+	)
+
+	local home = sim():getStation(sim().tool.holder.id)
+	standAt(home)
+	check("extinguisher prompt", Input.prompt().grab == "Pick up", Input.prompt().grab)
+	check("take the extinguisher", grab(home, "extinguisher"))
+	check("held is the extinguisher", State.held() == "t:extinguisher:", State.held())
+	standAt(pot)
+	check(
+		"spray prompt",
+		Input.prompt().use == "Spray" and Input.prompt().grab == nil,
+		Input.prompt().use
+	)
+	local sentBefore = #Net.sent
+	Input.use()
+	check(
+		"Use request sent for a fire",
+		#Net.sent == sentBefore + 1 and Net.sent[#Net.sent].name == "Use"
+	)
+	check("server accepts the spray", sim():use(ME, pot.id))
+	mirror()
+	task.wait(0.3)
+	snapshot("fire")
+	run(Config.DOUSE_TIME + 0.2)
+	task.wait(0.3)
+	check(
+		"the fire is out",
+		potModel:GetAttribute("Burning") == false and flames ~= nil and not flames.Enabled,
+		potModel:GetAttribute("Mode")
+	)
+	check("spraying stopped", State.using() == 0, State.using())
+	check("the flag goes with the fire", not toolFlag())
+	check("put the extinguisher back", grab(home, "extinguisher home"))
+	table.insert(out.steps, "stacks and fire ok")
+end
+
 -- 5. Twists, as the client sees them ---------------------------------------------------------
 local function pickKitchen(id)
 	Round._debug().pickLevel(Levels.get(id))

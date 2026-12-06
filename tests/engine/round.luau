@@ -62,7 +62,9 @@ local out = { beats = beats, remotes = remotes, levels = {} }
 
 local function find(sim, kind, ingredient)
 	for _, s in sim.stations do
-		if s.kind == kind and s.reachable and (not ingredient or s.ingredient == ingredient) then
+		local right = s.kind == kind and (not ingredient or s.ingredient == ingredient)
+		-- (a counter means a free one: the extinguisher rests on one of them)
+		if right and s.reachable and (kind ~= "counter" or not s.item) then
 			return s
 		end
 	end

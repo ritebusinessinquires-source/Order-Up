@@ -76,8 +76,14 @@ for _, level in Levels.list do
 	end
 	local counterIndex = 0
 	local function nextCounter()
-		counterIndex += 1
-		return find(sim, "counter", nil, counterIndex)
+		-- (skipping the counter the extinguisher is on)
+		while true do
+			counterIndex += 1
+			local spot = find(sim, "counter", nil, counterIndex)
+			if not spot or not spot.item then
+				return spot
+			end
+		end
 	end
 	-- Leaves the chef holding `part`, prepared as far as `upTo` ("raw" | "ready").
 	local function prepare(part, ready)
@@ -156,6 +162,28 @@ for _, level in Levels.list do
 		end
 	end
 
+	-- the burnt one set its burner alight, and the kitchen has its extinguisher
+	local fires, flames = 0, 0
+	for id, model in built.stations do
+		if model:GetAttribute("Burning") == true then
+			fires += 1
+			local point = model.PrimaryPart:FindFirstChild("FirePoint")
+			local emitter = point and point:FindFirstChild("Flames")
+			if emitter and emitter.Enabled and sim:getStation(id).burning then
+				flames += 1
+			end
+		end
+	end
+	local toolModel = sim.tool and built.items:FindFirstChild("Item_" .. sim.tool.id)
+	local toolParts = 0
+	if toolModel then
+		for _, d in toolModel:GetDescendants() do
+			if d:IsA("BasePart") and d.Name ~= "Root" then
+				toolParts += 1
+			end
+		end
+	end
+
 	-- every item model must sit on its station socket
 	local misplaced = 0
 	for _, s in sim.stations do
@@ -224,6 +252,10 @@ for _, level in Levels.list do
 		midAttrs = midAttrs,
 		plated = plated,
 		misplaced = misplaced,
+		fires = fires,
+		flames = flames,
+		toolParts = toolParts,
+		toolOn = if sim.tool then sim.tool.holder.kind else "missing",
 		fx = fxLog,
 		notes = notes,
 		width = built.model:GetAttribute("Width"),
@@ -258,6 +290,9 @@ for _, level in Levels.list do
 		-- something loose on a counter, so a rocking deck has something to slide
 		local crate = find(twisting, "crate")
 		local counter = find(twisting, "counter")
+		if counter and counter.item then
+			counter = find(twisting, "counter", nil, 2) -- (the first has the extinguisher)
+		end
 		if crate and counter then
 			twisting:grab(1, crate.id)
 			twisting:grab(1, counter.id)
