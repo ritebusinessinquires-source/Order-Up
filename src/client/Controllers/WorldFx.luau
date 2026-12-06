@@ -975,7 +975,7 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 	elseif name == "haunt" then
 		-- the poltergeist: a shimmer wherever something just landed
 		for _, fx in stationFx do
-			if fx.station.kind == "counter" and attr(fx.station, "Item") ~= "" then
+			if fx.station.kind == "counter" and fx.station.model:GetAttribute("Item") ~= "" then
 				emit("Sparkle", fx.station.pos + Vector3.new(0, 1.2, 0), 8)
 			end
 		end

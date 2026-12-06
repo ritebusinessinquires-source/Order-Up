@@ -170,6 +170,18 @@ function Input.prompt(): Prompt
 		return prompt
 	end
 
+	if attr(station, "Open") == false and (kind == "crate" or kind == "counter") then
+		-- shut by the kitchen's twist: a pantry whose turn it is not, a covered counter
+		if kind == "crate" then
+			prompt.grab = "Shut"
+		elseif not held and onStation and onStation.kind == "t" then
+			prompt.grab = "Pick up" -- (the extinguisher is never locked away)
+		elseif held or onStation then
+			prompt.grab = "Covered"
+		end
+		return prompt
+	end
+
 	if held and held.kind == "t" then
 		-- the extinguisher only goes down on a free worktop
 		local worktop = kind == "counter" or kind == "board" or kind == "belt"
@@ -245,7 +257,8 @@ function Input.prompt(): Prompt
 				prompt.useIcon = "knife"
 			end
 		elseif kind == "sink" and dirty > 0 then
-			prompt.use = "Wash"
+			-- (a sink with the water off says so before you try)
+			prompt.use = if attr(station, "Open") == false then "No water" else "Wash"
 			prompt.useIcon = "bubbles"
 		end
 	end

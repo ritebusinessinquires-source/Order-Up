@@ -118,7 +118,12 @@ end
 -- The floor marked `mark` on the map is about to stop being floor (the drawbridge is
 -- going up, a door is swinging shut): anyone standing on it is set down on the nearest
 -- ordinary floor beside it.
-local function clearCells(loaded: Loaded, root: BasePart, mark: string, cells: { Grid.Cell }): boolean
+local function clearCells(
+	loaded: Loaded,
+	root: BasePart,
+	mark: string,
+	cells: { Grid.Cell }
+): boolean
 	local parsed = loaded.built.parsed
 	local pos = root.Position
 	local cell = Config.CELL

@@ -457,7 +457,8 @@ local function buildRaccoons(rig: Rig, model: Model, parsed: Grid.Parsed)
 	local want = math.min(4, #spots)
 	local fur, mask = rgb(126, 124, 138), rgb(52, 48, 62)
 	local plain: Kit.Options = { shadow = false, name = "Raccoon" }
-	local bright: Kit.Options = { material = Enum.Material.Neon, shadow = false, name = "RaccoonEye" }
+	local bright: Kit.Options =
+		{ material = Enum.Material.Neon, shadow = false, name = "RaccoonEye" }
 	for index = 1, want do
 		local x = spots[math.floor((index - 0.5) * #spots / want) + 1]
 		local at = CFrame.new(Grid.cellToWorld(parsed, x, 0) + V3(0, H + 0.9, -CELL / 2 - 1.2))
