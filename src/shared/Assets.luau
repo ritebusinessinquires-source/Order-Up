@@ -11,6 +11,9 @@ Assets.meshKit = 135753663434538
 Assets.musicVolume = 0.3
 
 Assets.atlasCell = 128
+-- The icon sheets, in order. A sheet that has not been uploaded yet is "": its icons
+-- draw nothing until it is (upload with key atlas2, then run this again).
+Assets.atlases = table.freeze({ Assets.atlas, "" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
 Assets.previews = "rbxassetid://79540142411468"
@@ -37,7 +40,7 @@ Assets.previewCells = table.freeze({
 	plaza = { 0, 6 },
 } :: { [string]: { number } })
 
--- icon name -> { column, row } in the atlas
+-- icon name -> { column, row } on the first sheet, { column, row, sheet } on a later one
 Assets.icons = table.freeze({
 	bun = { 0, 0 },
 	patty_raw = { 1, 0 },
@@ -103,6 +106,35 @@ Assets.icons = table.freeze({
 	cat = { 5, 7 },
 	chicken = { 6, 7 },
 	sparkle = { 7, 7 },
+	saucer = { 0, 0, 2 },
+	tentacle_raw = { 1, 0, 2 },
+	tentacle_chopped = { 2, 0, 2 },
+	tentacle = { 3, 0, 2 },
+	slime_raw = { 4, 0, 2 },
+	slime = { 5, 0, 2 },
+	starfruit = { 6, 0, 2 },
+	starfruit_chopped = { 7, 0, 2 },
+	dish_alien_snack = { 0, 1, 2 },
+	dish_alien_glow = { 1, 1, 2 },
+	dish_alien_goo = { 2, 1, 2 },
+	dish_alien_galaxy = { 3, 1, 2 },
+	pack_alien = { 4, 1, 2 },
+	pack_zombie = { 5, 1, 2 },
+	extinguisher = { 6, 1, 2 },
+	speech = { 7, 1, 2 },
+	worms_raw = { 0, 2, 2 },
+	worms = { 1, 2, 2 },
+	eyeball_raw = { 2, 2, 2 },
+	eyeball = { 3, 2, 2 },
+	brainflower = { 4, 2, 2 },
+	brainflower_chopped = { 5, 2, 2 },
+	ghostpepper = { 6, 2, 2 },
+	ghostpepper_chopped = { 7, 2, 2 },
+	dish_zombie_stare = { 0, 3, 2 },
+	dish_zombie_brain = { 1, 3, 2 },
+	dish_zombie_boo = { 2, 3, 2 },
+	dish_zombie_mash = { 3, 3, 2 },
+	throw = { 4, 3, 2 },
 } :: { [string]: { number } })
 
 export type Clip = { start: number, finish: number, loop: boolean, volume: number }

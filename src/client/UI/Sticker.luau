@@ -259,7 +259,8 @@ end
 function Sticker.setIcon(image: ImageLabel, name: string)
 	local cell = Assets.icons[name]
 	local size = Assets.atlasCell
-	image.Image = Assets.atlas
+	-- (an icon names its sheet when it is not on the first one)
+	image.Image = if cell then Assets.atlases[cell[3] or 1] or "" else Assets.atlas
 	image.ImageRectSize = Vector2.new(size, size)
 	if cell then
 		image.ImageRectOffset = Vector2.new(cell[1] * size, cell[2] * size)

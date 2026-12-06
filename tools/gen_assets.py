@@ -9,6 +9,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 uploaded = json.loads((ROOT / "assets/uploaded.json").read_text())
 atlas = json.loads((ROOT / "assets/images/atlas.json").read_text())
+# The first icon sheet is full; later icons live on a second one (tools/art/icons2.mjs).
+atlas2_path = ROOT / "assets/images/atlas2.json"
+atlas2 = json.loads(atlas2_path.read_text()) if atlas2_path.exists() else {"icons": {}}
+clash = set(atlas["icons"]) & set(atlas2["icons"])
+if clash:
+    raise SystemExit(f"icons on both sheets: {sorted(clash)}")
 sfx = json.loads((ROOT / "assets/audio/sfx.json").read_text())
 music = json.loads((ROOT / "assets/audio/music.json").read_text())
 previews = json.loads((ROOT / "assets/images/previews.json").read_text())
@@ -33,6 +39,9 @@ lines = [
     f"Assets.musicVolume = {music.get('volume', 0.3)}",
     "",
     f"Assets.atlasCell = {atlas['cell']}",
+    "-- The icon sheets, in order. A sheet that has not been uploaded yet is \"\": its icons",
+    "-- draw nothing until it is (upload with key atlas2, then run this again).",
+    f"Assets.atlases = table.freeze({{ Assets.atlas, {asset('atlas2')} }})",
     "",
     "-- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).",
     f"Assets.previews = {asset('previews')}",
@@ -41,11 +50,13 @@ lines = [
     *[f"\t{name} = {{ {col}, {row} }}," for name, (col, row) in sorted(previews["cells"].items(), key=lambda kv: (kv[1][1], kv[1][0]))],
     "} :: { [string]: { number } })",
     "",
-    "-- icon name -> { column, row } in the atlas",
+    "-- icon name -> { column, row } on the first sheet, { column, row, sheet } on a later one",
     "Assets.icons = table.freeze({",
 ]
 for name, (col, row) in sorted(atlas["icons"].items(), key=lambda kv: (kv[1][1], kv[1][0])):
     lines.append(f"\t{name} = {{ {col}, {row} }},")
+for name, (col, row) in sorted(atlas2["icons"].items(), key=lambda kv: (kv[1][1], kv[1][0])):
+    lines.append(f"\t{name} = {{ {col}, {row}, 2 }},")
 lines += ["} :: { [string]: { number } })", "", "export type Clip = { start: number, finish: number, loop: boolean, volume: number }", "", "-- sound name -> region of the sfx sprite", "Assets.clips = table.freeze({"]
 for name, clip in sfx.items():
     lines.append(
