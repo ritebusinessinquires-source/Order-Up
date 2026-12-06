@@ -160,6 +160,32 @@ function Ticket.enter(ticket: Ticket)
 	Sticker.tween(ticket.card, Sticker.POP, { Position = UDim2.new(0.5, 0, 0, 10) })
 end
 
+-- Marks the ticket the tip multiplier is waiting on: the oldest one on the rail. The
+-- badge is the same flame as the "Tip x2" chip it feeds.
+function Ticket.setFirst(ticket: Ticket, first: boolean)
+	local badge = ticket.card:FindFirstChild("First")
+	if first and not badge and not ticket.closing then
+		local created = Sticker.frame(ticket.card, {
+			name = "First",
+			size = UDim2.fromOffset(26, 26),
+			position = UDim2.fromOffset(-7, -7),
+			color = UI.tomato,
+			z = 7,
+		})
+		Sticker.corner(created, 13)
+		Sticker.stroke(created, 2.5)
+		Sticker.icon(created, "flame", {
+			name = "Icon",
+			size = UDim2.fromOffset(18, 18),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchor = Vector2.new(0.5, 0.5),
+			z = 8,
+		})
+	elseif badge and not first then
+		badge:Destroy()
+	end
+end
+
 -- Per-frame: drain the bar and wobble when the customer is about to walk.
 function Ticket.update(ticket: Ticket, now: number)
 	if ticket.closing then

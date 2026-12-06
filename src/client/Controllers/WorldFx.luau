@@ -59,6 +59,8 @@ local promptRows: { [string]: { row: Frame, key: TextLabel, text: TextLabel } } 
 local burst: Part? = nil
 local emitters: { [string]: ParticleEmitter } = {}
 local labelsHidden = false -- crate labels go dark with the kitchen in a blackout
+local lastAlarm = 0
+local fireNow = false -- something in the kitchen is burning
 
 -- The prompt is small and sits just past the station, on the far side from the chef,
 -- so it never covers the food, the crate's label or the chef. Sizes are in studs.
@@ -67,7 +69,7 @@ local PROMPT_ROW = 1.02
 local PROMPT_GAP = 0.12
 
 local KEYS: { [Input.Device]: { grab: string, use: string } } = {
-	keyboard = { grab = "E", use = "F" },
+	keyboard = { grab = "SPACE", use = "CTRL" }, -- (E and F work too)
 	gamepad = { grab = "A", use = "X" },
 	touch = { grab = "", use = "" },
 }
@@ -194,11 +196,12 @@ local function onModeChanged(fx: StationFx)
 	refreshLoops()
 end
 
-local function updateStation(fx: StationFx, now: number)
+-- Per-frame upkeep of one station's bar. Returns whether the station is on fire.
+local function updateStation(fx: StationFx, now: number): boolean
 	local model = fx.station.model
 	local mode = modeOf(model)
 	if mode == "idle" then
-		return
+		return false
 	end
 	local fill, badge = ensureBar(fx)
 	local progress = progressOf(model)
@@ -249,7 +252,18 @@ local function updateStation(fx: StationFx, now: number)
 		badge.ImageTransparency = 0
 		fill.BackgroundColor3 = UI.ink
 		fill.Size = UDim2.fromScale(1, 1)
+	elseif mode == "fire" then
+		-- on fire: the bar is the fire, and it shrinks while someone sprays it
+		Sticker.setIcon(badge, "flame")
+		badge.ImageTransparency = if (now * 4) % 1 < 0.4 then 0.5 else 0
+		fill.BackgroundColor3 = UI.tomato
+		fill.Size = UDim2.fromScale(1 - progress, 1)
+		if attrNumber(model, "Rate") > 0 and now - fx.lastTick > 0.3 then
+			fx.lastTick = now
+			Audio.play("wash", 0.2)
+		end
 	end
+	return mode == "fire"
 end
 
 local function addStation(station: World.Station)
@@ -335,6 +349,31 @@ end
 
 local function refreshItem(fx: ItemFx)
 	local model = fx.model
+	if model:GetAttribute("Kind") == "tool" then
+		-- the extinguisher: flagged for as long as something is burning
+		if fx.bubble then
+			fx.bubble:Destroy()
+			fx.bubble = nil
+		end
+		local handle = model:FindFirstChild("Root")
+		if fireNow and handle then
+			local gui = billboard("Tool", handle, 1.5, 1.5, 3.7)
+			local back = Sticker.frame(gui, { name = "Back", color = UI.tomato })
+			scaleCorner(back, 0.5)
+			local stroke = Instance.new("UIStroke")
+			stroke.Thickness = 2.5
+			stroke.Color = UI.ink
+			stroke.Parent = back
+			Sticker.icon(back, "flame", {
+				name = "Icon",
+				size = UDim2.fromScale(0.74, 0.74),
+				position = UDim2.fromScale(0.5, 0.5),
+				anchor = Vector2.new(0.5, 0.5),
+			})
+			fx.bubble = gui
+		end
+		return
+	end
 	local contents = model:GetAttribute("Contents")
 	local list = if typeof(contents) == "string" and contents ~= ""
 		then string.split(contents, ",")
@@ -495,11 +534,17 @@ local function refreshPrompt()
 	local keys = KEYS[device]
 	local grab, use = promptRows.Grab, promptRows.Use
 	grab.row.Visible = prompt.grab ~= nil
-	grab.key.Text = keys.grab
 	grab.text.Text = prompt.grab or ""
 	use.row.Visible = prompt.use ~= nil
-	use.key.Text = keys.use
 	use.text.Text = prompt.use or ""
+	for row, name in { [grab] = keys.grab, [use] = keys.use } do
+		-- a key with a name ("SPACE") needs a wider cap than one with a letter
+		local wide = #name > 1
+		row.key.Text = name
+		row.key.Size = UDim2.fromScale(if wide then 0.43 else 0.22, 0.76)
+		row.text.Position = UDim2.fromScale(if wide then 0.5 else 0.29, 0.5)
+		row.text.Size = UDim2.fromScale(if wide then 0.47 else 0.68, 0.7)
+	end
 
 	local fx = stationFx[station.model]
 	gui.Adornee = if fx then fx.anchor else nil
@@ -636,6 +681,8 @@ local SOUNDS: { [string]: string } = {
 	cook_done = "cook_done",
 	burn_warn = "burn_warn",
 	burnt = "burnt",
+	fire = "burnt",
+	fire_out = "wash_done",
 	chop_done = "chop_done",
 	wash_done = "wash_done",
 	serve = "serve",
@@ -683,6 +730,10 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 			emit("Sparkle", above, if name == "serve" then 26 else 10)
 		elseif name == "trash" or name == "burnt" then
 			emit("Puff", above, 10)
+		elseif name == "fire" then
+			popup(station.pos, "Fire!", "Spray it with the extinguisher", UI.tomato)
+		elseif name == "fire_out" then
+			emit("Puff", above, 22)
 		end
 	end
 	if name == "portal" and typeof(playerId) == "number" then
@@ -712,9 +763,14 @@ local function onScore(payload: unknown)
 		return
 	end
 	if view.reason == "serve" then
-		local tip = if view.tip > 0 then string.format("+%d tip", view.tip) else nil
+		local tip: string? = nil
+		if view.tip > 0 and view.multiplier > 1 then
+			tip = string.format("+%d tip  x%d", view.tip, view.multiplier)
+		elseif view.tip > 0 then
+			tip = string.format("+%d tip", view.tip)
+		end
 		popup(station.pos, "+" .. tostring(view.delta), tip, UI.sun)
-		if view.streak >= 2 then
+		if view.multiplier > 1 then
 			Audio.play("streak")
 		end
 	elseif view.reason == "wrong" then
@@ -826,8 +882,24 @@ function WorldFx.start()
 	local sinceRefresh = 0
 	Local.Frame:Connect(function(dt: number)
 		local now = State.now()
+		local burning = false
 		for _, fx in stationFx do
-			updateStation(fx, now)
+			if updateStation(fx, now) then
+				burning = true
+			end
+		end
+		-- a kitchen on fire keeps saying so, and points at the extinguisher
+		if burning ~= fireNow then
+			fireNow = burning
+			for _, fx in itemFx do
+				if fx.model:GetAttribute("Kind") == "tool" then
+					refreshItem(fx)
+				end
+			end
+		end
+		if burning and now - lastAlarm > 1.5 then
+			lastAlarm = now
+			Audio.play("burn_warn")
 		end
 		-- lights out: the crate labels go dark too, so chefs have to know their kitchen
 		local dark = Twist.state().dark

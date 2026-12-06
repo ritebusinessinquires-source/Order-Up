@@ -102,7 +102,7 @@ function HudView.build(parent: Instance?): View
 
 	local streakChip, streakFace = Sticker.card(root, {
 		name = "Streak",
-		size = UDim2.fromOffset(150, 40),
+		size = UDim2.fromOffset(124, 40),
 		position = UDim2.fromOffset(MARGIN, MARGIN + 100),
 		color = UI.tomato,
 		radius = 18,
@@ -390,14 +390,17 @@ function HudView.setScore(view: View, score: number, thresholds: { number })
 	end
 end
 
+-- The tip multiplier the next dish earns: it grows while tickets go out in the order
+-- they came in, so the chip only shows once there is something to lose.
 function HudView.setStreak(view: View, streak: number)
-	local shown = streak >= 2
+	local multiplier = math.clamp(streak + 1, 1, Config.TIP_MULTIPLIER_MAX)
+	local shown = multiplier > 1
 	if shown then
-		local bonus = Config.STREAK_STEP * math.min(streak, Config.STREAK_MAX)
-		view.streakLabel.Text = string.format("x%d  +%d%%", streak, math.floor(bonus * 100 + 0.5))
-		if not view.streakChip.Visible then
+		local text = string.format("Tip x%d", multiplier)
+		if not view.streakChip.Visible or view.streakLabel.Text ~= text then
 			Sticker.pop(view.streakChip, 1.3)
 		end
+		view.streakLabel.Text = text
 	end
 	view.streakChip.Visible = shown
 end
@@ -505,6 +508,14 @@ function HudView.syncOrders(view: View, orders: { Types.OrderView }): number
 			view.tickets[id] = nil
 			Ticket.close(ticket, "gone")
 		end
+	end
+	-- the oldest ticket is the one that keeps the tip multiplier growing
+	local oldest = math.huge
+	for id in view.tickets do
+		oldest = math.min(oldest, id)
+	end
+	for id, ticket in view.tickets do
+		Ticket.setFirst(ticket, id == oldest)
 	end
 	return added
 end

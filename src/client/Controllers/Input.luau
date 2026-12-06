@@ -29,7 +29,7 @@ export type Device = "keyboard" | "gamepad" | "touch"
 -- What the two action buttons would do at the current target.
 export type Prompt = {
 	grab: string?, -- "Pick up", "Put down", "Serve", ...
-	use: string?, -- "Chop" | "Wash"
+	use: string?, -- "Chop" | "Wash" | "Spray"
 	useIcon: string?,
 }
 
@@ -96,13 +96,14 @@ local function pickTarget(): World.Station?
 	return best
 end
 
--- "p:0:bun,patty" -> kind, dirty, contents ; "i:tomato:raw" -> kind, ingredient, state
-local function parseItem(text: string): { kind: string, a: string, b: string }?
+-- "p:0:bun,patty:1" -> kind, dirty, contents, how many ; "i:tomato:raw" -> kind,
+-- ingredient, state ; "t:extinguisher:" -> kind, which tool
+local function parseItem(text: string): { kind: string, a: string, b: string, count: number }?
 	local parts = string.split(text, ":")
 	if #parts < 3 then
 		return nil
 	end
-	return { kind = parts[1], a = parts[2], b = parts[3] }
+	return { kind = parts[1], a = parts[2], b = parts[3], count = tonumber(parts[4]) or 1 }
 end
 
 local function attr(station: World.Station, name: string): any
@@ -123,9 +124,31 @@ function Input.prompt(): Prompt
 	local dirty = if typeof(attr(station, "Dirty")) == "number" then attr(station, "Dirty") else 0
 	local prompt: Prompt = {}
 
-	if held then
+	if attr(station, "Burning") == true then
+		-- a fire: nothing comes off it, and only the extinguisher does anything to it
+		if held and held.kind == "t" then
+			prompt.use = "Spray"
+			prompt.useIcon = "bubbles"
+		elseif not held and onStation and onStation.kind == "t" then
+			prompt.grab = "Pick up"
+		end
+		return prompt
+	end
+
+	if held and held.kind == "t" then
+		-- the extinguisher only goes down on a free worktop
+		local worktop = kind == "counter" or kind == "board" or kind == "belt"
+		if worktop and not onStation then
+			prompt.grab = "Put down"
+		end
+	elseif held then
+		local dirtyPlate = held.kind == "p" and held.a == "1"
 		if kind == "trash" then
-			prompt.grab = if held.kind == "p" then "Scrape" else "Bin it"
+			if held.kind == "i" then
+				prompt.grab = "Bin it"
+			elseif held.b ~= "" then
+				prompt.grab = "Scrape"
+			end
 		elseif kind == "pass" then
 			if held.kind == "p" and held.b ~= "" then
 				-- a shuttered serving window says so before you try it
@@ -137,18 +160,27 @@ function Input.prompt(): Prompt
 			elseif held.kind == "i" and held.a == station.ingredient and held.b == "raw" then
 				prompt.grab = "Put back"
 			end
-		elseif kind == "sink" or kind == "return" then
-			if held.kind == "p" and held.a == "1" then
-				prompt.grab = if kind == "sink" then "Drop in" else "Put back"
+		elseif kind == "sink" then
+			if dirtyPlate then
+				prompt.grab = "Drop in"
+			end
+		elseif kind == "return" then
+			if dirtyPlate then
+				-- plates that came back since join the stack already in hand
+				prompt.grab = if dirty > 0 then "Take all" else "Put back"
 			end
 		elseif kind == "rack" then
 			if held.kind == "p" and held.a == "0" and held.b == "" then
 				prompt.grab = "Put back"
 			end
 		elseif onStation then
-			if held.kind == "p" and onStation.kind == "i" then
+			if dirtyPlate then
+				if onStation.kind == "p" and onStation.a == "1" then
+					prompt.grab = "Stack"
+				end
+			elseif held.kind == "p" and onStation.kind == "i" then
 				prompt.grab = "Plate it"
-			elseif held.kind == "i" and onStation.kind == "p" then
+			elseif held.kind == "i" and onStation.kind == "p" and onStation.a == "0" then
 				prompt.grab = "Add"
 			end
 		else
@@ -161,7 +193,10 @@ function Input.prompt(): Prompt
 		elseif kind == "rack" or kind == "sink" then
 			prompt.grab = if clean > 0 then "Take" else nil
 		elseif kind == "return" then
-			prompt.grab = if dirty > 0 then "Take" else nil
+			-- dirty plates leave as one stack
+			if dirty > 0 then
+				prompt.grab = if dirty > 1 then "Take all" else "Take"
+			end
 		elseif onStation then
 			prompt.grab = "Pick up"
 		end
@@ -201,7 +236,11 @@ end
 
 function Input.use()
 	local station = target
-	if station and (station.kind == "board" or station.kind == "sink") then
+	if not station then
+		return
+	end
+	local works = station.kind == "board" or station.kind == "sink"
+	if works or station.model:GetAttribute("Burning") == true then
 		send("Use", station.id)
 	end
 end
@@ -247,10 +286,18 @@ end
 
 function Input.start()
 	if RunService:IsClient() then
-		bind("OrderUpGrab", Input.grab, Enum.KeyCode.E, Enum.KeyCode.ButtonA)
-		bind("OrderUpUse", Input.use, Enum.KeyCode.F, Enum.KeyCode.ButtonX)
-		-- Chefs keep their feet on the floor: the jump key does nothing.
-		bind("OrderUpNoJump", function() end, Enum.KeyCode.Space)
+		-- The genre's own layout (Space picks up and puts down, Ctrl chops; A and X on
+		-- a pad), with E and F kept as the keys Roblox players reach for first. Chefs
+		-- keep their feet on the floor, so Space is free: nothing here jumps.
+		bind("OrderUpGrab", Input.grab, Enum.KeyCode.Space, Enum.KeyCode.E, Enum.KeyCode.ButtonA)
+		bind(
+			"OrderUpUse",
+			Input.use,
+			Enum.KeyCode.LeftControl,
+			Enum.KeyCode.RightControl,
+			Enum.KeyCode.F,
+			Enum.KeyCode.ButtonX
+		)
 		setDevice(UserInputService:GetLastInputType())
 		UserInputService.LastInputTypeChanged:Connect(setDevice)
 		if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then

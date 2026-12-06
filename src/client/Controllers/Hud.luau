@@ -37,8 +37,8 @@ local lastLowTick = -1
 local HINTS: { [Input.Device]: { HudView.Hint } } = {
 	keyboard = {
 		{ key = "WASD", text = "Move" },
-		{ key = "E", text = "Pick up / put down" },
-		{ key = "F", text = "Chop / wash" },
+		{ key = "SPACE / E", text = "Pick up / put down" },
+		{ key = "CTRL / F", text = "Chop / wash" },
 	},
 	gamepad = {
 		{ key = "A", text = "Pick up / put down" },
