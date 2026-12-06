@@ -3,8 +3,12 @@
 --
 --   * Robux products (coin packs, boost packs) arrive as receipts from Roblox and are
 --     granted exactly once (Ledger.grant keeps the purchase ids).
---   * Game passes are checked with Roblox every time they matter. The "purchase finished"
---     event is only a hint to look again: a client can fake that event, never the check.
+--   * Game passes are checked with Roblox when a chef joins and before every round. A
+--     pass bought here counts from the moment Roblox reports the purchase, for as long
+--     as the chef stays on this server: the ownership check can go on answering "no" for
+--     a while after a purchase made in the experience, and somebody who has just paid
+--     should not have to rejoin. Nothing about passes is ever saved; the next server
+--     asks Roblox afresh.
 --   * Boosts are bought with coins, armed in the lobby and used up when a round begins.
 --
 -- Clients only ever ask (BuyBoost, Arm). Prices, balances and ownership are decided here.
@@ -28,17 +32,29 @@ local Wallet = require(script.Parent.Wallet)
 local Shop = {}
 
 local PASS_RETRIES = { 3, 8, 20 } -- seconds between attempts when Roblox does not answer
-local PASS_AFTER_PROMPT = { 0, 2, 6 } -- when to look again after a purchase prompt closes
+local REFUND_TRIES = 4 -- a boost that has to be handed back is tried this often
+local REFUND_RETRY = 5 -- seconds before the second try; doubles after that
+local RECEIPT_RETRIES = { 10, 20, 40 } -- when a purchase that could not be saved is tried again
 
 type Chef = {
 	userId: number,
 	holder: Instance, -- the Player (a stand-in in tests): carries the replicated attributes
 	passes: { [string]: boolean },
+	checking: boolean, -- Roblox is being asked about this chef's passes
 	armed: { [string]: boolean }, -- boosts this chef will put into the next round
 	buying: boolean, -- a coin purchase is being written
 }
 
 local chefs: { [number]: Chef } = {}
+-- Passes Roblox reported as bought on this server, by user id. Kept for as long as the
+-- server lives (a buyer who steps out and back in still has theirs), never saved.
+local boughtHere: { [number]: { [string]: boolean } } = {}
+local retrying: { [string]: {} } = {} -- purchase ids being tried again in the background
+
+-- Does this user own this pass? Asks Roblox; errors when Roblox does not answer.
+local ask = function(userId: number, passId: number): boolean
+	return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
+end
 
 local function notice(chef: Chef, code: string)
 	local holder = chef.holder
@@ -79,30 +95,67 @@ local function setPass(chef: Chef, key: string, owns: boolean): boolean
 end
 
 -- Asks Roblox which passes the chef owns. An unanswered question changes nothing: a pass
--- is never granted on a failed check, and never taken away by one. Returns true when
--- every pass was answered.
-local function checkPasses(chef: Chef, only: Store.Pass?): boolean
+-- is never granted on a failed check, and never taken away by one. A pass bought on this
+-- server stays whatever the answer. Returns true when every pass was answered (false
+-- also when another check for this chef is still running).
+local function checkPasses(chef: Chef): boolean
+	if chef.checking then
+		return false
+	end
+	chef.checking = true
 	local answered = true
 	local changed = false
 	for _, pass in Store.passes do
-		if only == nil or only == pass then
-			local ok, owns = pcall(function(): boolean
-				return MarketplaceService:UserOwnsGamePassAsync(chef.userId, pass.id)
-			end)
-			if chefs[chef.userId] ~= chef then
-				return true -- left while Roblox was thinking
-			end
-			if ok then
-				changed = setPass(chef, pass.key, owns == true) or changed
-			else
-				answered = false
-			end
+		local ok, owns = pcall(ask, chef.userId, pass.id)
+		if chefs[chef.userId] ~= chef then
+			chef.checking = false
+			return true -- left while Roblox was thinking
+		end
+		if ok then
+			local here = boughtHere[chef.userId]
+			local has = owns == true or (here ~= nil and here[pass.key] == true)
+			changed = setPass(chef, pass.key, has) or changed
+		else
+			answered = false
 		end
 	end
+	chef.checking = false
 	if changed then
 		applyPerks(chef)
 	end
 	return answered
+end
+
+-- A pass was bought on this server. It counts at once, here only.
+local function passBought(userId: number, passId: number)
+	local pass = Store.passById(passId)
+	local chef = chefs[userId]
+	if not pass or not chef then
+		return
+	end
+	local mine = boughtHere[userId] or {}
+	boughtHere[userId] = mine
+	mine[pass.key] = true
+	if setPass(chef, pass.key, true) then
+		applyPerks(chef)
+		notice(chef, "shop_thanks")
+	end
+end
+
+-- Roblox reports that a pass prompt closed. Every argument is checked: this event is not
+-- one to take on trust.
+local function passPrompted(player: unknown, passId: unknown, wasPurchased: unknown)
+	if wasPurchased ~= true or typeof(passId) ~= "number" then
+		return
+	end
+	if typeof(player) ~= "Instance" or not (player :: Instance):IsA("Player") then
+		return
+	end
+	local userId = (player :: Player).UserId
+	local chef = chefs[userId]
+	if chef and chef.holder == player then
+		passBought(userId, passId :: number)
+	end
 end
 
 function Shop.owns(userId: number, passKey: string): boolean
@@ -164,6 +217,27 @@ local function arm(userId: number, boostId: unknown, on: unknown)
 	publishArmed(chef)
 end
 
+-- Returns boosts that were used up for a round that is no longer there. Tried a few
+-- times, because nothing else would give them back; works whether or not the chef is
+-- still here.
+local function handBack(userId: number, back: { string })
+	local pause = REFUND_RETRY
+	for attempt = 1, REFUND_TRIES do
+		local ok = Wallet.transact(userId, function(wallet)
+			Ledger.refund(wallet, back)
+			return true
+		end)
+		if ok then
+			return
+		end
+		if attempt < REFUND_TRIES then
+			task.wait(pause)
+			pause *= 2
+		end
+	end
+	warn(`[Shop] could not hand back {table.concat(back, ", ")} to {userId}`)
+end
+
 -- A round's countdown has begun. Uses up the boosts the party armed: one of each kind at
 -- most, taken from the first chef in `order` who armed one. `activate` is called for
 -- each boost once it has been paid for, which can be a few seconds later; if it answers
@@ -203,10 +277,7 @@ function Shop.spend(order: { number }, activate: (boostId: string) -> boolean)
 						end
 					end
 					if #back > 0 then
-						Wallet.transact(userId, function(wallet)
-							Ledger.refund(wallet, back)
-							return true
-						end)
+						handBack(userId, back)
 					end
 				end)
 			end
@@ -241,7 +312,7 @@ function Shop.recheck(order: { number })
 	for _, userId in order do
 		local chef = chefs[userId]
 		if chef and chef.holder:IsA("Player") then
-			task.spawn(checkPasses, chef, nil)
+			task.spawn(checkPasses, chef)
 		end
 	end
 end
@@ -272,19 +343,66 @@ local function processReceipt(info: unknown): Enum.ProductPurchaseDecision
 		warn(`[Shop] receipt for a product this server does not know: {productId}`)
 		return notYet
 	end
-	local id = purchaseId :: string
-	local ok, granted = Wallet.transact(userId :: number, function(wallet)
-		Ledger.grant(wallet, id, product)
-		return Ledger.hasReceipt(wallet, id)
-	end)
-	if not ok or granted ~= true then
+	if not Wallet.persists() then
+		-- this server cannot save anything: let one that can grant it
+		warn(`[Shop] no DataStores here, leaving purchase {purchaseId} for another server`)
 		return notYet
 	end
-	local chef = chefs[userId :: number]
-	if chef then
-		notice(chef, "shop_thanks")
+	local buyer, id = userId :: number, purchaseId :: string
+	-- Writes the purchase. Answers whether it is saved, and whether this was the write
+	-- that granted it (rather than a purchase this wallet already had).
+	local function grant(): (boolean, boolean)
+		local ok, outcome = Wallet.transact(buyer, function(wallet)
+			local fresh = Ledger.grant(wallet, id, product)
+			if not Ledger.hasReceipt(wallet, id) then
+				return 0
+			end
+			return if fresh then 1 else 2
+		end)
+		return ok and (outcome == 1 or outcome == 2), ok and outcome == 1
 	end
-	return Enum.ProductPurchaseDecision.PurchaseGranted
+	local function thank()
+		local chef = chefs[buyer]
+		if chef then
+			notice(chef, "shop_thanks")
+		end
+	end
+	local saved, fresh = grant()
+	if saved then
+		retrying[id] = nil -- a background retry for this purchase has nothing left to do
+		if fresh then
+			thank()
+		end
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	-- Could not be saved. Roblox only asks again when the chef next joins or buys, so try
+	-- a few more times while they are here. Safe: once the purchase id is stored, hearing
+	-- about this purchase again grants nothing and answers "granted".
+	local chef = chefs[buyer]
+	if chef and retrying[id] == nil then
+		local mine = {}
+		retrying[id] = mine
+		notice(chef, "shop_pending")
+		task.spawn(function()
+			for _, pause in RECEIPT_RETRIES do
+				task.wait(pause)
+				if retrying[id] ~= mine or chefs[buyer] ~= chef then
+					break -- granted meanwhile, or gone: Roblox brings the receipt back
+				end
+				local savedLater, freshLater = grant()
+				if savedLater then
+					if freshLater then
+						thank()
+					end
+					break
+				end
+			end
+			if retrying[id] == mine then
+				retrying[id] = nil
+			end
+		end)
+	end
+	return notYet
 end
 
 -- Lifecycle --------------------------------------------------------------------------
@@ -293,8 +411,18 @@ local function join(userId: number, holder: Instance)
 	if chefs[userId] then
 		return
 	end
-	local chef: Chef = { userId = userId, holder = holder, passes = {}, armed = {}, buying = false }
+	local chef: Chef = {
+		userId = userId,
+		holder = holder,
+		passes = {},
+		checking = false,
+		armed = {},
+		buying = false,
+	}
 	chefs[userId] = chef
+	for key in boughtHere[userId] or {} do
+		chef.passes[key] = true
+	end
 	publishPasses(chef)
 	publishArmed(chef)
 	holder:SetAttribute("Earned", 0)
@@ -306,7 +434,7 @@ local function join(userId: number, holder: Instance)
 			if attempt > 0 then
 				task.wait(PASS_RETRIES[attempt])
 			end
-			if chefs[userId] ~= chef or checkPasses(chef, nil) then
+			if chefs[userId] ~= chef or checkPasses(chef) then
 				return
 			end
 		end
@@ -324,26 +452,7 @@ function Shop.init()
 	-- The one receipt handler for the whole experience.
 	MarketplaceService.ProcessReceipt = processReceipt :: any
 
-	MarketplaceService.PromptGamePassPurchaseFinished:Connect(
-		function(player: Player, passId: number, wasPurchased: boolean)
-			local pass = Store.passById(passId)
-			local chef = chefs[player.UserId]
-			if not pass or not chef or not wasPurchased then
-				return
-			end
-			for _, pause in PASS_AFTER_PROMPT do
-				task.wait(pause)
-				if chefs[player.UserId] ~= chef then
-					return
-				end
-				checkPasses(chef, pass)
-				if chef.passes[pass.key] then
-					notice(chef, "shop_thanks")
-					return
-				end
-			end
-		end
-	)
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(passPrompted)
 
 	Net.handle("BuyBoost", 1, 3, function(player, boostId)
 		buyBoost(player.UserId, boostId)
@@ -397,6 +506,22 @@ function Shop._debug()
 			if chef and setPass(chef, key, owns) then
 				applyPerks(chef)
 			end
+		end,
+		-- What Roblox's "pass prompt finished" event would deliver.
+		passPrompted = passPrompted,
+		-- What that event leads to once it has been checked.
+		passBought = passBought,
+		-- Stands in for Roblox's ownership check (nil puts the real one back).
+		setOwnership = function(answer: ((userId: number, passId: number) -> boolean)?)
+			ask = answer
+				or function(userId: number, passId: number): boolean
+					return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
+				end
+		end,
+		-- Asks about a chef's passes now, as joining or a new round would.
+		checkPasses = function(userId: number): boolean
+			local chef = chefs[userId]
+			return chef ~= nil and checkPasses(chef)
 		end,
 	}
 end

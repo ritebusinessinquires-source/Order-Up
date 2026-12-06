@@ -15,6 +15,7 @@ Ledger.VERSION = 1
 Ledger.MAX_COINS = 10000000
 Ledger.MAX_BOOSTS = 9999
 Ledger.MAX_RECEIPTS = 100 -- purchase ids remembered per chef, newest kept
+Ledger.MAX_WRITES = 6 -- ids of the latest writes remembered per chef, newest kept
 
 export type Wallet = {
 	coins: number,
@@ -79,7 +80,11 @@ function Ledger.write(wallet: Wallet, stored: unknown): { [string]: any }
 			end
 		end
 	end
-	doc.version = Ledger.VERSION
+	-- never stamped back down: an older server may be writing a newer build's wallet
+	local version = if typeof(doc.version) == "number" and doc.version == doc.version
+		then doc.version
+		else 0
+	doc.version = math.max(version, Ledger.VERSION)
 	doc.coins = wallet.coins
 	doc.boosts = table.clone(wallet.boosts)
 	doc.receipts = table.clone(wallet.receipts)
@@ -149,16 +154,91 @@ function Ledger.refund(wallet: Wallet, ids: { string })
 	end
 end
 
+type Written = { id: string, r: { any } }
+
+-- The writes the stored wallet remembers: each one's id, and what its operations answered.
+local function pastWrites(stored: unknown): { Written }
+	local list: { Written } = {}
+	if typeof(stored) ~= "table" then
+		return list
+	end
+	local writes = (stored :: { [string]: unknown }).writes
+	if typeof(writes) ~= "table" then
+		return list
+	end
+	for _, entry in writes :: { unknown } do
+		if typeof(entry) == "table" then
+			local record = entry :: { [string]: unknown }
+			if typeof(record.id) == "string" and typeof(record.r) == "table" then
+				table.insert(list, { id = record.id :: string, r = record.r :: { any } })
+			end
+		end
+	end
+	return list
+end
+
+-- An operation's answer in a form that can be stored: a boolean, a number, a string, or a
+-- list of those. Anything else is not remembered.
+local function storable(result: unknown): any
+	local kind = typeof(result)
+	if kind == "boolean" or kind == "string" then
+		return result
+	elseif kind == "number" then
+		return if result == result then result else nil
+	elseif kind == "table" then
+		local list: { any } = {}
+		for index, value in result :: { unknown } do
+			local inner = typeof(value)
+			if
+				typeof(index) ~= "number"
+				or (inner ~= "boolean" and inner ~= "string" and inner ~= "number")
+			then
+				return nil
+			end
+			list[index] = value
+		end
+		return list
+	end
+	return nil
+end
+
 -- What one write does to the stored wallet: add the coins earned since the last write,
 -- then run each operation against the result. This is the UpdateAsync transform, so it
 -- may run more than once for one write and depends on nothing but its arguments.
-function Ledger.commit(stored: unknown, earned: number, ops: { Op }): { [string]: any }
+--
+-- `id` names the write. A wallet remembers the last few ids written to it, with what the
+-- operations answered. Roblox can save a write and still report an error (the answer
+-- gets lost on the way back); when the same write is then sent again, it is recognised,
+-- nothing is applied a second time, and the operations get their first answers back.
+function Ledger.commit(stored: unknown, earned: number, ops: { Op }, id: string?): { [string]: any }
+	local writes = pastWrites(stored)
+	if id ~= nil then
+		for _, written in writes do
+			if written.id == id then
+				for index, op in ops do
+					local kept = written.r[index]
+					op.result = if typeof(kept) == "table" then kept.v else nil
+				end
+				return stored :: { [string]: any }
+			end
+		end
+	end
 	local wallet = Ledger.read(stored)
 	Ledger.earn(wallet, earned)
-	for _, op in ops do
+	local results: { any } = {}
+	for index, op in ops do
 		op.result = op.apply(wallet)
+		results[index] = { v = storable(op.result) }
 	end
-	return Ledger.write(wallet, stored)
+	local doc = Ledger.write(wallet, stored)
+	if id ~= nil then
+		table.insert(writes, { id = id, r = results })
+		while #writes > Ledger.MAX_WRITES do
+			table.remove(writes, 1)
+		end
+		doc.writes = writes
+	end
+	return doc
 end
 
 -- How a chef's passes multiply the coins they take home.

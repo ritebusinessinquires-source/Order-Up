@@ -15,6 +15,7 @@ local Levels = require(Shared.Levels)
 local Net = require(Shared.Net)
 local Store = require(Shared.Store)
 local OrderBook = require(Server.Kitchen.OrderBook)
+local Ledger = require(Server.Shop.Ledger)
 
 local failures = {}
 local function check(label, ok, detail)
@@ -367,7 +368,145 @@ do
 
 	shop.setPass(ME, "pro_knives", false) -- a trial that ran out
 	check("a pass that lapses stops counting", Kitchen._current().sim.speeds[ME] == 1)
+
+	-- a pass bought on this server: Roblox's event, and what it may and may not do
+	local vip, knives = Store.pass("vip"), Store.pass("pro_knives")
+	shop.passPrompted(other, vip.id, true) -- not a Player
+	shop.passPrompted("somebody", vip.id, true)
+	shop.passPrompted(nil, nil, nil)
+	shop.passBought(OTHER, 12345) -- not a pass of ours
+	shop.passBought(GONE, vip.id) -- nobody here
+	check("only a real purchase event counts", list(other, "Passes") == "", list(other, "Passes"))
+	shop.passBought(OTHER, vip.id)
+	check(
+		"a pass bought here counts at once",
+		list(other, "Passes") == "vip" and other:GetAttribute("Vip") == true,
+		list(other, "Passes")
+	)
+	-- Roblox's ownership answer can lag behind a purchase made in the experience
+	local asked = 0
+	shop.setOwnership(function()
+		asked += 1
+		return false
+	end)
+	check("the check is answered", shop.checkPasses(OTHER) == true)
+	check("every pass is asked about", asked == #Store.passes, asked)
+	check("a late 'no' does not take back a pass bought here", list(other, "Passes") == "vip")
+	-- a pass Roblox knows about (bought on the website) is picked up, and lapses again
+	shop.setOwnership(function(_, passId)
+		return passId == knives.id
+	end)
+	shop.checkPasses(OTHER)
+	check(
+		"a pass bought elsewhere is picked up",
+		list(other, "Passes") == "vip,pro_knives",
+		list(other, "Passes")
+	)
+	check("with its perk", Kitchen._current().sim.speeds[OTHER] == Config.PRO_KNIVES)
+	shop.setOwnership(function()
+		error("Roblox is not answering")
+	end)
+	check("an unanswered check says so", shop.checkPasses(OTHER) == false)
+	check("and changes nothing", list(other, "Passes") == "vip,pro_knives", list(other, "Passes"))
+	shop.setOwnership(function()
+		return false
+	end)
+	shop.checkPasses(OTHER)
+	check(
+		"a pass Roblox no longer reports lapses; the one bought here stays",
+		list(other, "Passes") == "vip" and Kitchen._current().sim.speeds[OTHER] == 1,
+		list(other, "Passes")
+	)
+	-- stepping out and back in on the same server keeps it
+	shop.leave(OTHER)
+	shop.join(OTHER, other)
+	check("the pass is still there after rejoining", list(other, "Passes") == "vip")
+	shop.setOwnership(nil)
 	table.insert(out.steps, "passes ok")
+end
+
+-- 5b. Answers that get lost, and writes that pile up behind a failing one ----------------
+do
+	task.wait(0.3)
+	local time = Store.boost("time")
+	shop.processReceipt({
+		PlayerId = ME,
+		PurchaseId = "r-top",
+		ProductId = product("coins_500").id,
+	})
+	local coins, have = me:GetAttribute("Coins"), boosts(me).time or 0
+
+	-- the write lands, Roblox reports an error, and the same write goes out again
+	bank.lostReply(1)
+	shop.buyBoost(ME, "time")
+	check("a lost answer still buys one boost", boosts(me).time == have + 1, boosts(me).time)
+	check(
+		"and takes the coins once",
+		me:GetAttribute("Coins") == coins - time.cost,
+		me:GetAttribute("Coins")
+	)
+	check(
+		"storage agrees",
+		bank.stored(ME).coins == coins - time.cost and bank.stored(ME).boosts.time == have + 1,
+		bank.stored(ME).coins
+	)
+
+	-- every answer lost: the coins went in once, and are not counted again later
+	local before = bank.stored(ME).coins
+	bank.lostReply(3)
+	Wallet.earn(ME, 40)
+	task.wait(4.5) -- three attempts, one and two seconds apart
+	check("the coins did land", bank.stored(ME).coins == before + 40, bank.stored(ME).coins)
+	check(
+		"and are shown once meanwhile",
+		me:GetAttribute("Coins") == before + 40,
+		me:GetAttribute("Coins")
+	)
+	Wallet.earn(ME, 1) -- the next write sends them again, under the id they had
+	task.wait(0.3)
+	check("counted once in storage", bank.stored(ME).coins == before + 41, bank.stored(ME).coins)
+	check("and on screen", me:GetAttribute("Coins") == before + 41, me:GetAttribute("Coins"))
+
+	-- a write that is failing slowly, and a purchase that arrives behind it
+	local stored = bank.stored(ME)
+	bank.failWrites(3)
+	bank.slowWrite(1)
+	local queued = { PlayerId = ME, PurchaseId = "r-queued", ProductId = product("coins_100").id }
+	local first, second = nil, nil
+	task.spawn(function()
+		first = {
+			Wallet.transact(ME, function(wallet)
+				return Ledger.buyBoost(wallet, time)
+			end),
+		}
+	end)
+	task.wait(0.3)
+	task.spawn(function()
+		second = { shop.processReceipt(queued) }
+	end)
+	local waited = 0
+	while (first == nil or second == nil) and waited < 15 do
+		waited += task.wait(0.2)
+	end
+	check("the failing write answers", first ~= nil and first[1] == false)
+	check(
+		"and so does the purchase queued behind it",
+		second ~= nil and second[1] == NOT_YET,
+		second and tostring(second[1])
+	)
+	check(
+		"neither changed the wallet",
+		bank.stored(ME).coins == stored.coins and bank.stored(ME).boosts.time == stored.boosts.time,
+		bank.stored(ME).coins
+	)
+	check("delivered again, the purchase is granted", shop.processReceipt(queued) == GRANTED)
+	shop.buyBoost(ME, "time")
+	check(
+		"and the shop is not left jammed",
+		bank.stored(ME).coins == stored.coins + 100 - time.cost,
+		bank.stored(ME).coins
+	)
+	table.insert(out.steps, "lost answers ok")
 end
 
 -- 6. Coins earned during an outage are kept and written later --------------------------------
@@ -413,6 +552,24 @@ do
 		bank.stored(ME).coins
 	)
 	check("their own pace leaves with them", Kitchen._current().sim.speeds[ME] == 1)
+
+	-- leaving while the store is not answering: what they earned is tried again
+	local owed = bank.stored(OTHER).coins
+	bank.failWrites(3)
+	Wallet.earn(OTHER, 9)
+	shop.leave(OTHER)
+	task.spawn(bank.close, OTHER)
+	task.wait(1)
+	check("not stored while the store is down", bank.stored(OTHER).coins == owed)
+	local waited = 0
+	while bank.stored(OTHER).coins ~= owed + 9 and waited < 20 do
+		waited += task.wait(0.5)
+	end
+	check(
+		"a chef who left during an outage is still paid",
+		bank.stored(OTHER).coins == owed + 9,
+		bank.stored(OTHER).coins
+	)
 	table.insert(out.steps, "outage ok")
 end
 

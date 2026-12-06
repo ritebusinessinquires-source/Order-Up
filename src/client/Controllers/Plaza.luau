@@ -40,6 +40,7 @@ local NOTICES: { [string]: string } = {
 	shop_failed = "The shop didn't answer - try again",
 	shop_bought = "Boost bought!",
 	shop_thanks = "Thank you! It's all yours",
+	shop_pending = "Still saving your purchase - it won't be lost",
 	boost_failed = "Couldn't use your boost - it's still yours",
 }
 -- Notices that are good news: shown in green, and without the "nope" sound.

@@ -983,6 +983,82 @@ h.test("two servers writing one wallet cannot duplicate or lose anything", funct
 	h.eq(Ledger.commit(stored, 0, {}).future.anything, true, "unknown fields kept")
 end)
 
+h.test("a write that is sent twice is applied once", function()
+	local time = Store.boost("time") :: any
+	local function use(): any
+		return {
+			apply = function(wallet)
+				return Ledger.useBoosts(wallet, { "time" })
+			end,
+		}
+	end
+	local function buy(): any
+		return {
+			apply = function(wallet)
+				return Ledger.buyBoost(wallet, time)
+			end,
+		}
+	end
+
+	-- Roblox saved the write but reported an error, so the same write goes out again
+	local stored = Ledger.write({ coins = 200, boosts = { time = 1 }, receipts = {} }, nil)
+	local first, bought = use(), buy()
+	local landed = Ledger.commit(stored, 30, { first, bought }, "write-1")
+	h.eq(#first.result, 1, "the boost was used")
+	h.eq(landed.coins, 200 + 30 - time.cost, "earned and spent")
+	h.eq(landed.boosts.time, 1, "one used, one bought")
+
+	local again, boughtAgain = use(), buy()
+	local replay = Ledger.commit(landed, 30, { again, boughtAgain }, "write-1")
+	h.eq(replay.coins, landed.coins, "coins are not counted twice")
+	h.eq(replay.boosts.time, 1, "boosts are not used or bought twice")
+	h.eq(#again.result, 1, "the first answer comes back")
+	h.eq(again.result[1], "time", "with what it used")
+	h.eq(boughtAgain.result, true, "for every operation")
+
+	-- a different write is a different write
+	local next = use()
+	local later = Ledger.commit(replay, 5, { next }, "write-2")
+	h.eq(later.coins, landed.coins + 5, "new earnings count")
+	h.eq(later.boosts.time, nil, "and the next boost is used")
+
+	-- an answer of nothing comes back as nothing
+	local quiet: any = {
+		apply = function(wallet)
+			Ledger.refund(wallet, { "prep" })
+			return nil
+		end,
+		result = "unset",
+	}
+	local refunded = Ledger.commit(later, 0, { quiet }, "write-3")
+	quiet.result = "unset"
+	local refundedAgain = Ledger.commit(refunded, 0, { quiet }, "write-3")
+	h.eq(quiet.result, nil, "nil stays nil")
+	h.eq(refundedAgain.boosts.prep, 1, "handed back once")
+
+	-- only the latest few ids are kept, and junk in their place does no harm
+	local doc = refundedAgain
+	for index = 1, Ledger.MAX_WRITES + 3 do
+		doc = Ledger.commit(doc, 1, {}, "bulk-" .. index)
+	end
+	h.eq(#doc.writes, Ledger.MAX_WRITES, "the list of ids stays short")
+	h.eq(doc.writes[#doc.writes].id, "bulk-" .. (Ledger.MAX_WRITES + 3), "newest last")
+	doc.writes = { 5, "x", { id = 7 }, { id = "ok", r = "no" }, { id = "kept", r = {} } }
+	local cleaned = Ledger.commit(doc, 1, {}, "after-junk")
+	h.eq(#cleaned.writes, 2, "junk entries are dropped")
+	h.eq(cleaned.coins, doc.coins + 1, "and the write still happens")
+
+	-- a write with no id is never remembered (and never mistaken for another)
+	local anonymous = Ledger.commit(cleaned, 1, {})
+	h.eq(#anonymous.writes, 2, "no id, no entry")
+	h.eq(anonymous.coins, cleaned.coins + 1, "applied as usual")
+
+	-- a newer build's version stamp survives an older server's write
+	local newer = Ledger.commit({ version = Ledger.VERSION + 4, coins = 3 }, 0, {}, "v")
+	h.eq(newer.version, Ledger.VERSION + 4, "version is not stamped back down")
+	h.eq(Ledger.commit(nil, 0, {}, "v0").version, Ledger.VERSION, "a new wallet gets this build's")
+end)
+
 h.test("stored wallets are cleaned up on the way in", function()
 	local wallet = Ledger.read({
 		coins = -50,

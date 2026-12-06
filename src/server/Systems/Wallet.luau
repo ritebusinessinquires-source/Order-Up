@@ -12,6 +12,13 @@
 -- failed load cannot overwrite stored progress: no server ever writes back a copy it was
 -- holding. That stale copy is what a session lock protects against, which is why there
 -- is none here. The wallet in memory is a view for the UI, refreshed by every write.
+--
+-- Every write carries an id that the stored wallet remembers for a while. Roblox can save
+-- a write and still report an error; the retry is then recognised and applied only once.
+-- What is left over: a write whose three attempts all report errors is treated as not
+-- having happened. Its operations are refused (should the first attempt have landed
+-- unnoticed, what it bought or used stays bought or used), and coins earned go out again
+-- later under the same id, so they are never counted twice.
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
@@ -32,6 +39,9 @@ Wallet.Changed = Signal.new() :: Signal.Signal<number>
 local AUTOSAVE_INTERVAL = 90 -- only retries what an earlier write could not save
 local LOAD_RETRY_STEP = 20 -- a failed load is tried again after 20 s, 40 s, ... up to
 local LOAD_RETRY_MAX = 120
+local REFRESH_AFTER = 12 -- a chef's wallet is read once more this long after they arrive
+local CLOSE_TRIES = 3 -- how often a chef who has left gets what they are owed written
+local CLOSE_RETRY = 4 -- seconds between those tries
 local MAX_QUEUE = 8 -- operations one chef may have waiting for a write
 
 type Backend = {
@@ -46,15 +56,21 @@ type Profile = {
 	holder: Instance, -- the Player (a stand-in in tests): carries the replicated attributes
 	view: Ledger.Wallet, -- the stored wallet as this server last saw it
 	earned: number, -- coins earned here and not yet written
+	-- Coins whose write failed. They may have been saved all the same (the answer can get
+	-- lost on the way back), so they go out again under the same write id: counted once.
+	stuck: { earned: number, id: string }?,
 	queue: { Pending },
 	writing: boolean,
 	loaded: boolean,
+	stamp: number, -- goes up every time the view is replaced
 }
 
 local profiles: { [number]: Profile } = {}
 local backend: Backend
 local inMemory = false
+local unsaved = false -- a live server that could not reach DataStores at all
 local busy = 0 -- writes started and not yet finished
+local leaving = 0 -- chefs who have left and are still being written
 
 local function withRetry<T>(attempts: number, fn: () -> T): (boolean, T?)
 	local delaySeconds = 1
@@ -104,9 +120,18 @@ local function keyFor(userId: number): string
 	return "w_" .. userId
 end
 
+-- Coins a chef has that no write has confirmed yet.
+local function unwritten(profile: Profile): number
+	return profile.earned + (if profile.stuck then profile.stuck.earned else 0)
+end
+
+local function dirty(profile: Profile): boolean
+	return profile.stuck ~= nil or profile.earned > 0 or #profile.queue > 0
+end
+
 local function publish(userId: number, profile: Profile)
 	local holder = profile.holder
-	holder:SetAttribute("Coins", profile.view.coins + profile.earned)
+	holder:SetAttribute("Coins", profile.view.coins + unwritten(profile))
 	holder:SetAttribute("Boosts", HttpService:JSONEncode(profile.view.boosts))
 	holder:SetAttribute("WalletReady", profile.loaded)
 	Wallet.Changed:Fire(userId)
@@ -128,6 +153,7 @@ local function load(userId: number, profile: Profile)
 		if ok then
 			profile.view = Ledger.read(stored)
 			profile.loaded = true
+			profile.stamp += 1
 			publish(userId, profile)
 			return
 		end
@@ -142,6 +168,29 @@ local function load(userId: number, profile: Profile)
 	end
 end
 
+-- Looks once more at what is stored, a little after a chef arrives. The server they came
+-- from (a kitchen paying out as they head back to the plaza) may still have been writing
+-- when this one read, and nothing else would bring the view up to date until this
+-- server's next write. Only the view changes: what is stored was never wrong.
+local function refresh(userId: number, profile: Profile)
+	task.wait(REFRESH_AFTER)
+	if profiles[userId] ~= profile then
+		return
+	end
+	local stamp = profile.stamp
+	local source = backend
+	local ok, stored = pcall(function()
+		return source.get(profile.key)
+	end)
+	-- a write that finished meanwhile is newer than this read
+	if ok and profiles[userId] == profile and profile.stamp == stamp then
+		profile.view = Ledger.read(stored)
+		profile.loaded = true
+		profile.stamp += 1
+		publish(userId, profile)
+	end
+end
+
 -- Writes everything a chef has waiting: coins earned since the last write, and any
 -- queued operations, all in one UpdateAsync. One writer per chef; whatever arrives while
 -- it is busy goes out with its next write.
@@ -151,24 +200,50 @@ local function flush(userId: number, profile: Profile)
 	end
 	profile.writing = true
 	busy += 1
-	while #profile.queue > 0 or profile.earned > 0 do
-		local ops = profile.queue
-		profile.queue = {}
-		local earned = profile.earned
+	while dirty(profile) do
+		-- coins from a write that failed go first, alone, under the id they had
+		local stuck = profile.stuck
+		local ops: { Pending } = {}
+		local earned: number, id: string
+		if stuck then
+			earned, id = stuck.earned, stuck.id
+		else
+			ops = profile.queue
+			profile.queue = {}
+			earned, id = profile.earned, HttpService:GenerateGUID(false)
+		end
 		local source = backend
 		local ok, stored = withRetry(3, function()
 			return source.update(profile.key, function(old: unknown)
-				return Ledger.commit(old, earned, ops :: { any })
+				return Ledger.commit(old, earned, ops :: { any }, id)
 			end)
 		end)
 		if ok then
-			profile.earned -= earned
+			if stuck then
+				profile.stuck = nil
+			else
+				profile.earned -= earned
+			end
 			profile.view = Ledger.read(stored)
 			profile.loaded = true
+			profile.stamp += 1
+		elseif not stuck and earned > 0 then
+			profile.earned -= earned
+			profile.stuck = { earned = earned, id = id }
 		end
 		for _, op in ops do
 			op.ok = ok
 			op.done = true
+		end
+		if not ok then
+			-- Nothing that queued up meanwhile is left waiting on a store that is not
+			-- answering: it is refused now, and its caller decides what to do.
+			local waiting = profile.queue
+			profile.queue = {}
+			for _, op in waiting do
+				op.ok = false
+				op.done = true
+			end
 		end
 		if profiles[userId] == profile then
 			publish(userId, profile)
@@ -186,7 +261,7 @@ end
 -- Coins the chef can spend, including what this server has yet to write.
 function Wallet.coins(userId: number): number
 	local profile = profiles[userId]
-	return if profile then profile.view.coins + profile.earned else 0
+	return if profile then profile.view.coins + unwritten(profile) else 0
 end
 
 function Wallet.count(userId: number, boostId: string): number
@@ -198,6 +273,12 @@ end
 function Wallet.loaded(userId: number): boolean
 	local profile = profiles[userId]
 	return profile ~= nil and profile.loaded
+end
+
+-- False on a live server that has no DataStores to write to: whatever it "saved" would be
+-- gone when it closes, so nothing paid for with Robux may be acknowledged there.
+function Wallet.persists(): boolean
+	return not unsaved
 end
 
 -- Adds coins a chef earned. Written straight away; if that fails, again later.
@@ -233,12 +314,21 @@ function Wallet.transact(userId: number, apply: (wallet: Ledger.Wallet) -> any):
 	-- only their key.
 	busy += 1
 	local source = backend
-	local ok = withRetry(3, function()
+	local id = HttpService:GenerateGUID(false)
+	local ok, stored = withRetry(3, function()
 		return source.update(keyFor(userId), function(old: unknown)
-			return Ledger.commit(old, 0, { op :: any })
+			return Ledger.commit(old, 0, { op :: any }, id)
 		end)
 	end)
 	busy -= 1
+	-- they may have arrived while this was being written
+	local arrived = profiles[userId]
+	if ok and arrived then
+		arrived.view = Ledger.read(stored)
+		arrived.loaded = true
+		arrived.stamp += 1
+		publish(userId, arrived)
+	end
 	return ok, op.result
 end
 
@@ -253,21 +343,48 @@ local function open(userId: number, holder: Instance)
 		holder = holder,
 		view = Ledger.new(),
 		earned = 0,
+		stuck = nil,
 		queue = {},
 		writing = false,
 		loaded = false,
+		stamp = 0,
 	}
 	profiles[userId] = profile
 	publish(userId, profile)
-	task.spawn(load, userId, profile)
+	task.spawn(function()
+		load(userId, profile)
+		refresh(userId, profile)
+	end)
 end
 
+-- A chef has left. What they are still owed gets a few tries of its own, because nothing
+-- else will come back for it; yields until it is written or given up on.
 local function close(userId: number)
 	local profile = profiles[userId]
-	if profile then
-		profiles[userId] = nil
-		flush(userId, profile)
+	if not profile then
+		return
 	end
+	profiles[userId] = nil
+	leaving += 1
+	for attempt = 1, CLOSE_TRIES do
+		while profile.writing do
+			task.wait(0.1)
+		end
+		if not dirty(profile) then
+			break
+		end
+		flush(userId, profile)
+		if not dirty(profile) then
+			break
+		end
+		if attempt < CLOSE_TRIES then
+			task.wait(CLOSE_RETRY)
+		end
+	end
+	if unwritten(profile) > 0 then
+		warn(`[Wallet] gave up saving {unwritten(profile)} coins earned by {userId}`)
+	end
+	leaving -= 1
 end
 
 function Wallet.init()
@@ -279,6 +396,7 @@ function Wallet.init()
 	else
 		warn(`[Wallet] DataStores unavailable, coins and boosts will not persist: {result}`)
 		inMemory = true
+		unsaved = not RunService:IsStudio()
 		backend = memoryBackend()
 	end
 
@@ -293,12 +411,16 @@ function Wallet.init()
 		if RunService:IsStudio() then
 			return
 		end
-		for userId, profile in profiles do
-			task.spawn(flush, userId, profile)
+		local here: { number } = {}
+		for userId in profiles do
+			table.insert(here, userId)
 		end
-		-- also covers writes that PlayerRemoving or a purchase started just before
+		for _, userId in here do
+			task.spawn(close, userId)
+		end
+		-- also covers chefs who left, and purchases that started, just before
 		local waited = 0
-		while busy > 0 and waited < 25 do
+		while (busy > 0 or leaving > 0) and waited < 25 do
 			waited += task.wait(0.2)
 		end
 	end)
@@ -313,7 +435,7 @@ function Wallet.start()
 		-- snapshot first: chefs come and go while this loop yields
 		local due: { { userId: number, profile: Profile } } = {}
 		for userId, profile in profiles do
-			if profile.earned > 0 and not profile.writing then
+			if unwritten(profile) > 0 and not profile.writing then
 				table.insert(due, { userId = userId, profile = profile })
 			end
 		end
@@ -354,6 +476,23 @@ function Wallet._debug()
 						task.wait(seconds)
 					end
 					return real.update(key, transform)
+				end,
+			}
+		end,
+		-- Makes the next `count` writes land and then report an error, as a lost answer
+		-- would.
+		lostReply = function(count: number)
+			local real = backend
+			local left = count
+			backend = {
+				get = real.get,
+				update = function(key: string, transform: (old: any) -> any): any
+					local value = real.update(key, transform)
+					if left > 0 then
+						left -= 1
+						error("simulated lost answer")
+					end
+					return value
 				end,
 			}
 		end,

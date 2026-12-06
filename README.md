@@ -127,8 +127,17 @@ transform applies a delta or an operation to whatever is stored *now*
 balance and takes effect only once the write has landed; a receipt is granted and its
 `PurchaseId` recorded in the same write, and `ProcessReceipt` answers `PurchaseGranted`
 only after that write succeeded, so a purchase Roblox delivers twice is granted once and
-one that could not be saved is retried. Game pass perks come from the server asking
-Roblox who owns what, never from the client.
+one that could not be saved is retried (by this server while the chef is still there, and
+by Roblox when they next join). Every write also carries an id that the stored wallet
+remembers for a while: a write Roblox saved but reported as failed is recognised when it
+is sent again, and applied once. A chef who leaves with coins still unwritten gets a few
+more tries before the server gives up, and says so in the log if it does.
+
+Game pass perks are decided on the server. It asks Roblox who owns what when a chef
+joins and again before every round, and it counts a pass bought in the experience from
+the moment Roblox reports the purchase - for that server only, because Roblox's
+ownership answer can lag behind a purchase made in game. Nothing about passes is saved;
+the next server asks afresh.
 
 ## Project layout
 
@@ -220,6 +229,7 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen, with each kitchen's twist running. |
 | `tests/engine/shop.luau` | Drives the shop with in-memory wallets: receipts (twice, unknown, malformed, during an outage, for a chef who has left), buying and arming boosts, a boost that lands mid-round or has to be refunded, pass perks, payouts. |
+| `tests/engine/wallet_store.luau` | The wallet against the **real** DataStore, on one throwaway key that it removes again: earning, spending, a receipt delivered twice, answers that get lost, leaving mid-write and coming straight back. |
 | `tests/engine/hub.luau` | Builds the plaza and drives its queues with stand-in positions: walking on and off tables, friends-only, early start, a launch that fails, and a launch that switches the server to a kitchen and back. |
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks plaza → queue → shop → kitchen picker → countdown → service → results → plaza, failing on any logged error. |
 
@@ -227,11 +237,11 @@ A Luau Execution session has no players, no rendering and no physics stepping, s
 do not cover real input, character physics (sliding on ice or a leaning deck, portals,
 the drawbridge), DataStore saves, teleports, reserved servers, the MemoryStore party
 hand-off, friend checks or how things look. They also cannot buy anything: Roblox's
-purchase prompt, its call to `ProcessReceipt`, game pass ownership answers and live
-prices only exist on a real server with a real player, and the shop test uses in-memory
-wallets instead of DataStores. Play a round in Studio and on a live server (with a
-second account for Duo/Trio), and make one test purchase of a product and a pass, after
-changing any of those.
+purchase prompt, its call to `ProcessReceipt`, its "pass bought" event, game pass
+ownership answers and live prices only exist on a real server with a real player. The
+tests hand the receipt handler made-up receipts and stand in for the ownership check.
+Play a round in Studio and on a live server (with a second account for Duo/Trio), and
+make one test purchase of a product and a pass, after changing any of those.
 
 ### Previews
 
