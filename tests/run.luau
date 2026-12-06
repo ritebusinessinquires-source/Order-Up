@@ -749,6 +749,96 @@ h.test("two chefs cannot chop the same board", function()
 	h.eq(sim:getPlayer(1).using, nil, "first chef stopped")
 end)
 
+h.test("random play never loses a plate, the extinguisher or track of who is working", function()
+	local seen = {}
+	for _, levelId in { "market", "harbor", "canyon", "castle" } do
+		local sim, _, log, level = newSim(levelId)
+		sim:addPlayer(2)
+		sim:addPlayer(3)
+		-- two of the plates start out dirty, so stacks get carried and washed
+		find(sim, "rack").clean -= 2
+		find(sim, "return").dirty += 2
+		local seed = 12345
+		local function random(n)
+			seed = (seed * 48271) % 2147483647
+			return seed % n + 1
+		end
+		local reachable = {}
+		for _, s in sim.stations do
+			if s.reachable then
+				table.insert(reachable, s)
+			end
+		end
+		local function audit(step)
+			local where = `{levelId} step {step}`
+			local plates = #sim.returns
+			local tools = 0
+			for _, s in sim.stations do
+				plates += s.clean + s.dirty
+				if s.user then
+					local user = sim:getPlayer(s.user)
+					h.truthy(
+						user and user.using == s.id,
+						`{where}: station {s.id} has a ghost user`
+					)
+				end
+				if s.item then
+					-- (a belt over the gap is out of reach on purpose: it is on its way)
+					local fine = s.reachable or s.kind == "belt"
+					h.truthy(fine, `{where}: an item on a station nobody can reach`)
+					h.eq(s.item.holder.id, s.id, `{where}: item knows where it is`)
+				end
+				if s.burning then
+					h.truthy(s.reachable, `{where}: a fire nobody can reach`)
+				end
+			end
+			for id, player in sim.players do
+				if player.using then
+					h.eq(sim:getStation(player.using).user, id, `{where}: chef {id} works nowhere`)
+				end
+			end
+			for _, item in sim.items do
+				if item.kind == "plate" then
+					plates += item.count
+				elseif item.kind == "tool" then
+					tools += 1
+				end
+				h.truthy(item.holder.kind ~= "none", `{where}: an item held by nothing`)
+			end
+			h.eq(plates, level.plates, `{where}: plates in circulation`)
+			h.eq(tools, 1, `{where}: one extinguisher`)
+		end
+		for step = 1, 6000 do
+			local chef = random(3)
+			local roll = random(100)
+			local station = reachable[random(#reachable)]
+			if not sim:getPlayer(chef) then
+				sim:addPlayer(chef)
+			elseif roll <= 62 then
+				sim:grab(chef, station.id)
+			elseif roll <= 82 then
+				sim:use(chef, station.id)
+			elseif roll <= 88 then
+				sim:stopUse(chef)
+			elseif roll <= 89 then
+				sim:removePlayer(chef)
+			end
+			sim:step(random(8) * 0.05)
+			if step % 25 == 0 then
+				audit(step)
+			end
+		end
+		audit("end")
+		for _, name in log.fx do
+			seen[name] = (seen[name] or 0) + 1
+		end
+	end
+	-- (and between them the kitchens saw enough to mean something)
+	h.truthy((seen.fire or 0) > 0, "something caught fire")
+	h.truthy((seen.fire_out or 0) > 0, "a fire was put out")
+	h.truthy((seen.wash_done or 0) > 0, "plates were washed")
+end)
+
 print("orders")
 h.test("orders arrive, score with tips, and expire", function()
 	local level = Levels.get("diner")
