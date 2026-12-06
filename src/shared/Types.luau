@@ -63,6 +63,13 @@ export type ThemeId =
 	| "camp"
 	| "canteen"
 	| "saloon"
+	-- DLC packs (ids start with the pack's name: the music follows that prefix)
+	| "alien_saucer"
+	| "alien_moon"
+	| "alien_mothership"
+	| "zombie_graveyard"
+	| "zombie_crypt"
+	| "zombie_manor"
 
 -- What makes a kitchen different from the others.
 --   shuffle   the crates swap what they hold           windows  two passes take turns
@@ -113,17 +120,22 @@ export type TwistState = {
 	warning: boolean, -- something is about to happen (a haunting, a raid)
 }
 
--- A kitchen's place on the map: one of three streets of six kitchens.
+-- A kitchen's place on the map: one of three streets of six kitchens, or one of the
+-- DLC packs' three.
 export type LevelGroup = {
 	index: number,
 	name: string,
+	tab: string, -- a short name, for the picker's tabs
 	tagline: string,
 	color: Color3,
+	-- The game pass (its key in Store.passes) that opens this group: its kitchens can be
+	-- played when at least one chef in the party owns it. nil for the kitchens everyone has.
+	pack: string?,
 }
 
 export type LevelDef = {
 	id: string,
-	index: number, -- 1..18, in group and order sequence
+	index: number, -- its place in Levels.list, in group and order sequence
 	group: number, -- which group of kitchens it belongs to (see Levels.groups)
 	order: number, -- its place within the group, easiest first
 	name: string,

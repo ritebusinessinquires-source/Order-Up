@@ -89,6 +89,25 @@ function Local.gui(): Instance
 	return if overrides then overrides.gui else player():WaitForChild("PlayerGui")
 end
 
+-- Where world-space GUIs (billboards over stations, plates and queue tables) are kept.
+-- On a real client that is the PlayerGui itself: a respawn empties the PlayerGui of
+-- everything except GUIs marked ResetOnSpawn = false, so a plain Folder there - and every
+-- billboard in it - would be thrown away the first time a character (re)spawned.
+function Local.worldGui(): Instance
+	local gui = Local.gui()
+	if not overrides then
+		return gui
+	end
+	local folder = gui:FindFirstChild("OrderUpWorld")
+	if not folder then
+		local created = Instance.new("Folder")
+		created.Name = "OrderUpWorld"
+		created.Parent = gui
+		folder = created
+	end
+	return folder :: Instance
+end
+
 function Local.character(): Model?
 	if overrides then
 		return overrides.character()

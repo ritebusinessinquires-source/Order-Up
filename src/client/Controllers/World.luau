@@ -87,7 +87,11 @@ function World.twist(): Twist
 	}
 end
 
-local function addStation(instance: Instance)
+local pending: { [Instance]: RBXScriptConnection } = {}
+
+local addStation: (instance: Instance) -> ()
+
+addStation = function(instance: Instance)
 	if not instance:IsA("Model") or not instance:IsDescendantOf(Workspace) then
 		return
 	end
@@ -95,6 +99,22 @@ local function addStation(instance: Instance)
 	local pos = instance:GetAttribute("Pos")
 	local kind = instance:GetAttribute("Kind")
 	if typeof(id) ~= "number" or typeof(pos) ~= "Vector3" or typeof(kind) ~= "string" then
+		-- not all here yet: look again once what is missing arrives
+		if not pending[instance] then
+			pending[instance] = instance.AttributeChanged:Connect(function()
+				if instance:GetAttribute("StationId") and instance:GetAttribute("Pos") then
+					addStation(instance)
+				end
+			end)
+		end
+		return
+	end
+	local waited = pending[instance]
+	if waited then
+		waited:Disconnect()
+		pending[instance] = nil
+	end
+	if World.stations[id] and World.stations[id].model == instance then
 		return
 	end
 	local ingredient = instance:GetAttribute("Ingredient")
@@ -123,6 +143,11 @@ local function addStation(instance: Instance)
 end
 
 local function removeStation(instance: Instance)
+	local waited = pending[instance]
+	if waited then
+		waited:Disconnect()
+		pending[instance] = nil
+	end
 	local connection = watching[instance]
 	if connection then
 		connection:Disconnect()
@@ -185,6 +210,19 @@ function World.start()
 	for _, instance in CollectionService:GetTagged(Config.TAG_STATION) do
 		addStation(instance)
 	end
+	-- a safety net for stations that were announced before they were whole
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			for _, instance in CollectionService:GetTagged(Config.TAG_STATION) do
+				local id = instance:GetAttribute("StationId")
+				local known = if typeof(id) == "number" then World.stations[id] else nil
+				if not known or known.model ~= instance then
+					addStation(instance)
+				end
+			end
+		end
+	end)
 end
 
 return World

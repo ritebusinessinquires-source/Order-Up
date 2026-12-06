@@ -42,6 +42,33 @@ local DEFS: { [string]: RecipeDef } = {
 		75,
 		{ "tortilla", "steak", "cheese", "tomato" }
 	),
+
+	-- Alien pack
+	alien_snack = recipe("alien_snack", "Saucer Sizzler", 40, { "saucer", "tentacle" }),
+	alien_glow = recipe("alien_glow", "Starlight Slider", 50, { "saucer", "starfruit", "slime" }),
+	alien_goo = recipe("alien_goo", "Gooey Grabber", 55, { "saucer", "tentacle", "slime" }),
+	alien_galaxy = recipe(
+		"alien_galaxy",
+		"The Whole Galaxy",
+		80,
+		{ "saucer", "tentacle", "starfruit", "slime" }
+	),
+
+	-- Zombie pack
+	zombie_stare = recipe("zombie_stare", "Staring Contest", 45, { "worms", "eyeball" }),
+	zombie_brain = recipe(
+		"zombie_brain",
+		"Big Brain Bowl",
+		50,
+		{ "worms", "brainflower", "ghostpepper" }
+	),
+	zombie_boo = recipe("zombie_boo", "Boo Bowl", 60, { "worms", "eyeball", "ghostpepper" }),
+	zombie_mash = recipe(
+		"zombie_mash",
+		"Monster Mash",
+		80,
+		{ "worms", "eyeball", "brainflower", "ghostpepper" }
+	),
 }
 
 Recipes.defs = table.freeze(DEFS)

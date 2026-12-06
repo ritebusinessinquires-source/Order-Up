@@ -362,14 +362,7 @@ end
 -- Lifecycle -------------------------------------------------------------------------------
 
 function Plaza.init()
-	local folder = Local.gui():FindFirstChild("OrderUpWorld")
-	if not folder then
-		local created = Instance.new("Folder")
-		created.Name = "OrderUpWorld"
-		created.Parent = Local.gui()
-		folder = created
-	end
-	signFolder = folder
+	signFolder = Local.worldGui()
 
 	local gui = Local.screen("OrderUpHub", 8)
 	local hub = HubView.build(gui, { onLock = toggleLock, onStart = startNow })

@@ -505,7 +505,7 @@ h.test("belts carry items to the far end and queue up", function()
 end)
 
 print("twists")
-h.test("three groups of six kitchens, each harder than the last", function()
+h.test("three groups of six kitchens, each climbing from easy to hard", function()
 	h.eq(#Levels.list, 18, "eighteen kitchens")
 	h.eq(#Levels.groups, 3, "three groups")
 	local seenIds = {}
@@ -517,7 +517,8 @@ h.test("three groups of six kitchens, each harder than the last", function()
 		h.eq(typeof(group.color), "Color3", "and a colour")
 		local members = Levels.inGroup(g)
 		h.eq(#members, 6, group.name .. " holds six kitchens")
-		local sum, last = 0, 0
+		local last = 0
+		local spread = { 0, 0, 0 }
 		for order, level in members do
 			index += 1
 			h.eq(level.group, g, level.id .. " knows its group")
@@ -529,13 +530,11 @@ h.test("three groups of six kitchens, each harder than the last", function()
 			seenIds[level.id] = true
 			h.truthy(level.difficulty >= last, level.id .. " is no easier than the one before")
 			last = level.difficulty
-			sum += level.difficulty
+			spread[level.difficulty] += 1
 		end
-		means[g] = sum / #members
+		means[g] = spread
+		h.eq(table.concat(spread, ","), "2,2,2", group.name .. ": two easy, two medium, two hard")
 	end
-	h.truthy(means[1] < means[2] and means[2] < means[3], "each group is harder than the last")
-	h.truthy(means[1] < 1.5, "the first group is mostly easy")
-	h.eq(means[3], 3, "the last group is all hard")
 	h.eq(#Levels.inGroup(4), 0, "there is no fourth group")
 	-- best scores are saved by id: the kitchens that were here before keep theirs
 	for _, id in

@@ -5,6 +5,7 @@
 -- so the hints can say so.
 
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -293,21 +294,55 @@ function Input.use()
 	end
 end
 
+-- Which device the chef is playing on, from the last thing they touched. Phones are the
+-- awkward ones: opening chat counts as "keyboard" input and some report a keyboard or a
+-- mouse they do not have, and a chef who loses the on-screen buttons cannot cook at all.
+-- So on a touch screen only a real key press or pad button takes the buttons away, and
+-- the next touch brings them straight back.
 local function setDevice(inputType: Enum.UserInputType)
 	local nextDevice: Device = device
+	local touchScreen = UserInputService.TouchEnabled
 	if inputType == Enum.UserInputType.Touch then
 		nextDevice = "touch"
 	elseif string.find(inputType.Name, "Gamepad", 1, true) then
 		nextDevice = "gamepad"
-	elseif
-		inputType == Enum.UserInputType.Keyboard or string.find(inputType.Name, "Mouse", 1, true)
-	then
-		nextDevice = "keyboard"
+	elseif inputType == Enum.UserInputType.Keyboard then
+		local typing = UserInputService:GetFocusedTextBox() ~= nil
+		if not touchScreen or (UserInputService.KeyboardEnabled and not typing) then
+			nextDevice = "keyboard"
+		end
+	elseif string.find(inputType.Name, "Mouse", 1, true) then
+		-- (a touch can arrive dressed as a mouse: only a mouse click on a touch screen counts)
+		local click = inputType ~= Enum.UserInputType.MouseMovement
+			and inputType ~= Enum.UserInputType.MouseWheel
+		if not touchScreen or (UserInputService.MouseEnabled and click) then
+			nextDevice = "keyboard"
+		end
 	end
 	if nextDevice ~= device then
 		device = nextDevice
 		Input.DeviceChanged:Fire(device)
 	end
+end
+
+-- The device a chef most likely holds before they have pressed anything.
+local function firstDevice(): Device
+	local tenFoot = false
+	pcall(function()
+		tenFoot = GuiService:IsTenFootInterface()
+	end)
+	if tenFoot then
+		return "gamepad" -- a console
+	end
+	local touchScreen = UserInputService.TouchEnabled
+	local desk = UserInputService.KeyboardEnabled and UserInputService.MouseEnabled
+	if touchScreen and not desk then
+		return "touch" -- a phone or tablet
+	end
+	if UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled then
+		return "gamepad"
+	end
+	return "keyboard"
 end
 
 local function bind(name: string, action: () -> (), ...: Enum.KeyCode)
@@ -346,12 +381,10 @@ function Input.start()
 			Enum.KeyCode.F,
 			Enum.KeyCode.ButtonX
 		)
+		device = firstDevice()
+		Input.DeviceChanged:Fire(device)
 		setDevice(UserInputService:GetLastInputType())
 		UserInputService.LastInputTypeChanged:Connect(setDevice)
-		if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-			device = "touch"
-			Input.DeviceChanged:Fire(device)
-		end
 	else
 		local forced = Local.forcedDevice()
 		if forced == "touch" or forced == "gamepad" or forced == "keyboard" then

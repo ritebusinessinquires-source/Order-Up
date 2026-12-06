@@ -8,6 +8,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -79,6 +80,26 @@ local KEYS: { [Input.Device]: { grab: string, use: string } } = {
 	gamepad = { grab = "A", use = "X" },
 	touch = { grab = "", use = "" },
 }
+
+-- What the pad's two buttons are called on the pad in the chef's hands: A and X on an
+-- Xbox pad, cross and square on a PlayStation one.
+local PAD_NAMES: { [string]: string } = {
+	ButtonA = "A",
+	ButtonX = "X",
+	ButtonCross = "✕",
+	ButtonSquare = "■",
+}
+
+local function padKeys(): { grab: string, use: string }
+	local keys = { grab = "A", use = "X" }
+	pcall(function()
+		local grab = UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonA)
+		local use = UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonX)
+		keys.grab = PAD_NAMES[grab] or keys.grab
+		keys.use = PAD_NAMES[use] or keys.use
+	end)
+	return keys
+end
 
 -- Billboards ---------------------------------------------------------------------------
 
@@ -545,6 +566,37 @@ local function removeItem(instance: Instance)
 	end
 end
 
+-- A safety net, run once a second: anything that should have a label, bar or bubble and
+-- has lost it (or never got one, because it arrived in pieces) is given one again.
+local function heal()
+	local broken: { World.Station } = {}
+	for _, fx in stationFx do
+		if fx.bar and fx.bar.Parent == nil then
+			fx.bar, fx.fill, fx.badge = nil, nil, nil -- (the next frame draws a new one)
+		end
+		if fx.anchor.Parent == nil or (fx.label ~= nil and fx.label.Parent == nil) then
+			table.insert(broken, fx.station)
+		end
+	end
+	for _, station in broken do
+		removeStation(station)
+	end
+	for _, station in World.stations do
+		if not stationFx[station.model] then
+			addStation(station)
+		end
+	end
+	for _, instance in CollectionService:GetTagged(Config.TAG_ITEM) do
+		local fx = if instance:IsA("Model") then itemFx[instance] else nil
+		if not fx then
+			addItem(instance)
+		elseif fx.bubble and fx.bubble.Parent == nil then
+			fx.bubble = nil
+			refreshItem(fx)
+		end
+	end
+end
+
 -- Target highlight and button prompt ---------------------------------------------------------
 
 -- Where the prompt goes, relative to the station: one step past it, straight away from
@@ -619,7 +671,7 @@ local function refreshPrompt()
 		return
 	end
 	local prompt = Input.prompt()
-	local keys = KEYS[device]
+	local keys = if device == "gamepad" then padKeys() else KEYS[device]
 	local grab, use = promptRows.Grab, promptRows.Use
 	grab.row.Visible = prompt.grab ~= nil
 	grab.text.Text = prompt.grab or ""
@@ -627,7 +679,7 @@ local function refreshPrompt()
 	use.text.Text = prompt.use or ""
 	for row, name in { [grab] = keys.grab, [use] = keys.use } do
 		-- a key with a name ("SPACE") needs a wider cap than one with a letter
-		local wide = #name > 1
+		local wide = (utf8.len(name) or #name) > 1
 		row.key.Text = name
 		row.key.Size = UDim2.fromScale(if wide then 0.43 else 0.22, 0.76)
 		row.text.Position = UDim2.fromScale(if wide then 0.5 else 0.29, 0.5)
@@ -1023,10 +1075,7 @@ end
 -- Lifecycle ----------------------------------------------------------------------------
 
 function WorldFx.init()
-	local folder = Instance.new("Folder")
-	folder.Name = "OrderUpWorld"
-	folder.Parent = Local.gui()
-	guiFolder = folder
+	guiFolder = Local.worldGui()
 
 	-- Attachments only have a place in the world under a part, so the anchors that
 	-- billboards hang from live on an invisible one at the origin.
@@ -1150,6 +1199,7 @@ function WorldFx.start()
 	end)
 
 	local sinceRefresh = 0
+	local sinceHeal = 0
 	Local.Frame:Connect(function(dt: number)
 		local now = State.now()
 		local burning = false
@@ -1182,6 +1232,11 @@ function WorldFx.start()
 					fx.label.Enabled = not dark
 				end
 			end
+		end
+		sinceHeal += dt
+		if sinceHeal > 1 then
+			sinceHeal = 0
+			heal()
 		end
 		-- what the buttons do depends on attributes that change under you; re-read a few times a second
 		sinceRefresh += dt
