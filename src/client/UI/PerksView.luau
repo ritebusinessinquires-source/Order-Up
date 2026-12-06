@@ -206,8 +206,17 @@ local EFFECTS: { [string]: (canvas: Frame, hat: Perks.Hat, z: number) -> () } = 
 			Color3.fromRGB(92, 172, 255),
 		}
 		for index, color in stripes do
-			local stripe =
-				blob(canvas, "Stripe" .. index, 0.5, 0.2 + index * 0.085, 0.6, 0.06, color, 0.5, z + 1)
+			local stripe = blob(
+				canvas,
+				"Stripe" .. index,
+				0.5,
+				0.2 + index * 0.085,
+				0.6,
+				0.06,
+				color,
+				0.5,
+				z + 1
+			)
 			local stroke = stripe:FindFirstChildOfClass("UIStroke")
 			if stroke then
 				stroke:Destroy()
@@ -266,7 +275,12 @@ end
 
 local HAT_WIDTH, HAT_HEIGHT, HAT_GAP = 164, 214, 10
 
-local function hatCard(parent: Instance, hat: Perks.Hat, index: number, callbacks: Callbacks): HatCard
+local function hatCard(
+	parent: Instance,
+	hat: Perks.Hat,
+	index: number,
+	callbacks: Callbacks
+): HatCard
 	local column = (index - 1) % 5
 	local row = math.floor((index - 1) / 5)
 	local rarity = Perks.rarityColors[hat.rarity] or UI.paperShade

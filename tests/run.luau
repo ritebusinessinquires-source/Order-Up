@@ -2227,4 +2227,235 @@ h.test(
 	end
 )
 
+-- Perks: hats, the daily reward and one-time rewards (Shared.Perks + Ledger) -------------
+do
+	local Perks = h.require(Shared.Perks)
+
+	h.test("the hat catalogue climbs in price with rarity, and the plain toque is free", function()
+		h.truthy(#Perks.hats >= 8 and #Perks.hats <= 10, "eight to ten hats")
+		local rank = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
+		local loud =
+			{ none = 1, sparkle = 2, glow = 3, trail = 3, flames = 4, rainbow = 4, stars = 4 }
+		local seen, last = {}, nil
+		for _, hat in Perks.hats do
+			h.truthy(not seen[hat.id], hat.id .. " listed once")
+			seen[hat.id] = true
+			h.eq(Perks.hat(hat.id), hat, "found by id")
+			h.truthy(rank[hat.rarity], hat.id .. " has a known rarity")
+			h.truthy(#hat.id <= 32 and hat.name ~= "" and hat.text ~= "", hat.id .. " is described")
+			-- what a hat does grows with its rarity
+			h.eq(loud[hat.effect], rank[hat.rarity], hat.id .. " effect matches its rarity")
+			if last then
+				h.truthy(hat.price > last.price, hat.id .. " costs more than " .. last.id)
+				h.truthy(rank[hat.rarity] >= rank[last.rarity], hat.id .. " is no less rare")
+			end
+			last = hat
+		end
+		local default = Perks.hat(Perks.DEFAULT_HAT)
+		h.eq(default.price, 0, "the default hat is free")
+		h.eq(Perks.hats[1], default, "and comes first")
+		h.eq(Perks.hatOrDefault("no-such-hat"), default, "an unknown hat is the plain one")
+		h.eq(Perks.hatOrDefault(nil), default, "so is no hat at all")
+		h.eq(last.rarity, "Legendary", "the dearest hat is legendary")
+		h.truthy(last.price >= 20 * Perks.hats[2].price, "prices climb steeply")
+		h.eq(Perks.GROUP_ID, 1104976471, "the group")
+		h.truthy(Perks.GROUP_REWARD >= 300, "a decent group reward")
+		h.truthy(Perks.TUTORIAL_REWARD > 0, "the tutorial pays")
+	end)
+
+	h.test("daily rewards run for seven days, the seventh the biggest, then loop", function()
+		h.eq(#Perks.DAILY, 7, "seven days")
+		for day = 2, 7 do
+			h.truthy(Perks.DAILY[day] > Perks.DAILY[day - 1], "day " .. day .. " pays more")
+		end
+		h.eq(Perks.dailyReward(1), Perks.DAILY[1], "day one")
+		h.eq(Perks.dailyReward(7), Perks.DAILY[7], "day seven")
+		h.eq(Perks.dailyReward(8), Perks.DAILY[1], "day eight is day one again")
+		h.eq(Perks.dailySlot(15), 1, "and so is day fifteen")
+		h.eq(Perks.dailySlot(0), 1, "never below day one")
+		h.eq(Perks.dayOf(86400 * 20000 + 5), 20000, "a UTC day number")
+		h.eq(Perks.dayOf(86400 * 20000 - 1), 19999, "the second before midnight")
+	end)
+
+	h.test("a hat is bought once, with enough coins, and only an owned hat is worn", function()
+		local beret, crown = Perks.hat("beret"), Perks.hat("crown")
+		local wallet = Ledger.new()
+		h.eq(wallet.hat, Perks.DEFAULT_HAT, "a new chef wears the plain toque")
+		h.eq(Ledger.ownsHat(wallet, Perks.DEFAULT_HAT), true, "which everybody owns")
+		h.eq(Ledger.buyHat(wallet, Perks.hat(Perks.DEFAULT_HAT)), "owned", "and nobody buys")
+		h.eq(Ledger.buyHat(wallet, beret), "poor", "no coins")
+		h.eq(Ledger.wearHat(wallet, "beret"), false, "cannot wear what is not owned")
+		h.eq(wallet.hat, Perks.DEFAULT_HAT, "still the toque")
+		Ledger.earn(wallet, beret.price + 7)
+		h.eq(Ledger.buyHat(wallet, beret), "ok", "bought")
+		h.eq(wallet.coins, 7, "paid for")
+		h.eq(Ledger.buyHat(wallet, beret), "owned", "not sold twice")
+		h.eq(wallet.coins, 7, "and not charged twice")
+		h.eq(Ledger.buyHat(wallet, crown), "poor", "the crown costs more")
+		h.eq(Ledger.wearHat(wallet, "beret"), true, "worn")
+		h.eq(wallet.hat, "beret", "on")
+		h.eq(Ledger.wearHat(wallet, "crown"), false, "not the crown")
+		h.eq(Ledger.wearHat(wallet, Perks.DEFAULT_HAT), true, "back to the toque")
+		h.eq(wallet.hat, Perks.DEFAULT_HAT, "off again")
+		Ledger.wearHat(wallet, "beret")
+
+		-- survives storage, and an older build's write keeps it
+		local stored = Ledger.write(wallet, nil)
+		local back = Ledger.read(stored)
+		h.eq(back.hat, "beret", "the worn hat is stored")
+		h.eq(Ledger.ownsHat(back, "beret"), true, "so is the owned one")
+		h.eq(#back.hats, 1, "one hat")
+		local old = { version = 1, coins = 5, boosts = {}, receipts = {} }
+		for key, value in stored do
+			if old[key] == nil then
+				old[key] = value -- (what Ledger.write did before hats existed: keep the rest)
+			end
+		end
+		h.eq(Ledger.read(old).hat, "beret", "kept through a write by an older server")
+	end)
+
+	h.test("two servers selling the same chef a hat charge for it once", function()
+		local beret = Perks.hat("beret")
+		local stored = Ledger.commit(nil, beret.price * 2, {}, "seed")
+		local function buy(id)
+			local op = {
+				apply = function(wallet)
+					local bought = Ledger.buyHat(wallet, beret)
+					if bought == "ok" then
+						Ledger.wearHat(wallet, beret.id)
+					end
+					return bought
+				end,
+			}
+			stored = Ledger.commit(stored, 0, { op }, id)
+			return op.result
+		end
+		h.eq(buy("a"), "ok", "the first server")
+		h.eq(buy("b"), "owned", "the second")
+		h.eq(buy("a"), "ok", "the first write sent again gets its first answer")
+		local wallet = Ledger.read(stored)
+		h.eq(wallet.coins, beret.price, "charged once")
+		h.eq(wallet.hat, "beret", "and wearing it")
+	end)
+
+	h.test("the daily reward pays once a day and the streak follows the calendar", function()
+		local wallet = Ledger.new()
+		local day = 20000
+		h.eq(Ledger.claimDaily(wallet, day), Perks.DAILY[1], "the first claim is day one")
+		h.eq(wallet.coins, Perks.DAILY[1], "paid")
+		h.eq(Ledger.claimDaily(wallet, day), nil, "not twice in a day")
+		h.eq(Ledger.claimDaily(wallet, day - 1), nil, "nor for a day gone by")
+		h.eq(wallet.coins, Perks.DAILY[1], "nothing more was paid")
+		h.eq(Ledger.claimDaily(wallet, day + 1), Perks.DAILY[2], "the next day carries on")
+		h.eq(wallet.daily.streak, 2, "two in a row")
+		h.eq(Ledger.claimDaily(wallet, day + 3), Perks.DAILY[1], "a missed day starts again")
+		h.eq(wallet.daily.streak, 1, "back to one")
+		local total = wallet.coins
+		for offset = 4, 9 do
+			total += Perks.DAILY[offset - 2]
+			h.eq(Ledger.claimDaily(wallet, day + offset), Perks.DAILY[offset - 2], "day by day")
+		end
+		h.eq(wallet.daily.streak, 7, "a full week")
+		h.eq(wallet.coins, total, "all of it paid")
+		h.eq(Ledger.claimDaily(wallet, day + 10), Perks.DAILY[1], "then it loops")
+		h.eq(wallet.daily.streak, 8, "while the streak keeps counting")
+
+		-- nonsense days pay nothing
+		for _, bad in { 0, -5, 1.5, 0 / 0, math.huge } do
+			h.eq(Ledger.claimDaily(wallet, bad), nil, "no reward for day " .. tostring(bad))
+		end
+		h.eq(wallet.daily.day, day + 10, "and move nothing")
+
+		-- looking is not claiming
+		local streak, reward = Ledger.dailyOffer(wallet, day + 11)
+		h.eq(streak, 9, "what tomorrow would make")
+		h.eq(reward, Perks.DAILY[2], "and pay")
+		h.eq(wallet.daily.day, day + 10, "without claiming it")
+
+		-- stored, and read back
+		local back = Ledger.read(Ledger.write(wallet, nil))
+		h.eq(back.daily.day, day + 10, "the day is stored")
+		h.eq(back.daily.streak, 8, "with the streak")
+		h.eq(Ledger.claimDaily(back, day + 10), nil, "so another server cannot pay again")
+	end)
+
+	h.test("a daily claim written twice, or by two servers, pays once", function()
+		local stored = nil
+		local function claim(id, day)
+			local op = {
+				apply = function(wallet)
+					return Ledger.claimDaily(wallet, day)
+				end,
+			}
+			stored = Ledger.commit(stored, 0, { op }, id)
+			return op.result
+		end
+		h.eq(claim("a", 20000), Perks.DAILY[1], "claimed")
+		h.eq(claim("b", 20000), nil, "another server, same day")
+		h.eq(claim("a", 20000), Perks.DAILY[1], "the same write again: its first answer")
+		h.eq(Ledger.read(stored).coins, Perks.DAILY[1], "paid once")
+	end)
+
+	h.test("a one-time reward is paid the first time and never again", function()
+		local wallet = Ledger.new()
+		h.eq(Ledger.flag(wallet, "group"), false, "not yet")
+		h.eq(Ledger.claimOnce(wallet, "group", Perks.GROUP_REWARD), true, "paid")
+		h.eq(Ledger.claimOnce(wallet, "group", Perks.GROUP_REWARD), false, "once")
+		h.eq(wallet.coins, Perks.GROUP_REWARD, "one reward")
+		h.eq(Ledger.flag(wallet, "group"), true, "remembered")
+		-- skipping the tutorial is remembered without paying; finishing later still pays
+		h.eq(Ledger.setFlag(wallet, Perks.FLAG_TUTORIAL), true, "tutorial skipped")
+		h.eq(Ledger.setFlag(wallet, Perks.FLAG_TUTORIAL), false, "already known")
+		h.eq(wallet.coins, Perks.GROUP_REWARD, "nothing paid for a skip")
+		h.eq(
+			Ledger.claimOnce(wallet, Perks.FLAG_TUTORIAL_PAID, Perks.TUTORIAL_REWARD),
+			true,
+			"finished later"
+		)
+		h.eq(wallet.coins, Perks.GROUP_REWARD + Perks.TUTORIAL_REWARD, "paid then")
+		local back = Ledger.read(Ledger.write(wallet, nil))
+		h.eq(Ledger.claimOnce(back, "group", Perks.GROUP_REWARD), false, "stored flags hold")
+		h.eq(Ledger.claimOnce(back, Perks.FLAG_TUTORIAL_PAID, 100), false, "both of them")
+	end)
+
+	h.test("old wallets read as before, and bad perk fields are cleaned up", function()
+		-- a wallet stored before any of this existed
+		local old =
+			Ledger.read({ version = 1, coins = 40, boosts = { time = 2 }, receipts = { "p" } })
+		h.eq(old.coins, 40, "coins")
+		h.eq(old.hat, Perks.DEFAULT_HAT, "the plain toque")
+		h.eq(#old.hats, 0, "no hats")
+		h.eq(old.daily.day, 0, "never claimed")
+		h.eq(next(old.flags), nil, "no flags")
+		-- and it is stored exactly as it was: nothing new until there is something to say
+		local doc = Ledger.write(old, nil)
+		h.eq(doc.hats, nil, "no hats field")
+		h.eq(doc.hat, nil, "no hat field")
+		h.eq(doc.daily, nil, "no daily field")
+		h.eq(doc.flags, nil, "no flags field")
+
+		local messy = Ledger.read({
+			coins = 10,
+			hats = { "beret", "beret", 7, "", "toque", "hat-from-the-future", string.rep("x", 40) },
+			hat = 12,
+			daily = { day = -3, streak = "many" },
+			flags = { group = true, tutorial = "yes", [5] = true, other = false },
+		})
+		h.eq(#messy.hats, 2, "hats: strings, once each, not the default")
+		h.eq(Ledger.ownsHat(messy, "hat-from-the-future"), true, "a newer build's hat is kept")
+		h.eq(messy.hat, Perks.DEFAULT_HAT, "a hat that is not a string")
+		h.eq(messy.daily.day, 0, "a bad day")
+		h.eq(messy.daily.streak, 0, "a bad streak")
+		h.eq(messy.flags.group, true, "a real flag")
+		h.eq(messy.flags.tutorial, nil, "only true counts")
+		h.eq(messy.flags.other, nil, "false is not stored")
+		h.eq(Ledger.read({ hats = "all", daily = 4, flags = "x" }).hat, Perks.DEFAULT_HAT, "junk")
+		-- a hat this build does not know stays on in storage (and is drawn as the toque)
+		local future =
+			Ledger.read({ hats = { "hat-from-the-future" }, hat = "hat-from-the-future" })
+		h.eq(Ledger.write(future, nil).hat, "hat-from-the-future", "still worn in storage")
+		h.eq(Perks.hatOrDefault(future.hat).id, Perks.DEFAULT_HAT, "shown as the toque")
+	end)
+end
+
 process.exit(h.finish())

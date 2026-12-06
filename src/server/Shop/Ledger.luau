@@ -136,17 +136,23 @@ function Ledger.write(wallet: Wallet, stored: unknown): { [string]: any }
 	doc.receipts = table.clone(wallet.receipts)
 	-- (written only once there is something to say, so a wallet that has none of these
 	-- is stored exactly as it was before they existed)
-	if #wallet.hats > 0 then
-		doc.hats = table.clone(wallet.hats)
+	-- (a wallet put together by hand before these fields existed may lack them: then
+	-- whatever is stored stays as it is)
+	local hats: { string }? = wallet.hats
+	local hat: string? = wallet.hat
+	local daily: { day: number, streak: number }? = wallet.daily
+	local flags: { [string]: boolean }? = wallet.flags
+	if hats and #hats > 0 then
+		doc.hats = table.clone(hats)
 	end
-	if wallet.hat ~= Perks.DEFAULT_HAT or doc.hat ~= nil then
-		doc.hat = wallet.hat
+	if hat and (hat ~= Perks.DEFAULT_HAT or doc.hat ~= nil) then
+		doc.hat = hat
 	end
-	if wallet.daily.day > 0 then
-		doc.daily = { day = wallet.daily.day, streak = wallet.daily.streak }
+	if daily and daily.day > 0 then
+		doc.daily = { day = daily.day, streak = daily.streak }
 	end
-	if next(wallet.flags) ~= nil then
-		doc.flags = table.clone(wallet.flags)
+	if flags and next(flags) ~= nil then
+		doc.flags = table.clone(flags)
 	end
 	return doc
 end
