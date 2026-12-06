@@ -39,6 +39,7 @@ type Loaded = {
 local current: Loaded? = nil
 local active = false
 local paces: { [number]: number } = {} -- user id -> that chef's own prep speed, when not 1
+local rates: { [number]: Sim.Rates } = {} -- user id -> what that chef's equipped perks do
 
 local PORTAL_RADIUS = 1.5 -- studs from the middle of a pad
 -- Chefs who have just come out of a portal must step off the pad before any portal
@@ -283,6 +284,25 @@ function Kitchen.setChefSpeed(userId: number, multiplier: number)
 	end
 end
 
+-- What one chef's equipped perks do for their chopping, washing and fire fighting (nil:
+-- nothing). Follows them from kitchen to kitchen, on top of the pass and the party boost.
+function Kitchen.setChefRates(userId: number, value: Sim.Rates?)
+	rates[userId] = value
+	local loaded = current
+	if loaded then
+		loaded.sim:setPlayerRates(userId, value)
+	end
+end
+
+-- Cooked food lasts `multiplier` times as long before it burns (a party perk). Lasts as
+-- long as the kitchen that is loaded now.
+function Kitchen.setBurnTime(multiplier: number)
+	local loaded = current
+	if loaded then
+		loaded.sim:setBurnTime(multiplier)
+	end
+end
+
 -- Gadgets: what the Sparkle Spray would clean, and cleaning it.
 function Kitchen.dirtyPlates(): number
 	local loaded = current
@@ -366,6 +386,9 @@ function Kitchen.load(level: Types.LevelDef)
 	built.model:SetAttribute("Active", active)
 	for userId, multiplier in paces do
 		sim:setPlayerSpeed(userId, multiplier)
+	end
+	for userId, value in rates do
+		sim:setPlayerRates(userId, value)
 	end
 
 	for _, player in Chefs.list() do

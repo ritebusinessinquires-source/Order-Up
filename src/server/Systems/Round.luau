@@ -19,6 +19,7 @@ local Types = require(Shared.Types)
 local Server = script.Parent.Parent
 local Mode = require(Server.Mode)
 local OrderBook = require(Server.Kitchen.OrderBook)
+local Buffs = require(script.Parent.Buffs)
 local Chefs = require(script.Parent.Chefs)
 local Data = require(script.Parent.Data)
 local Kitchen = require(script.Parent.Kitchen)
@@ -51,6 +52,9 @@ local standIns: { number } = {} -- ...and may name chefs who are not really ther
 -- `serial` is how a late one tells whether that round is still the one being played.
 local boosts: { string } = {}
 local serial = 0
+-- What the party's equipped perks do for this round (Systems/Buffs): read when the round
+-- begins and once more as service starts, then left alone until the round is over.
+local perks: { burn: number, patience: number, time: number } = { burn = 1, patience = 1, time = 0 }
 -- Test sessions only: the DLC packs the party is taken to hold, whoever is here.
 local packsOverride: { [string]: boolean }? = nil
 
@@ -81,7 +85,7 @@ end
 
 -- How long service lasts this round.
 local function serviceTime(): number
-	return level.duration + (if has("time") then Config.BOOST_TIME else 0)
+	return level.duration + (if has("time") then Config.BOOST_TIME else 0) + perks.time
 end
 
 -- User ids of the chefs in the kitchen, leader first.
@@ -157,6 +161,7 @@ end
 
 local function setPhase(nextPhase: Types.Phase)
 	phase = nextPhase
+	Buffs.setPhase(nextPhase) -- perks can be changed between rounds, never during one
 	if stateFolder then
 		stateFolder:SetAttribute("LuckyUntil", 0)
 	end
@@ -167,6 +172,7 @@ end
 local function clearRound()
 	serial += 1
 	table.clear(boosts)
+	perks = { burn = 1, patience = 1, time = 0 }
 	Shop.clearEarned()
 end
 
@@ -251,6 +257,7 @@ local function beginRound(nextLevel: Types.LevelDef)
 	Kitchen.setActive(false)
 	Kitchen.load(level)
 	setPhase("countdown")
+	perks = Buffs.party(chefIds()) -- (so the clock on show already counts a time perk)
 	endsAt = now() + Config.COUNTDOWN
 	thresholds = Levels.thresholds(level, math.max(1, Chefs.count()), Config.EXTRA_PLAYER_SCORE)
 	publish()
@@ -270,6 +277,13 @@ local function startService()
 	if has("patience") then
 		open:stretchPatience(Config.BOOST_PATIENCE)
 	end
+	-- The party's perks, as they stand now that everybody is in: the best one of each
+	-- kind counts once. From here to the end of the round nothing about them changes.
+	perks = Buffs.party(chefIds())
+	if perks.patience ~= 1 then
+		open:stretchPatience(perks.patience)
+	end
+	Kitchen.setBurnTime(perks.burn)
 	book = open
 	thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
 	peakChefs = count
@@ -301,7 +315,8 @@ local function finish()
 	-- coins for everyone who was there from the first order
 	for _, userId in chefIds() do
 		if starters[userId] then
-			Shop.payout(userId, open.score, stars)
+			-- (a chef's own coin perk goes on top of what the passes make of it)
+			Buffs.bonus(userId, Shop.payout(userId, open.score, stars))
 		end
 	end
 	results = {
@@ -330,7 +345,7 @@ local function onServed(userId: number, stationId: number, contents: { string })
 		end
 		return
 	end
-	local result = open:serve(contents)
+	local result = open:serve(contents, Buffs.tip(userId)) -- (the tip perk of whoever served it)
 	local view: Types.ScoreView = {
 		score = open.score,
 		streak = open.streak,

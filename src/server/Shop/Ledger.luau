@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Buffs = require(Shared.Buffs)
 local Perks = require(Shared.Perks)
 local Store = require(Shared.Store)
 
@@ -19,6 +20,7 @@ Ledger.MAX_RECEIPTS = 100 -- purchase ids remembered per chef, newest kept
 Ledger.MAX_WRITES = 6 -- ids of the latest writes remembered per chef, newest kept
 Ledger.MAX_HATS = 64 -- hats one chef can own
 Ledger.MAX_DAY = 1000000 -- (UTC day numbers; far beyond any real date)
+Ledger.MAX_BUFFS = 64 -- gameplay perks one chef can own
 
 export type Wallet = {
 	coins: number,
@@ -28,6 +30,9 @@ export type Wallet = {
 	hat: string, -- id of the hat being worn
 	daily: { day: number, streak: number }, -- last daily reward: its UTC day, and the run
 	flags: { [string]: boolean }, -- one-time things already done ("tutorial", "group")
+	buffs: { string }, -- ids of the gameplay perks won on the spinner (shared Buffs)
+	equipped: { string }, -- ...and those switched on: owned, once each, at most Buffs.SLOTS
+	spinDay: number, -- UTC day of the last free spin (0 = never)
 }
 
 -- One change to make to a stored wallet. `apply` is handed the wallet as it is stored
@@ -50,6 +55,9 @@ function Ledger.new(): Wallet
 		hat = Perks.DEFAULT_HAT,
 		daily = { day = 0, streak = 0 },
 		flags = {},
+		buffs = {},
+		equipped = {},
+		spinDay = 0,
 	}
 end
 
@@ -113,6 +121,35 @@ function Ledger.read(stored: unknown): Wallet
 			end
 		end
 	end
+	-- Gameplay perks: the ones owned (ids this build does not know are kept, like hats),
+	-- the ones equipped (only ever owned ones, once each, as many as there are slots) and
+	-- the day of the last free spin.
+	if typeof(doc.buffs) == "table" then
+		for _, id in doc.buffs :: { unknown } do
+			if
+				typeof(id) == "string"
+				and #id >= 1
+				and #id <= 32
+				and #wallet.buffs < Ledger.MAX_BUFFS
+				and not table.find(wallet.buffs, id)
+			then
+				table.insert(wallet.buffs, id)
+			end
+		end
+	end
+	if typeof(doc.equipped) == "table" then
+		for _, id in doc.equipped :: { unknown } do
+			if
+				typeof(id) == "string"
+				and table.find(wallet.buffs, id)
+				and #wallet.equipped < Buffs.SLOTS
+				and not table.find(wallet.equipped, id)
+			then
+				table.insert(wallet.equipped, id)
+			end
+		end
+	end
+	wallet.spinDay = whole(doc.spin_day, Ledger.MAX_DAY)
 	return wallet
 end
 
@@ -153,6 +190,20 @@ function Ledger.write(wallet: Wallet, stored: unknown): { [string]: any }
 	end
 	if flags and next(flags) ~= nil then
 		doc.flags = table.clone(flags)
+	end
+	local buffs: { string }? = wallet.buffs
+	local equipped: { string }? = wallet.equipped
+	local spinDay: number? = wallet.spinDay
+	if buffs and #buffs > 0 then
+		doc.buffs = table.clone(buffs)
+	end
+	-- (an empty list is written once there has been one: taking the last perk off must
+	-- not leave the old list in storage)
+	if equipped and (#equipped > 0 or doc.equipped ~= nil) then
+		doc.equipped = table.clone(equipped)
+	end
+	if spinDay and spinDay > 0 then
+		doc.spin_day = spinDay
 	end
 	return doc
 end
@@ -296,6 +347,78 @@ function Ledger.claimOnce(wallet: Wallet, name: string, coins: number): boolean
 	end
 	Ledger.earn(wallet, coins)
 	return true
+end
+
+-- Gameplay perks ------------------------------------------------------------------------
+
+function Ledger.ownsBuff(wallet: Wallet, buffId: string): boolean
+	return table.find(wallet.buffs, buffId) ~= nil
+end
+
+-- Has this chef still got today's free spin? `day` is a UTC day number.
+function Ledger.freeSpin(wallet: Wallet, day: number): boolean
+	if day ~= day or day ~= math.floor(day) or day < 1 or day > Ledger.MAX_DAY then
+		return false
+	end
+	return wallet.spinDay < day
+end
+
+-- One spin of the perk spinner, landing on `buffId` - which the server drew before the
+-- write, never in here (this runs inside a write, perhaps more than once, and has to do
+-- the same thing every time). A paid spin (`day` nil) costs Buffs.SPIN_COST coins; a free
+-- one uses up the free spin of UTC day `day`. A perk the chef already owns pays
+-- Buffs.DUPLICATE_REFUND coins back instead.
+--
+-- Returns { buffId, duplicate, refund } when the spin happened, or what stopped it with
+-- nothing changed: "poor" (not enough coins), "wait" (today's free spin is gone) or
+-- "full" (no room for another perk).
+function Ledger.spin(wallet: Wallet, buffId: string, day: number?): any
+	if #buffId < 1 or #buffId > 32 then
+		return "full"
+	end
+	local duplicate = Ledger.ownsBuff(wallet, buffId)
+	if not duplicate and #wallet.buffs >= Ledger.MAX_BUFFS then
+		return "full"
+	end
+	if day ~= nil then
+		if not Ledger.freeSpin(wallet, day) then
+			return "wait"
+		end
+		wallet.spinDay = day
+	else
+		if wallet.coins < Buffs.SPIN_COST then
+			return "poor"
+		end
+		wallet.coins -= Buffs.SPIN_COST
+	end
+	if duplicate then
+		Ledger.earn(wallet, Buffs.DUPLICATE_REFUND)
+		return { buffId, true, Buffs.DUPLICATE_REFUND } :: { any }
+	end
+	table.insert(wallet.buffs, buffId)
+	return { buffId, false, 0 } :: { any }
+end
+
+-- Switches a perk the chef owns on or off. Returns "ok", or what stopped it with nothing
+-- changed: "missing" (not theirs), "full" (every slot is taken) or "same" (it already is).
+function Ledger.equipBuff(wallet: Wallet, buffId: string, on: boolean): string
+	local at = table.find(wallet.equipped, buffId)
+	if not on then
+		if not at then
+			return "same"
+		end
+		table.remove(wallet.equipped, at)
+		return "ok"
+	end
+	if not Ledger.ownsBuff(wallet, buffId) then
+		return "missing"
+	elseif at then
+		return "same"
+	elseif #wallet.equipped >= Buffs.SLOTS then
+		return "full"
+	end
+	table.insert(wallet.equipped, buffId)
+	return "ok"
 end
 
 type Written = { id: string, r: { any } }

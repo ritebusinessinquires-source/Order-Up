@@ -12,7 +12,7 @@ local Systems = script:WaitForChild("Systems")
 
 -- Explicit order: later systems depend on earlier ones.
 local ORDER =
-	{ "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Perks", "Party", "Round", "Gadgets", "Hub" }
+	{ "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Perks", "Buffs", "Party", "Round", "Gadgets", "Hub" }
 
 local loaded: { { name: string, system: any } } = {}
 for _, name in ORDER do

@@ -61,6 +61,10 @@ export type PlayerState = {
 	using: number?, -- station id being chopped / washed at, or sprayed
 }
 
+-- One chef's own pace at each job, on top of everything else (their equipped perks).
+-- A job left out runs at the normal pace.
+export type Rates = { chop: number?, wash: number?, douse: number? }
+
 export type Listener = {
 	itemCreated: (item: Item) -> (),
 	itemChanged: (item: Item) -> (),
@@ -97,6 +101,8 @@ export type Sim = typeof(setmetatable(
 		seed: number, -- for the twists that pick things at random
 		prepSpeed: number, -- multiplier on everyone's chopping and washing (a party boost)
 		speeds: { [number]: number }, -- player id -> their own multiplier on top of that
+		rates: { [number]: Rates }, -- player id -> what their equipped perks do for them
+		burnTime: number, -- how much longer cooked food lasts on the heat (a party perk)
 	},
 	Sim
 ))
@@ -222,6 +228,8 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		seed = 20077 + level.index * 7919,
 		prepSpeed = 1,
 		speeds = {},
+		rates = {},
+		burnTime = 1,
 	}, Sim)
 
 	local phases = level.twist and level.twist.phases
@@ -293,9 +301,17 @@ function Sim.getPlayer(self: Sim, playerId: number): PlayerState?
 	return self.players[playerId]
 end
 
--- How fast this chef chops and washes, as a multiple of the normal pace.
-local function prepRate(self: Sim, playerId: number): number
-	return self.prepSpeed * (self.speeds[playerId] or 1)
+-- How fast this chef chops or washes, as a multiple of the normal pace.
+local function prepRate(self: Sim, playerId: number, job: "chop" | "wash"): number
+	local rates = self.rates[playerId]
+	local own = if rates then (if job == "chop" then rates.chop else rates.wash) or 1 else 1
+	return self.prepSpeed * (self.speeds[playerId] or 1) * own
+end
+
+-- How fast this chef puts a fire out, as a multiple of the normal pace.
+local function douseRate(self: Sim, playerId: number): number
+	local rates = self.rates[playerId]
+	return if rates then rates.douse or 1 else 1
 end
 
 -- What the station is doing right now, how far along it is (0-1), and how fast that
@@ -304,12 +320,16 @@ end
 function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	local item = station.item
 	if station.burning then
-		local rate = if station.user then 1 / Config.DOUSE_TIME else 0
+		local rate = if station.user
+			then douseRate(self, station.user) / Config.DOUSE_TIME
+			else 0
 		return "fire", station.douse / Config.DOUSE_TIME, rate
 	end
 	if station.kind == "sink" then
 		if station.dirty > 0 then
-			local rate = if station.user then prepRate(self, station.user) / Config.WASH_TIME else 0
+			local rate = if station.user
+				then prepRate(self, station.user, "wash") / Config.WASH_TIME
+				else 0
 			return "wash", station.progress / Config.WASH_TIME, rate
 		end
 		return "idle", 0, 0
@@ -324,7 +344,7 @@ function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	if station.kind == "board" then
 		local chopTime = def.chopTime
 		if chopTime and item.state == "raw" and (station.progress > 0 or station.user) then
-			local rate = if station.user then prepRate(self, station.user) / chopTime else 0
+			local rate = if station.user then prepRate(self, station.user, "chop") / chopTime else 0
 			return "chop", station.progress / chopTime, rate
 		end
 		return "idle", 0, 0
@@ -338,7 +358,7 @@ function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 		if item.state == "burnt" then
 			return "burnt", 1, 0
 		elseif item.state == "cooked" then
-			return "ready", station.burn / cook.burn, heat / cook.burn
+			return "ready", station.burn / cook.burn, heat / self.burnTime / cook.burn
 		elseif item.state == cook.from then
 			return "cook", station.progress / cook.time, heat / cook.time
 		end
@@ -512,7 +532,7 @@ end
 local function stepFire(self: Sim, station: Station, dt: number)
 	local userId = station.user
 	if userId then
-		station.douse += dt
+		station.douse += dt * douseRate(self, userId)
 		if station.douse >= Config.DOUSE_TIME then
 			station.burning = false
 			station.douse = 0
@@ -934,7 +954,7 @@ local function stepCooker(self: Sim, station: Station, elapsed: number)
 			self.listener.fx("cook_done", station.id, nil)
 		end
 	elseif item.state == "cooked" then
-		station.burn += dt
+		station.burn += dt / self.burnTime
 		if not station.warned and station.burn >= cook.burn * Config.BURN_WARN_AT then
 			station.warned = true
 			self.listener.fx("burn_warn", station.id, nil)
@@ -963,7 +983,7 @@ local function stepBoard(self: Sim, station: Station, dt: number)
 		self:stopUse(userId)
 		return
 	end
-	station.progress += dt * prepRate(self, userId)
+	station.progress += dt * prepRate(self, userId, "chop")
 	if station.progress >= chopTime then
 		item.state = "chopped"
 		station.progress = 0
@@ -983,7 +1003,7 @@ local function stepSink(self: Sim, station: Station, dt: number)
 		self:stopUse(userId)
 		return
 	end
-	station.progress += dt * prepRate(self, userId)
+	station.progress += dt * prepRate(self, userId, "wash")
 	if station.progress >= Config.WASH_TIME then
 		station.progress = 0
 		station.dirty -= 1
@@ -1041,7 +1061,7 @@ end
 -- Progress bars extrapolate from a rate, so anyone already working needs a fresh one.
 local function refreshWorkers(self: Sim, playerId: number?)
 	for _, station in self.stations do
-		local busy = station.kind == "board" or station.kind == "sink"
+		local busy = station.kind == "board" or station.kind == "sink" or station.burning
 		if busy and station.user and (playerId == nil or station.user == playerId) then
 			self.listener.stationChanged(station)
 		end
@@ -1058,6 +1078,37 @@ end
 function Sim.setPlayerSpeed(self: Sim, playerId: number, multiplier: number)
 	self.speeds[playerId] = math.clamp(multiplier, 0.25, 4)
 	refreshWorkers(self, playerId)
+end
+
+-- One chef's own pace at chopping, washing and putting fires out, on top of the party's
+-- and their pass's (their equipped perks). Nil puts them back to the normal pace.
+function Sim.setPlayerRates(self: Sim, playerId: number, rates: Rates?)
+	local function pace(value: number?): number?
+		if value == nil or value ~= value then
+			return nil
+		end
+		return math.clamp(value, 0.25, 4)
+	end
+	self.rates[playerId] = if rates
+		then { chop = pace(rates.chop), wash = pace(rates.wash), douse = pace(rates.douse) }
+		else nil
+	refreshWorkers(self, playerId)
+end
+
+-- Cooked food lasts `multiplier` times as long on the heat before it burns (a party
+-- perk). Food that is already past cooked keeps the share of its time it has used.
+function Sim.setBurnTime(self: Sim, multiplier: number)
+	if multiplier ~= multiplier then
+		return
+	end
+	self.burnTime = math.clamp(multiplier, 0.25, 4)
+	-- (the warning bars extrapolate from a rate too)
+	for _, station in self.stations do
+		local item = station.item
+		if isCooker(station.kind) and item and item.state == "cooked" then
+			self.listener.stationChanged(station)
+		end
+	end
 end
 
 -- Twists ---------------------------------------------------------------------

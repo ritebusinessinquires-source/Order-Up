@@ -208,7 +208,10 @@ end
 -- open raises the multiplier on the next tip (x2, x3, x4). Serving around the oldest
 -- ticket, sending out something nobody ordered or letting a ticket run out puts it
 -- back to x1.
-function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
+--
+-- `tipBonus` multiplies the tip once more: the perk of the chef who carried the plate up
+-- (1, or left out, for none). It never touches the dish's price or the streak.
+function OrderBook.serve(self: OrderBook, contents: { string }, tipBonus: number?): ServeResult
 	local recipe = Recipes.match(self.level.recipes, contents)
 	local best: Order? = nil
 	local bestIndex = 0
@@ -244,7 +247,8 @@ function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 	if self.lucky > 0 then
 		multiplier *= Gadgets.LUCKY_TIPS
 	end
-	local tip = math.floor(recipe.points * Config.TIP_FRACTION * speed * multiplier)
+	local bonus = if tipBonus and tipBonus == tipBonus then math.clamp(tipBonus, 1, 2) else 1
+	local tip = math.floor(recipe.points * Config.TIP_FRACTION * speed * multiplier * bonus)
 	local delta = recipe.points + tip
 
 	if inOrder then
