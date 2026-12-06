@@ -505,15 +505,93 @@ h.test("belts carry items to the far end and queue up", function()
 end)
 
 print("twists")
-h.test("every kitchen past the first three has a twist of its own", function()
+h.test("three groups of six kitchens, each harder than the last", function()
+	h.eq(#Levels.list, 18, "eighteen kitchens")
+	h.eq(#Levels.groups, 3, "three groups")
+	local seenIds = {}
+	local means = {}
+	local index = 0
+	for g, group in Levels.groups do
+		h.eq(group.index, g, "groups are numbered in order")
+		h.truthy(#group.name > 0 and #group.tagline > 0, "a group has a name and a line")
+		h.eq(typeof(group.color), "Color3", "and a colour")
+		local members = Levels.inGroup(g)
+		h.eq(#members, 6, group.name .. " holds six kitchens")
+		local sum, last = 0, 0
+		for order, level in members do
+			index += 1
+			h.eq(level.group, g, level.id .. " knows its group")
+			h.eq(level.order, order, level.id .. " is in order")
+			h.eq(level.index, index, level.id .. " is numbered straight through")
+			h.eq(Levels.list[index], level, level.id .. " sits there in the list")
+			h.eq(Levels.get(level.id), level, level.id .. " is found by id")
+			h.eq(seenIds[level.id], nil, level.id .. " appears once")
+			seenIds[level.id] = true
+			h.truthy(level.difficulty >= last, level.id .. " is no easier than the one before")
+			last = level.difficulty
+			sum += level.difficulty
+		end
+		means[g] = sum / #members
+	end
+	h.truthy(means[1] < means[2] and means[2] < means[3], "each group is harder than the last")
+	h.truthy(means[1] < 1.5, "the first group is mostly easy")
+	h.eq(means[3], 3, "the last group is all hard")
+	h.eq(#Levels.inGroup(4), 0, "there is no fourth group")
+	-- best scores are saved by id: the kitchens that were here before keep theirs
+	for _, id in
+		{
+			"diner",
+			"market",
+			"canyon",
+			"beach",
+			"drivein",
+			"space",
+			"glacier",
+			"bistro",
+			"bamboo",
+			"harbor",
+			"castle",
+		}
+	do
+		h.truthy(seenIds[id], id .. " is still here")
+	end
+end)
+
+h.test("every twist belongs to one kitchen, and only three kitchens go without", function()
 	local seen = {}
+	local plain = {}
+	local kinds = 0
 	for _, level in Levels.list do
-		if level.index > 3 then
-			h.truthy(level.twist, level.id .. " has a twist")
-			h.eq(seen[level.twist.kind], nil, level.twist.kind .. " is used once")
-			seen[level.twist.kind] = level.id
+		local twist = level.twist
+		if twist then
+			h.eq(seen[twist.kind], nil, twist.kind .. " is used once")
+			seen[twist.kind] = level.id
+			kinds += 1
+			h.truthy(#twist.name > 0 and #twist.hint > 0, level.id .. ": the twist is explained")
+			h.eq(
+				#twist.status,
+				math.max(1, #(twist.phases or {})),
+				level.id .. ": a line per phase"
+			)
+			-- every phase of every twist describes a whole kitchen state
+			for phase = 1, #twist.status do
+				local state = Levels.twistState(level, phase)
+				h.truthy(state.heat >= 1, level.id .. ": stoves never run cold")
+				h.eq(type(state.water), "boolean", level.id .. ": water")
+				h.eq(type(state.lids), "boolean", level.id .. ": lids")
+				h.eq(type(state.warning), "boolean", level.id .. ": warning")
+			end
+		else
+			table.insert(plain, level.id)
+			local calm = Levels.twistState(level, 1)
+			h.truthy(calm.water and calm.bridgeOpen and not calm.lids, "nothing is shut")
+			h.eq(calm.openCrates + calm.openGate + calm.openGroup, 0, "everything is open")
+			h.eq(calm.heat, 1, "stoves run as usual")
 		end
 	end
+	table.sort(plain)
+	h.eq(table.concat(plain, ","), "canyon,diner,market", "the three plain kitchens")
+	h.eq(kinds, 15, "fifteen twists")
 	local byDifficulty = { 0, 0, 0 }
 	for _, level in Levels.list do
 		byDifficulty[level.difficulty] += 1
@@ -699,6 +777,247 @@ h.test("bridge and blackout keep time", function()
 	h.eq(dark.state.dark, false, "and back")
 end)
 
+h.test("pantry: two sets of crates take turns, and a shut one gives and takes nothing", function()
+	local sim, _, log = newSim("grocer")
+	local noodles, mushroom = find(sim, "crate", "noodles"), find(sim, "crate", "mushroom")
+	local scallion, egg = find(sim, "crate", "scallion"), find(sim, "crate", "egg")
+	h.eq(noodles.group, scallion.group, "the left wall is one pantry")
+	h.eq(mushroom.group, egg.group, "the right wall is the other")
+	h.truthy(noodles.group ~= mushroom.group, "two pantries")
+	h.eq(sim.state.openCrates, noodles.group, "the left pantry opens first")
+	h.eq(sim:grab(1, mushroom.id), false, "the shut pantry gives nothing")
+	h.eq(sim:getPlayer(1).held, nil, "hands stay empty")
+	h.truthy(table.find(log.fx, "closed"), "and it says so")
+	h.truthy(sim:grab(1, noodles.id), "the open one does")
+	run(sim, 12.1)
+	h.eq(sim.state.openCrates, mushroom.group, "then they swap")
+	h.eq(sim:grab(1, noodles.id), false, "nothing goes back into a shut pantry")
+	h.eq(sim:getPlayer(1).held.ingredient, "noodles", "the noodles stay in hand")
+	h.truthy(sim:grab(1, find(sim, "counter").id), "a counter takes them")
+	h.truthy(sim:grab(1, egg.id), "the other pantry is open now")
+	-- a plate cannot be dressed from a shut crate either
+	local other = newSim("grocer")
+	other:grab(1, find(other, "rack").id)
+	h.eq(other:grab(1, find(other, "crate", "egg").id), false, "shut to plates too")
+	run(other, 24.1)
+	h.eq(other.state.openCrates, 1, "and round again")
+end)
+
+h.test("pressure: the sink only washes while the water runs", function()
+	local sim, _, log = newSim("pipes")
+	local sink = find(sim, "sink")
+	find(sim, "rack").clean -= 3
+	find(sim, "return").dirty += 3
+	h.eq(sim.state.water, true, "the water starts on")
+	run(sim, 13)
+	sim:grab(1, find(sim, "return").id)
+	h.truthy(sim:grab(1, sink.id), "plates go in the sink")
+	h.truthy(sim:use(1, sink.id), "washing starts")
+	run(sim, 1.2)
+	h.eq(sim.state.water, false, "the water cut out")
+	h.eq(sim:getPlayer(1).using, nil, "and the washing stopped with it")
+	h.eq(sink.user, nil, "nobody at the sink")
+	h.eq(sink.dirty, 3, "nothing got washed in a second")
+	h.truthy(sink.progress > 0.5, "but the scrubbing done so far is kept")
+	local mode, _, rate = sim:progressOf(sink)
+	h.eq(mode, "wash", "the bar waits")
+	h.eq(rate, 0, "without moving")
+	h.eq(sim:use(1, sink.id), false, "no washing without water")
+	h.truthy(table.find(log.fx, "closed"), "the sink says why")
+	run(sim, 3)
+	h.eq(sink.dirty, 3, "and waiting does nothing")
+	-- plates can still be dropped in to wait
+	sim:addPlayer(2)
+	find(sim, "return").dirty += 1
+	sim:grab(2, find(sim, "return").id)
+	h.truthy(sim:grab(2, sink.id), "a dry sink still takes plates")
+	h.eq(sink.dirty, 4, "all four waiting")
+	run(sim, 5)
+	h.eq(sim.state.water, true, "the water is back")
+	h.truthy(sim:use(1, sink.id), "washing again")
+	run(sim, Config.WASH_TIME * 4 + 0.2)
+	h.eq(sink.clean, 4, "every plate clean")
+	h.eq(#log.phases, 2, "each change was announced")
+end)
+
+h.test("flare: a flaring stove cooks twice as fast, and burns twice as fast", function()
+	local sim, _, log = newSim("volcano")
+	local grill = find(sim, "grill")
+	local cook = Items.get("patty").cook
+	h.eq(sim.state.heat, 1, "steady at first")
+	sim:grab(1, find(sim, "crate", "patty").id)
+	sim:grab(1, grill.id)
+	local _, _, steady = sim:progressOf(grill)
+	h.truthy(math.abs(steady - 1 / cook.time) < 1e-6, "the usual pace")
+	run(sim, 11)
+	h.eq(grill.item.state, "cooked", "cooked in the usual time")
+	sim:grab(1, grill.id)
+	sim:grab(1, find(sim, "counter").id)
+
+	run(sim, 1.1) -- 12 s in: the flare
+	h.eq(sim.state.heat, Config.FLARE_HEAT, "the stoves flare")
+	h.truthy(table.find(log.fx, "flare"), "announced")
+	sim:grab(1, find(sim, "crate", "patty").id)
+	sim:grab(1, grill.id)
+	local mode, _, rate = sim:progressOf(grill)
+	h.eq(mode, "cook", "cooking")
+	h.truthy(math.abs(rate - Config.FLARE_HEAT / cook.time) < 1e-6, "the bar runs double")
+	run(sim, cook.time / Config.FLARE_HEAT + 0.2)
+	h.eq(grill.item.state, "cooked", "done in half the time")
+	local before = grill.burn
+	run(sim, 0.5)
+	h.truthy(
+		math.abs(grill.burn - before - 0.5 * Config.FLARE_HEAT) < 0.11,
+		"burning at double too"
+	)
+	run(sim, 1.5) -- 18 s in: steady again
+	h.eq(sim.state.heat, 1, "and it dies down")
+	local _, _, calm = sim:progressOf(grill)
+	h.truthy(math.abs(calm - 1 / cook.burn) < 1e-6, "back to the usual pace")
+	h.eq(grill.item.state, "cooked", "not burnt yet")
+	h.eq(grill.burning, false, "no fire yet")
+end)
+
+h.test("haunt: things left on counters hop to other counters, and nothing is lost", function()
+	local sim, _, log = newSim("manor")
+	local tool = toolCounter(sim)
+	local first = find(sim, "counter")
+	sim:grab(1, find(sim, "crate", "tortilla").id)
+	h.truthy(sim:grab(1, first.id), "a tortilla on a counter")
+	local tortilla = first.item
+	local second = find(sim, "counter")
+	sim:grab(1, find(sim, "rack").id)
+	h.truthy(sim:grab(1, second.id), "a plate on another")
+	local plate = second.item
+	local board = find(sim, "board")
+	sim:grab(1, find(sim, "crate", "pepper").id)
+	sim:grab(1, board.id)
+	local items = 0
+	for _ in sim.items do
+		items += 1
+	end
+
+	run(sim, 11.5)
+	h.eq(sim.state.warning, false, "all quiet")
+	run(sim, 1)
+	h.eq(sim.state.warning, true, "something stirs")
+	h.eq(first.item, tortilla, "nothing has moved yet")
+	run(sim, 3)
+	h.eq(sim.state.warning, false, "and it is over")
+	h.truthy(table.find(log.fx, "haunt"), "announced")
+	h.truthy(tortilla.holder.kind == "station" and tortilla.holder.id ~= first.id, "it moved")
+	h.truthy(plate.holder.kind == "station" and plate.holder.id ~= second.id, "so did the plate")
+	for _, item in { tortilla, plate } do
+		local at = sim:getStation(item.holder.id)
+		h.eq(at.item, item, "the counter knows what landed on it")
+		h.truthy(at.kind == "counter" and at.reachable, "on a counter a chef can reach")
+	end
+	h.truthy(board.item and board.item.ingredient == "pepper", "the board is left alone")
+	h.eq(toolCounter(sim), tool, "and so is the extinguisher")
+	local after = 0
+	for _ in sim.items do
+		after += 1
+	end
+	h.eq(after, items, "nothing was lost or made")
+	h.eq(log.removed, 0, "nothing was destroyed")
+end)
+
+h.test("raid: loose food on a counter is taken; plates, boards and stoves are safe", function()
+	local sim, _, log = newSim("camp")
+	local tool = toolCounter(sim)
+	local loose = find(sim, "counter")
+	sim:grab(1, find(sim, "crate", "bun").id)
+	h.truthy(sim:grab(1, loose.id), "a bun left out")
+	-- a bun on a plate, on the next counter
+	local plated = find(sim, "counter")
+	sim:grab(1, find(sim, "rack").id)
+	sim:grab(1, find(sim, "crate", "bun").id)
+	h.eq(#sim:getPlayer(1).held.contents, 1, "bun on the plate")
+	h.truthy(sim:grab(1, plated.id), "plate down")
+	local board, grill = find(sim, "board"), find(sim, "grill")
+	sim:grab(1, find(sim, "crate", "lettuce").id)
+	sim:grab(1, board.id)
+	run(sim, 12.5)
+	h.eq(sim.state.warning, false, "hiding")
+	run(sim, 1)
+	h.eq(sim.state.warning, true, "on their way")
+	h.truthy(loose.item, "nothing taken during the warning")
+	sim:grab(1, find(sim, "crate", "patty").id)
+	sim:grab(1, grill.id)
+	run(sim, 3.6)
+	h.eq(sim.state.warning, false, "gone again")
+	h.eq(loose.item, nil, "the loose bun went with them")
+	h.truthy(table.find(log.fx, "raid") and table.find(log.fx, "raided"), "announced")
+	h.truthy(plated.item and plated.item.kind == "plate", "the plate is still there")
+	h.eq(#plated.item.contents, 1, "with its bun")
+	h.truthy(board.item, "the board was left alone")
+	h.truthy(grill.item, "and the grill")
+	h.eq(toolCounter(sim), tool, "and the extinguisher")
+	h.eq(log.removed, 1, "only the loose bun was taken")
+	-- a raid on a tidy kitchen takes nothing and says nothing
+	local tidy, _, quiet = newSim("camp")
+	run(tidy, 17.2)
+	h.eq(table.find(quiet.fx, "raid"), nil, "nothing to announce")
+	h.eq(#quiet.phases, 2, "though the phases still turn")
+end)
+
+h.test("lids: covered counters give and take nothing, except the extinguisher", function()
+	local sim, _, log = newSim("canteen")
+	local tool = toolCounter(sim)
+	local spare = find(sim, "counter")
+	sim:grab(1, find(sim, "crate", "noodles").id)
+	h.truthy(sim:grab(1, spare.id), "noodles on a counter while it is open")
+	run(sim, 13.1)
+	h.eq(sim.state.lids, true, "the cases come down")
+	h.eq(sim:grab(1, spare.id), false, "nothing comes off")
+	h.eq(sim:getPlayer(1).held, nil, "hands stay empty")
+	h.truthy(table.find(log.fx, "closed"), "and the counter says so")
+	h.truthy(spare.item, "the noodles are still under the glass")
+	sim:grab(1, find(sim, "crate", "scallion").id)
+	h.eq(sim:grab(1, find(sim, "counter").id), false, "nothing goes on")
+	h.eq(sim:getPlayer(1).held.ingredient, "scallion", "it stays in hand")
+	local board = find(sim, "board")
+	h.truthy(sim:grab(1, board.id), "boards are not counters")
+	h.truthy(sim:use(1, board.id), "and still chop")
+	sim:addPlayer(2)
+	h.truthy(sim:grab(2, tool.id), "the extinguisher always comes out")
+	h.eq(sim:grab(2, tool.id), false, "but cannot be put back under a case")
+	h.eq(sim:getPlayer(2).held.kind, "tool", "it stays in hand")
+	run(sim, 6)
+	h.eq(sim.state.lids, false, "the cases lift")
+	h.truthy(sim:grab(2, tool.id), "and it goes back")
+	sim:stopUse(1)
+	h.truthy(sim:grab(1, spare.id), "the noodles come off again")
+end)
+
+h.test("gates: two doorways take turns, and both are floor", function()
+	local sim, parsed = newSim("saloon")
+	h.eq(#parsed.gates, 2, "two doorways")
+	local groups = {}
+	for _, gate in parsed.gates do
+		groups[gate.group] = gate
+		h.truthy(Grid.isFloor(parsed, gate.x, gate.z), "a doorway is floor")
+		h.eq(Grid.stationAt(parsed, gate.x, gate.z), nil, "and not a station")
+		-- it leads from one room to the other
+		h.truthy(
+			Grid.isFloor(parsed, gate.x - 1, gate.z) and Grid.isFloor(parsed, gate.x + 1, gate.z),
+			"with floor on both sides"
+		)
+	end
+	h.truthy(groups[1] and groups[2], "one of each")
+	h.truthy(groups[1].z < groups[2].z, "the far door is the first")
+	h.eq(sim.state.openGate, 1, "the far door opens first")
+	run(sim, 9.1)
+	h.eq(sim.state.openGate, 2, "then the near one")
+	run(sim, 9)
+	h.eq(sim.state.openGate, 1, "and back")
+	-- kitchens without doors have every way open
+	h.eq(#Grid.parse(Levels.get("market")).gates, 0, "no doors in the noodle house")
+	h.eq(newSim("market").state.openGate, 0, "nothing to shut")
+	-- the gadgets and the extinguisher are on the side a chef can always walk to
+	h.truthy(sim.toolHome, "an extinguisher")
+end)
+
 h.test("portals pair up, and one-way portals only go one way", function()
 	local space = Grid.parse(Levels.get("space"))
 	h.eq(#space.portals, 2, "a two-way pair is two doors")
@@ -752,7 +1071,18 @@ end)
 
 h.test("random play never loses a plate, the extinguisher or track of who is working", function()
 	local seen = {}
-	for _, levelId in { "market", "harbor", "canyon", "castle" } do
+	local kitchens = { "market", "harbor", "canyon", "castle" }
+	for _, level in Levels.list do
+		-- (and every kitchen whose twist has rules of its own in the Sim)
+		local kind = level.twist and level.twist.kind
+		for _, has in { "pantry", "pressure", "flare", "haunt", "raid", "lids", "gates" } do
+			if kind == has then
+				table.insert(kitchens, level.id)
+			end
+		end
+	end
+	h.eq(#kitchens, 11, "the kitchens that are played at random")
+	for _, levelId in kitchens do
 		local sim, _, log, level = newSim(levelId)
 		sim:addPlayer(2)
 		sim:addPlayer(3)

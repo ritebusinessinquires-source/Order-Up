@@ -3,8 +3,9 @@
 A frantic co-op kitchen game for Roblox, for 1–3 chefs. Everyone arrives in a food-court
 plaza, steps onto a table to queue up, and is sent to a private kitchen with the chefs
 they queued with. Tickets come in at the top of the screen; grab ingredients, chop them,
-cook them, plate them and get them to the pass before the customer walks. Eleven
-kitchens, each with its own twist and each built to make you talk to each other. Rounds
+cook them, plate them and get them to the pass before the customer walks. Eighteen
+kitchens in three groups of six, nearly every one with a twist nobody else has and each
+built to make you talk to each other. Rounds
 pay coins, coins buy one-round boosts, and a small shop sells coins, boost packs,
 gadget charges and five game passes for Robux. Four gadgets sit in every kitchen for the
 chefs who have them, one of them purely for pranking your friends.
@@ -49,22 +50,45 @@ top-left corner, and the prompt over the station you are facing is a small tag b
   ticket run out puts the multiplier back to x1, and a missed ticket also costs points.
 - Best scores are saved per kitchen.
 
-| Kitchen | Difficulty | Twist |
-| --- | --- | --- |
-| Sunny Side Diner | Easy | One open room: burgers and salads, a gentle lunch rush. |
-| Shuffle Shack | Easy | Every 20 seconds the crates trade ingredients. Read the labels. |
-| Two-Lane Drive-In | Easy | Two serving windows, and only the one with the green light is open. They swap. |
-| Lantern Noodle House | Medium | Two rooms and one doorway: pass things over the counter. |
-| Wormhole Wok | Medium | The pass is on another rock. Glowing pads link the kitchen and the serving rock. |
-| Glacier Grill | Medium | Icy floor: you keep sliding after you let go. |
-| Blackout Bistro | Medium | The lights cut out for 7 seconds at a time. |
-| Round-Trip Ramen | Medium | A belt loops round the middle and changes direction every 14 seconds. |
-| Cactus Canyon Cantina | Hard | A gap down the middle: conveyor belts do the walking. |
-| The Tipsy Trawler | Hard | The deck leans one way, then the other. Loose food slides, and so do you. |
-| Drawbridge Diner | Hard | The bridge to the pass is down for ten seconds, then up for ten. A portal brings you back. |
+The kitchens come in three groups of six, each group harder than the last, and each
+kitchen a little harder than the one before it (`Levels.groups`, `Levels.inGroup`).
+
+**Sunny Street** - friendly kitchens with one simple trick each.
+
+| # | Kitchen | Difficulty | Twist |
+| --- | --- | --- | --- |
+| 1 | Sunny Side Diner | Easy | One open room: burgers and salads, a gentle lunch rush. |
+| 2 | Shuffle Shack | Easy | Every 20 seconds the crates trade ingredients. Read the labels. |
+| 3 | Peekaboo Pantry | Easy | Two pantries of crates, and only the one with the green lamps is open. They swap every 12 seconds. |
+| 4 | Two-Lane Drive-In | Easy | Two serving windows, and only the one with the green light is open. They swap. |
+| 5 | Leaky Tap Taqueria | Easy | The water runs for 14 seconds and cuts out for 8. The sink only washes while it runs. |
+| 6 | Lantern Noodle House | Medium | Two rooms and one doorway: pass things over the counter. |
+
+**The Curious Quarter** - stranger places, where the kitchen itself joins in.
+
+| # | Kitchen | Difficulty | Twist |
+| --- | --- | --- | --- |
+| 1 | Wormhole Wok | Medium | The pass is on another rock. Glowing pads link the kitchen and the serving rock. |
+| 2 | Glacier Grill | Medium | Icy floor: you keep sliding after you let go. |
+| 3 | Mount Sizzle | Medium | Every so often the stoves flare for 6 seconds: food cooks twice as fast, and burns twice as fast. |
+| 4 | Blackout Bistro | Medium | The lights cut out for 7 seconds at a time. |
+| 5 | Round-Trip Ramen | Medium | A belt loops round the middle and changes direction every 14 seconds. |
+| 6 | Haunted Hash House | Medium | A poltergeist: every 15 seconds everything left on a counter hops to a different one. |
+
+**The Wild Frontier** - split rooms and bad neighbours. Bring a crew that talks.
+
+| # | Kitchen | Difficulty | Twist |
+| --- | --- | --- | --- |
+| 1 | Cactus Canyon Cantina | Hard | A gap down the middle: conveyor belts do the walking. |
+| 2 | The Tipsy Trawler | Hard | The deck leans one way, then the other. Loose food slides, and so do you. |
+| 3 | Raccoon Ridge Cookout | Hard | Raccoons raid every 17 seconds and take any loose food left on a counter. Food on a plate, a board or a stove is safe. |
+| 4 | Drawbridge Diner | Hard | The bridge to the pass is down for ten seconds, then up for ten. A portal brings you back. |
+| 5 | Spotless Canteen | Hard | Glass cases drop over every counter for 6 seconds at a time: nothing goes on or comes off (the extinguisher always comes out). |
+| 6 | Swing-Door Saloon | Hard | Two doors between the two rooms, and only one is open at a time. Pass things over the wall. |
 
 A kitchen's twist is part of the rules (`Sim` in `src/server/Kitchen`), so the server
-decides what slides, which window is open and whether the bridge is down. A chip under
+decides what slides, which window, pantry or door is open, whether the bridge is down,
+how hot the stoves run and what the raccoons take. A chip under
 the clock says what the twist is doing right now and counts down to the next change.
 
 ### The plaza and queues

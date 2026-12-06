@@ -1,60 +1,88 @@
 {
   "size": [
     1020,
-    680
+    1022
   ],
   "cell": [
     340,
-    170
+    146
   ],
   "cells": {
     "diner": [
       0,
       0
     ],
-    "market": [
+    "beach": [
       1,
       0
     ],
-    "canyon": [
+    "grocer": [
       2,
       0
     ],
-    "beach": [
+    "drivein": [
       0,
       1
     ],
-    "drivein": [
+    "pipes": [
       1,
+      1
+    ],
+    "market": [
+      2,
       1
     ],
     "space": [
-      2,
-      1
+      0,
+      2
     ],
     "glacier": [
-      0,
+      1,
+      2
+    ],
+    "volcano": [
+      2,
       2
     ],
     "bistro": [
-      1,
-      2
-    ],
-    "bamboo": [
-      2,
-      2
-    ],
-    "harbor": [
       0,
       3
     ],
-    "castle": [
+    "bamboo": [
       1,
       3
     ],
-    "plaza": [
+    "manor": [
       2,
       3
+    ],
+    "canyon": [
+      0,
+      4
+    ],
+    "harbor": [
+      1,
+      4
+    ],
+    "camp": [
+      2,
+      4
+    ],
+    "castle": [
+      0,
+      5
+    ],
+    "canteen": [
+      1,
+      5
+    ],
+    "saloon": [
+      2,
+      5
+    ],
+    "plaza": [
+      0,
+      6
     ]
   }
 }

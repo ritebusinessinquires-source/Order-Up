@@ -1122,6 +1122,7 @@ function WorldFx.start()
 	end
 
 	-- A kitchen's twist announces each change: shutters, lights, the bridge, the belt.
+	local SHUTTERS = { windows = true, reverse = true, pantry = true, lids = true }
 	local lastTwist = ""
 	World.TwistChanged:Connect(function()
 		local published = World.twist()
@@ -1134,14 +1135,10 @@ function WorldFx.start()
 		end
 		if published.kind == "blackout" then
 			Audio.play(if Twist.state().dark then "lights_off" else "lights_on", 0.02)
-		elseif published.kind == "bridge" then
+		elseif published.kind == "bridge" or published.kind == "gates" then
 			Audio.play("bridge", 0.04)
-		elseif published.kind == "windows" or published.kind == "reverse" then
+		elseif SHUTTERS[published.kind] then
 			Audio.play("window", 0.04)
-		elseif published.kind == "pantry" or published.kind == "lids" then
-			Audio.play("window", 0.04)
-		elseif published.kind == "gates" then
-			Audio.play("bridge", 0.04)
 		elseif published.kind == "pressure" then
 			Audio.play(if Twist.state().water then "wash_done" else "locked", 0.04)
 		elseif published.kind == "haunt" or published.kind == "raid" then

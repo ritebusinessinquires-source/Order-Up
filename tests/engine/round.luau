@@ -78,6 +78,25 @@ local function run(sim, seconds)
 	end
 end
 
+-- Some twists shut things for a while (a pantry whose turn it is not, counters under
+-- their glass cases): a chef waits for the station to open, then does what they came for.
+local function grabWhenOpen(sim, stationId)
+	for _ = 1, 800 do
+		local station = sim:getStation(stationId)
+		local state = sim.state
+		local shut = (
+			station.kind == "crate"
+			and state.openCrates ~= 0
+			and station.group ~= state.openCrates
+		) or (station.kind == "counter" and state.lids)
+		if not shut then
+			break
+		end
+		sim:step(0.05)
+	end
+	return sim:grab(1, stationId)
+end
+
 for _, level in Levels.list do
 	local dbg = Round._debug()
 	dbg.beginRound(level)
@@ -114,10 +133,15 @@ for _, level in Levels.list do
 		local rack = find(sim, "rack")
 		check(level.id .. " plate", sim:grab(1, rack.id))
 		local spot = find(sim, "counter")
-		check(level.id .. " plate down", sim:grab(1, spot.id))
+		local plate = sim:getPlayer(1).held
+		check(level.id .. " plate down", grabWhenOpen(sim, spot.id))
+		-- (a rocking deck or a poltergeist can move the plate: go to wherever it is now)
+		local function plateSpot()
+			return if plate and plate.holder.kind == "station" then plate.holder.id else spot.id
+		end
 		for _, part in recipe.parts do
 			local def = Items.get(part)
-			check(level.id .. " take " .. part, sim:grab(1, find(sim, "crate", part).id))
+			check(level.id .. " take " .. part, grabWhenOpen(sim, find(sim, "crate", part).id))
 			if def.chopTime then
 				local board = find(sim, "board")
 				sim:grab(1, board.id)
@@ -131,9 +155,9 @@ for _, level in Levels.list do
 				run(sim, def.cook.time + 0.3)
 				sim:grab(1, cooker.id)
 			end
-			check(level.id .. " plate " .. part, sim:grab(1, spot.id))
+			check(level.id .. " plate " .. part, grabWhenOpen(sim, plateSpot()))
 		end
-		check(level.id .. " lift dish", sim:grab(1, spot.id))
+		check(level.id .. " lift dish", grabWhenOpen(sim, plateSpot()))
 		local before = book.score
 		-- where windows take turns, a chef walks to the one that is open
 		local window = find(sim, "pass")

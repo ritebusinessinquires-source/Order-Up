@@ -600,11 +600,11 @@ function Twists.apply(rig: Rig, state: Types.TwistState, instant: boolean)
 
 	-- swing doors
 	for _, door in rig.doors do
-		local open = state.openGate == 0 or state.openGate == door.group
-		door.wall.CanCollide = not open
-		door.lamp.Color = if open then OPEN_LAMP else SHUT_LAMP
+		local swung = state.openGate == 0 or state.openGate == door.group
+		door.wall.CanCollide = not swung
+		door.lamp.Color = if swung then OPEN_LAMP else SHUT_LAMP
 		for _, leaf in door.leaves do
-			fade(rig, leaf, if open then 1 else 0, instant)
+			fade(rig, leaf, if swung then 1 else 0, instant)
 		end
 	end
 
