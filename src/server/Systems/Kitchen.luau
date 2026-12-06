@@ -65,6 +65,13 @@ local function distanceTo(player: Player, loaded: Loaded, stationId: number): nu
 	return Vector3.new(delta.X, 0, delta.Z).Magnitude
 end
 
+-- The grid cell a point in the world is over.
+local function cellOf(parsed: Grid.Parsed, pos: Vector3): (number, number)
+	local cell = Config.CELL
+	return math.round(pos.X / cell + (parsed.width - 1) / 2),
+		math.round(pos.Z / cell + (parsed.height - 1) / 2)
+end
+
 -- Twists that move chefs -----------------------------------------------------------------
 
 local function near(parsed: Grid.Parsed, pos: Vector3, x: number, z: number): boolean
@@ -425,6 +432,44 @@ function Kitchen.init()
 		local loaded = current
 		if loaded then
 			loaded.sim:stopUse(player.UserId)
+		end
+	end)
+
+	-- Throwing: the client only says "throw"; where the chef stands and which way they
+	-- face are read from their body here.
+	Net.handle("Throw", 4, 3, function(player)
+		local loaded = current
+		local root = rootOf(player)
+		if not active or not loaded or not root then
+			return
+		end
+		local x, z = cellOf(loaded.built.parsed, root.Position)
+		local look = root.CFrame.LookVector
+		local dx, dz = 0, 0
+		if math.abs(look.X) > math.abs(look.Z) then
+			dx = if look.X > 0 then 1 else -1
+		else
+			dz = if look.Z > 0 then 1 else -1
+		end
+		-- team-mates with empty hands catch what comes their way
+		local catchers: { [number]: number } = {}
+		for _, other in Players:GetPlayers() do
+			local body = if other ~= player then rootOf(other) else nil
+			if body and loaded.sim:getPlayer(other.UserId) then
+				local ox, oz = cellOf(loaded.built.parsed, body.Position)
+				catchers[oz * loaded.built.parsed.width + ox] = other.UserId
+			end
+		end
+		loaded.sim:throw(player.UserId, x, z, dx, dz, catchers)
+	end)
+
+	-- Quick chat: one of a few fixed calls, shown over the chef's head for everyone.
+	Net.handle("Shout", 1, 2, function(player, call)
+		if typeof(call) ~= "string" or not table.find(Config.SHOUTS, call) then
+			return
+		end
+		if current and rootOf(player) then
+			Net.sendAll("Fx", "shout_" .. call, 0, player.UserId)
 		end
 	end)
 

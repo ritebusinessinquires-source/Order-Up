@@ -18,6 +18,7 @@ local ORDER = {
 	"Hud",
 	"Menus",
 	"Cinema",
+	"QuickChat",
 }
 
 local Boot = {}

@@ -4,8 +4,11 @@ import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
-import { ICONS } from "./icons.mjs";
+import { ICONS as ICONS1 } from "./icons.mjs";
+import { ICONS2 } from "./icons2.mjs";
 import { INK } from "./lib.mjs";
+
+const ICONS = { ...ICONS1, ...ICONS2 };
 
 const require = createRequire("/opt/node-tools/node_modules/");
 const { chromium } = require("playwright");

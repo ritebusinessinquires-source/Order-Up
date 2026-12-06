@@ -1,7 +1,15 @@
-"""Composes and renders the Order Up! kitchen theme as one seamless loop.
+"""Composes and renders the Order Up! music: one seamless loop per kind of place,
+packed into a single sprite file the client plays by region.
 
 Usage: python3 tools/audio/music.py
-Writes assets/audio/music.ogg (stereo, 44.1 kHz) and assets/audio/music.json.
+Writes assets/audio/music.ogg (stereo, 44.1 kHz) and assets/audio/music.json
+(track name -> start/end of its loop in the file, in seconds).
+
+The default kitchen tune is written out in this file; the other places' tunes
+are in tunes.py. Every loop is mastered to the same loudness, then laid into the
+sprite with a little of its own end before it and its own start after it (so the
+codec and a slightly early or late loop jump both see continuous music) and
+silence between tracks.
 
 "Short Order Shuffle" - C major, 128 BPM, 24 bars of 4/4 (exactly 45.0 s),
 form A (8) - A' (8) - B (8). The last bar sits on G (V) so the loop falls back
@@ -16,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from multiprocessing import Pool
 
 import numpy as np
 import soundfile as sf
@@ -25,6 +34,7 @@ from synth import (  # noqa: E402
     SR, TAU, bandpass, const, convolve, db, fade, highpass, lowpass, mallet, noise, note, osc, perc, pluck, reverb_ir,
     sweep, tvec,
 )
+import tunes  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT_DIR = os.path.join(ROOT, "assets", "audio")
@@ -340,7 +350,7 @@ def render() -> np.ndarray:
 # ------------------------------------------------------------------ checks + output
 
 
-def analyse(x: np.ndarray, label: str) -> None:
+def analyse(x: np.ndarray, label: str, bar: float = BAR, bars: int = BARS) -> dict:
     mono = x.mean(axis=1)
     peak = float(np.max(np.abs(x)))
     rms = float(np.sqrt(np.mean(x**2)))
@@ -361,33 +371,162 @@ def analyse(x: np.ndarray, label: str) -> None:
     bands = [(20, 120), (120, 400), (400, 1500), (1500, 5000), (5000, 20000)]
     print(f"[{label}] spectrum: " + "  ".join(f"{lo}-{hi}Hz {100 * spec[(fr >= lo) & (fr < hi)].sum() / total:.1f}%" for lo, hi in bands))
     # per-bar loudness, to confirm no section is wildly louder
-    bar_n = int(BAR * SR)
-    lv = [20 * np.log10(np.sqrt(np.mean(mono[i * bar_n : (i + 1) * bar_n] ** 2)) + 1e-9) for i in range(BARS)]
+    lv = [20 * np.log10(np.sqrt(np.mean(mono[int(i * bar * SR) : int((i + 1) * bar * SR)] ** 2)) + 1e-9) for i in range(bars)]
     print(f"[{label}] per-bar rms dB: " + " ".join(f"{v:.1f}" for v in lv))
+    return {
+        "peak": 20 * np.log10(peak),
+        "rms": 20 * np.log10(rms),
+        "lufs": loudness(x),
+        "clipped": int(np.sum(np.abs(x) >= 0.999)),
+        "seam": wrap,
+        "seam_ref": float(np.quantile(steps, 0.999)),
+        "seam2": float(hf),
+        "seam2_ref": float(hf_ref),
+        "bar_spread": max(lv) - min(lv),
+        "bands": [100 * spec[(fr >= lo) & (fr < hi)].sum() / total for lo, hi in bands],
+    }
+
+
+def loudness(x: np.ndarray) -> float:
+    """Approximate integrated loudness (K-weighting as in ITU-R BS.1770, no gating), in LUFS."""
+    total = 0.0
+    for ch in range(x.shape[1]):
+        # high shelf (+4 dB above ~1.5 kHz) then the 38 Hz high-pass, applied in the frequency domain
+        spec = np.fft.rfft(x[:, ch])
+        f = np.fft.rfftfreq(len(x), 1 / SR)
+        shelf = 1 + (db(4.0) - 1) * (f**2 / (f**2 + 1500.0**2))
+        hp = f**2 / (f**2 + 38.0**2)
+        total += float(np.sum(np.abs(spec * shelf * hp) ** 2)) * 2 / len(x) ** 2
+    return -0.691 + 10 * np.log10(total + 1e-12)
+
+
+def master(raw: np.ndarray, target: float) -> tuple[np.ndarray, float]:
+    """Rumble filter, then soft saturation chosen so the loop lands on the target loudness
+    with its peak at or under -1 dBFS. Returns the loop and the drive used."""
+    x = np.stack([highpass_loop(raw[:, 0]), highpass_loop(raw[:, 1])], axis=1)
+    x = x / np.max(np.abs(x))
+
+    def shaped(drive: float) -> np.ndarray:
+        return np.tanh(x * drive) / np.tanh(drive) * db(-1.0)
+
+    lo, hi = 0.05, 3.0
+    if loudness(shaped(lo)) >= target:  # already loud enough: just turn it down
+        y = shaped(lo)
+        return y * db(target - loudness(y)), lo
+    if loudness(shaped(hi)) <= target:
+        return shaped(hi), hi
+    for _ in range(18):
+        mid = (lo + hi) / 2
+        if loudness(shaped(mid)) < target:
+            lo = mid
+        else:
+            hi = mid
+    return shaped(hi), hi
+
+
+def render_tune(name: str) -> dict:
+    song = tunes.TUNES[name]()
+    return {
+        "name": name,
+        "raw": song.finish(),
+        "title": song.title,
+        "bpm": song.bpm,
+        "key": song.key,
+        "bars": song.bars,
+        "bar": song.bar,
+        "shares": song.shares(),
+        "chord_tones": song.chord_tone_share,
+    }
+
+
+GAP = 0.5  # silence between tracks
+ROLL = 0.25  # each loop's own end before it / start after it
+VOLUME = 0.3
+QUALITY = 0.6  # libsndfile compression level (lower is bigger and better)
+MAX_SECONDS = 400.0  # Roblox takes audio up to 7 minutes and 20 MB
+MAX_BYTES = 20 * 1024 * 1024
 
 
 def main() -> None:
     check_score()
-    out = render()
-    analyse(out, "render")
+    kitchen = render()
+    target = loudness(kitchen)
+    print(f"kitchen loudness {target:.2f} LUFS (the target for every other track)")
+    tracks = [{"name": "kitchen", "audio": kitchen, "title": "Short Order Shuffle", "bpm": BPM, "key": "C major", "bars": BARS, "bar": BAR, "drive": 1.25}]
+    with Pool() as pool:
+        rendered = pool.map(render_tune, list(tunes.TUNES))
+    for r in rendered:
+        r["audio"], r["drive"] = master(r.pop("raw"), target)
+        print(f"[{r['name']}] \"{r['title']}\" {r['key']}, {r['bpm']} BPM, {r['bars']} bars: drive {r['drive']:.2f}, strong beats on chord tones {100 * r['chord_tones']:.0f}%")
+        print(f"[{r['name']}] stem energy share: {r['shares']}")
+        tracks.append(r)
+
+    # --- lay the loops into one file
+    roll, gap = int(ROLL * SR), int(GAP * SR)
+    ramp = int(0.05 * SR)
+    parts, pos, regions = [], 0, {}
+    for t in tracks:
+        x = t["audio"]
+        pre = x[-roll:].copy()
+        pre[:ramp] *= (np.sin(np.linspace(0, np.pi / 2, ramp)) ** 2)[:, None]
+        post = x[:roll].copy()
+        post[-ramp:] *= (np.cos(np.linspace(0, np.pi / 2, ramp)) ** 2)[:, None]
+        parts += [np.zeros((gap, 2)), pre, x, post]
+        start = pos + gap + roll
+        t["a"], t["b"] = start, start + len(x)
+        regions[t["name"]] = {
+            "title": t["title"],
+            "start": round(t["a"] / SR, 5),
+            "end": round(t["b"] / SR, 5),
+            "volume": VOLUME,
+            "bpm": t["bpm"],
+            "key": t["key"],
+            "bars": t["bars"],
+        }
+        pos = start + len(x) + roll
+    parts.append(np.zeros((gap, 2)))
+    out = np.concatenate(parts)
+    assert len(out) / SR < MAX_SECONDS, f"sprite is {len(out) / SR:.1f}s"
+    assert np.max(np.abs(out)) <= db(-1.0) + 1e-6
+
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, "music.ogg")
-    with sf.SoundFile(path, "w", samplerate=SR, channels=2, format="OGG", subtype="VORBIS", compression_level=0.35) as fh:
-        for i in range(0, len(out), SR):
+    with sf.SoundFile(path, "w", samplerate=SR, channels=2, format="OGG", subtype="VORBIS", compression_level=QUALITY) as fh:
+        for i in range(0, len(out), SR):  # chunked writes avoid a libsndfile vorbis crash on long buffers
             fh.write(out[i : i + SR].astype(np.float32))
+    size = os.path.getsize(path)
+    assert size < MAX_BYTES
     dec, sr2 = sf.read(path)
-    print(f"wrote {path}: {os.path.getsize(path) / 1024:.0f} KB, decoded {len(dec)} samples at {sr2} Hz (source {len(out)})")
-    analyse(dec, "decoded ogg")
+    print(f"wrote {path}: {len(out) / SR:.2f}s, {size / 1024:.0f} KB, decoded {len(dec)} samples at {sr2} Hz (source {len(out)})")
+    assert sr2 == SR and len(dec) == len(out), "the codec changed the length: regions would drift"
+
+    # --- check what the player will hear: every region of the decoded file
+    rows = []
+    for t in tracks:
+        stats = analyse(dec[t["a"] : t["b"]], t["name"], t["bar"], t["bars"])
+        quiet = dec[t["a"] - roll - gap + int(0.1 * SR) : t["a"] - roll - int(0.1 * SR)]
+        stats["gap"] = float(np.max(np.abs(quiet)))
+        rows.append((t, stats))
+    print()
+    print(f"{'track':9s} {'start':>8s} {'end':>8s} {'len':>6s} {'peak':>6s} {'rms':>6s} {'LUFS':>6s} {'clip':>4s} {'seam':>7s} {'ref':>7s} {'seam2':>7s} {'ref':>7s} {'bars':>5s} {'gap':>7s}  spectrum % (20-120 / -400 / -1.5k / -5k / -20k)")
+    for t, st in rows:
+        r = regions[t["name"]]
+        print(
+            f"{t['name']:9s} {r['start']:8.3f} {r['end']:8.3f} {r['end'] - r['start']:6.2f} {st['peak']:6.2f} {st['rms']:6.2f} {st['lufs']:6.2f} {st['clipped']:4d}"
+            f" {st['seam']:7.4f} {st['seam_ref']:7.4f} {st['seam2']:7.4f} {st['seam2_ref']:7.4f} {st['bar_spread']:5.1f} {st['gap']:7.5f}  "
+            + " / ".join(f"{b:.0f}" for b in st["bands"])
+        )
+        assert st["clipped"] == 0, f"{t['name']} clips"
+        assert abs(st["lufs"] - target) < 1.5, f"{t['name']} is {st['lufs'] - target:+.1f} dB off the target loudness"
+        assert st["seam"] <= st["seam_ref"] * 2, f"{t['name']}: the loop point would click"
+        assert st["gap"] < 0.01, f"{t['name']}: the gap before it is not silent"
+
     meta = {
-        "title": "Short Order Shuffle",
         "file": "music.ogg",
         "length": round(len(out) / SR, 4),
-        "bpm": BPM,
-        "key": "C major",
-        "bars": BARS,
-        "form": "A(8) A'(8) B(8)",
         "loop": True,
-        "volume": 0.3,
+        "volume": VOLUME,
+        "tracks": regions,
     }
     with open(os.path.join(OUT_DIR, "music.json"), "w") as fh:
         json.dump(meta, fh, indent="\t")

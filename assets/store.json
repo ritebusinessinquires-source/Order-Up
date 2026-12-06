@@ -239,6 +239,34 @@
         "color": "#B8E04A",
         "shade": "#7FAE2C"
       }
+    },
+    {
+      "key": "pack_alien",
+      "name": "Alien Dishes Pack",
+      "description": "Three out-of-this-world kitchens and four alien dishes: saucer buns, wiggly tentacles, slime sauce and glow fruit. Only one chef in the party needs the pack for everyone to cook there.",
+      "perk": "3 alien kitchens for your whole party",
+      "price": 199,
+      "pack": true,
+      "art": {
+        "icon": "pack_alien",
+        "badge": "DLC",
+        "color": "#96EC54",
+        "shade": "#5CB43A"
+      }
+    },
+    {
+      "key": "pack_zombie",
+      "name": "Zombie Dishes Pack",
+      "description": "Three spooky kitchens and four zombie dishes: gummy worm noodles, googly meatballs, brainy cauliflower and ghost peppers. Only one chef in the party needs the pack for everyone to cook there.",
+      "perk": "3 zombie kitchens for your whole party",
+      "price": 199,
+      "pack": true,
+      "art": {
+        "icon": "pack_zombie",
+        "badge": "DLC",
+        "color": "#BE8CFF",
+        "shade": "#8A5CD6"
+      }
     }
   ]
 }

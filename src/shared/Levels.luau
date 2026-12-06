@@ -13,6 +13,11 @@
 --
 -- The kitchens come in three groups of six (see Levels.groups), each climbing from two
 -- easy kitchens through two medium ones to two hard ones; `index` runs through them in order. A kitchen's `id` never changes: best scores are saved under it.
+--
+-- After those come the DLC packs: a group of three kitchens each (easy, medium, hard) that
+-- serve the pack's own dishes. A pack group names the game pass that opens it (`pack`);
+-- its kitchens can be played when at least one chef in the party owns that pass
+-- (Levels.unlocked; the server decides, see Systems/Round).
 
 local Config = require(script.Parent.Config)
 local Types = require(script.Parent.Types)
@@ -21,26 +26,46 @@ type LevelDef = Types.LevelDef
 
 local Levels = {}
 
-local GROUP_SIZE = 6
+local GROUP_SIZE = 6 -- the kitchens everyone has
+local PACK_SIZE = 3 -- a DLC pack's
 
 local GROUPS: { Types.LevelGroup } = {
 	{
 		index = 1,
 		name = "Sunny Street",
+		tab = "Sunny",
 		tagline = "The high street: a gentle lunch first, a full house by the end.",
 		color = Color3.fromRGB(255, 198, 56),
 	},
 	{
 		index = 2,
 		name = "The Curious Quarter",
+		tab = "Curious",
 		tagline = "Odd kitchens that join in. Each pair is trickier than the last.",
 		color = Color3.fromRGB(150, 110, 232),
 	},
 	{
 		index = 3,
 		name = "The Wild Frontier",
+		tab = "Frontier",
 		tagline = "Out of town, where the weather cooks too. Ends in a storm.",
 		color = Color3.fromRGB(238, 82, 72),
+	},
+	{
+		index = 4,
+		name = "Alien Dishes Pack",
+		tab = "Alien Pack",
+		tagline = "Three kitchens of space food. One chef in the party needs the pack.",
+		color = Color3.fromRGB(150, 236, 84),
+		pack = "pack_alien",
+	},
+	{
+		index = 5,
+		name = "Zombie Dishes Pack",
+		tab = "Zombie Pack",
+		tagline = "Three kitchens of spooky snacks. One chef in the party needs the pack.",
+		color = Color3.fromRGB(190, 140, 255),
+		pack = "pack_zombie",
 	},
 }
 
@@ -639,6 +664,197 @@ local LIST: { LevelDef } = {
 			"########T#######",
 		},
 	},
+	-- 4. Alien Dishes Pack (DLC): saucer buns, wiggly tentacles, slime sauce and glow fruit ----
+	{
+		id = "alien_bar",
+		index = 19,
+		group = 4,
+		order = 1,
+		name = "Saucer Snack Bar",
+		tagline = "Parked in orbit and open for lunch. Mind the tentacles.",
+		theme = "alien_saucer",
+		dish = "plate",
+		difficulty = 1,
+		duration = 180,
+		plates = 4,
+		recipes = { "alien_snack", "alien_glow", "alien_goo" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 75, 175, 295 },
+		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
+		map = {
+			"#uwfg#KK#GO#PP#",
+			"#.............L",
+			"#.............R",
+			"#...##...##...S",
+			"#.............#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
+		id = "alien_moonbase",
+		index = 20,
+		group = 4,
+		order = 2,
+		name = "Moonbase Munchies",
+		tagline = "Hardly any gravity up here. You drift a long way before you stop.",
+		theme = "alien_moon",
+		dish = "plate",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "alien_snack", "alien_glow", "alien_goo", "alien_galaxy" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 85, 195, 325 },
+		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
+		twist = {
+			kind = "ice",
+			name = "Low gravity",
+			hint = "You keep drifting after you let go. Turn early.",
+			status = { "Low gravity" },
+		},
+		map = {
+			"##uwfg##KK##PP#",
+			"G.............L",
+			"G.....###.....R",
+			"#.............S",
+			"O...##...##...#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
+		id = "alien_mothership",
+		index = 21,
+		group = 4,
+		order = 3,
+		name = "Mothership Mess Hall",
+		tagline = "Every time the engines fire, the stoves fire with them.",
+		theme = "alien_mothership",
+		dish = "plate",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "alien_snack", "alien_glow", "alien_goo", "alien_galaxy" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 90, 210, 350 },
+		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
+		twist = {
+			kind = "flare",
+			name = "Engine burns",
+			hint = "When the engines fire, food cooks twice as fast. It burns twice as fast too.",
+			status = { "Engines are idling", "Engines are firing!" },
+			phases = { 12, 6 },
+		},
+		map = {
+			"#uw#GG#OO#fg#PP#",
+			"#..............L",
+			"K...#......#...R",
+			"K...#..##..#...S",
+			"#...#......#...#",
+			"#.1.3......4.2.#",
+			"########T#######",
+		},
+	},
+	-- 5. Zombie Dishes Pack (DLC): gummy worm noodles, googly meatballs, brainy cauliflower -----
+	{
+		id = "zombie_graveyard",
+		index = 22,
+		group = 5,
+		order = 1,
+		name = "Graveyard Grub",
+		tagline = "The regulars are slow, groany and very fond of noodles.",
+		theme = "zombie_graveyard",
+		dish = "bowl",
+		difficulty = 1,
+		duration = 180,
+		plates = 4,
+		recipes = { "zombie_stare", "zombie_brain", "zombie_boo" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 75, 175, 295 },
+		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
+		map = {
+			"#web##OO#G#PP##",
+			"h.............L",
+			"K.............R",
+			"K..###...###..S",
+			"#.............#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
+		id = "zombie_crypt",
+		index = 23,
+		group = 5,
+		order = 2,
+		name = "Creaky Crypt Cafe",
+		tagline = "Something keeps blowing the candles out. Cook by the glow of the stoves.",
+		theme = "zombie_crypt",
+		dish = "bowl",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "zombie_stare", "zombie_brain", "zombie_boo", "zombie_mash" },
+		orderInterval = 18,
+		maxOrders = 5,
+		stars = { 85, 200, 335 },
+		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
+		twist = {
+			kind = "blackout",
+			name = "Snuffed candles",
+			hint = "The candles go out for 7 seconds. Learn your kitchen.",
+			status = { "Candles are lit", "Candles are out" },
+			phases = { 16, 7 },
+		},
+		map = {
+			"#we#OO#G#bh#PP#",
+			"#.............L",
+			"K..#.......#..R",
+			"K..#..###..#..S",
+			"#.............#",
+			"#.1.3.....4.2.#",
+			"#######T#######",
+		},
+	},
+	{
+		id = "zombie_ballroom",
+		index = 24,
+		group = 5,
+		order = 3,
+		name = "Monster Mash Ballroom",
+		tagline = "The ghosts here love to tidy up. Nothing stays where you left it.",
+		theme = "zombie_manor",
+		dish = "bowl",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "zombie_stare", "zombie_brain", "zombie_boo", "zombie_mash" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 90, 210, 350 },
+		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
+		twist = {
+			kind = "haunt",
+			name = "Tidy ghosts",
+			hint = "When the ghosts stir, everything left on a counter hops to another one.",
+			status = { "All quiet", "The ghosts stir..." },
+			phases = { 12, 3 },
+		},
+		map = {
+			"#webh#OO#GG#PP##",
+			"#..............L",
+			"K..###....###..R",
+			"K..............S",
+			"#..###....###..#",
+			"#.1.3......4.2.#",
+			"########T#######",
+		},
+	},
 }
 
 local BY_GROUP: { { LevelDef } } = {}
@@ -647,18 +863,37 @@ for index, group in GROUPS do
 	BY_GROUP[index] = {}
 end
 for index, level in LIST do
-	local expected = (level.group - 1) * GROUP_SIZE + level.order
-	assert(level.index == index and expected == index, `level {level.id}: out of sequence`)
-	table.insert(BY_GROUP[level.group], level)
+	local members = BY_GROUP[level.group]
+	assert(members, `level {level.id}: no such group`)
+	table.insert(members, level)
+	local last = LIST[index - 1]
+	local follows = if not last
+		then level.group == 1
+		elseif level.order == 1 then level.group == last.group + 1
+		else level.group == last.group
+	local inOrder = level.index == index and level.order == #members and follows
+	assert(inOrder, `level {level.id}: out of sequence`)
 	table.freeze(level)
 end
-for _, members in BY_GROUP do
-	assert(#members == GROUP_SIZE, "every group holds six kitchens")
+local PACKS: { string } = {}
+for index, members in BY_GROUP do
+	local pack = GROUPS[index].pack
+	if pack then
+		assert(#members == PACK_SIZE, "a pack holds three kitchens")
+		for order, level in members do
+			assert(level.difficulty == order, `level {level.id}: a pack runs easy, medium, hard`)
+		end
+		table.insert(PACKS, pack)
+	else
+		assert(#members == GROUP_SIZE, "every street holds six kitchens")
+	end
 	table.freeze(members)
 end
 
 Levels.list = table.freeze(LIST)
 Levels.groups = table.freeze(GROUPS)
+-- The game passes (keys in Store.passes) that open a group of kitchens, in group order.
+Levels.packs = table.freeze(PACKS)
 
 -- The kitchens of group `index`, easiest first.
 function Levels.inGroup(index: number): { LevelDef }
@@ -672,6 +907,24 @@ function Levels.get(id: string): LevelDef?
 		end
 	end
 	return nil
+end
+
+-- The pass a party needs for this kitchen, nil for the ones everyone has.
+function Levels.packOf(level: LevelDef): string?
+	local group = GROUPS[level.group]
+	return if group then group.pack else nil
+end
+
+-- May a party play this kitchen? `packs` is the set of packs it holds between its chefs:
+-- one owner is enough for everybody.
+function Levels.unlocked(level: LevelDef, packs: { [string]: boolean }): boolean
+	local pack = Levels.packOf(level)
+	return pack == nil or packs[pack] == true
+end
+
+-- Where a party is put when the kitchen it had picked is no longer open to it.
+function Levels.fallback(): LevelDef
+	return LIST[1]
 end
 
 local DIFFICULTY_NAMES = { "Easy", "Medium", "Hard" }

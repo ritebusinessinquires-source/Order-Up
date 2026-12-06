@@ -8,6 +8,8 @@ return table.freeze({
 
 	-- Interaction
 	REACH = 4.6, -- how far ahead of the chef a station may be to get highlighted
+	THROW_RANGE = 3, -- tiles a thrown item flies before it is lost
+	SHOUTS = table.freeze({ "plates", "wash", "fire", "chop" }), -- the quick chat's calls
 	SERVER_REACH = 9, -- generous server-side distance check (studs)
 	USE_LEASH = 8.5, -- walk further than this from a board/sink and you stop working
 

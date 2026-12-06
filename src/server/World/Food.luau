@@ -75,6 +75,44 @@ local function scallionRings(ctx: Ctx, count: number, spread: number)
 	end
 end
 
+-- Lying down: the kit's pills and stars stand upright.
+local FLAT = CFrame.Angles(math.rad(90), 0, 0)
+
+local function tentacleChunks(ctx: Ctx, color: Color3)
+	for index, x in { -0.5, 0, 0.5 } do
+		mesh(ctx, "Pill", V3(0.46, 1.1, 0.46), V3(x, 0.23, 0), color, yaw(index * 12 - 24) * FLAT)
+		for _, z in { -0.24, 0.24 } do
+			mesh(ctx, "SoftDisc", V3(0.2, 0.08, 0.2), V3(x, 0.47, z), C.sucker)
+		end
+	end
+end
+
+local function slimePuddle(ctx: Ctx)
+	mesh(ctx, "SoftDisc", V3(1.5, 0.22, 1.5), V3(0, 0.11, 0), C.slime)
+	mesh(ctx, "Dome", V3(0.8, 0.36, 0.8), V3(0.16, 0.36, 0.1), C.slimeLight)
+	mesh(ctx, "Dome", V3(0.42, 0.2, 0.42), V3(-0.42, 0.3, -0.3), C.slimeLight)
+end
+
+local function starSlices(ctx: Ctx)
+	mesh(ctx, "Star", V3(1.0, 1.0, 0.16), V3(-0.4, 0.08, 0.14), C.starfruit, FLAT)
+	mesh(ctx, "Star", V3(1.0, 1.0, 0.16), V3(0.42, 0.13, 0.1), C.starfruit, yaw(30) * FLAT)
+	mesh(ctx, "Star", V3(0.95, 0.95, 0.16), V3(0, 0.2, -0.36), C.starfruitLight, yaw(-20) * FLAT)
+end
+
+-- A meatball with one googly eye looking up at the chef.
+local function meatball(ctx: Ctx, color: Color3)
+	mesh(ctx, "Tomato", V3(1.15, 1.0, 1.15), V3(0, 0.5, 0), color)
+	mesh(ctx, "SoftDisc", V3(0.66, 0.12, 0.66), V3(0, 1.0, 0.08), C.eyeWhite)
+	mesh(ctx, "SoftDisc", V3(0.34, 0.12, 0.34), V3(0.08, 1.04, 0.16), C.eyeIris)
+	mesh(ctx, "SoftDisc", V3(0.18, 0.12, 0.18), V3(0.1, 1.07, 0.2), C.burnt)
+end
+
+local function ghostRings(ctx: Ctx)
+	mesh(ctx, "PepperRing", V3(1.0, 0.2, 1.0), V3(-0.36, 0.1, -0.2), C.ghostpepper)
+	mesh(ctx, "PepperRing", V3(1.0, 0.2, 1.0), V3(0.38, 0.15, -0.1), C.ghostpepperShade, yaw(30))
+	mesh(ctx, "PepperRing", V3(0.95, 0.2, 0.95), V3(0, 0.22, 0.36), C.ghostpepper, yaw(60))
+end
+
 local DRAW: { [string]: (ctx: Ctx, state: Types.ItemState) -> () } = {
 	bun = function(ctx)
 		mesh(ctx, "SoftDisc", V3(1.7, 0.42, 1.7), V3(0, 0.21, 0), C.bunLight)
@@ -180,6 +218,82 @@ local DRAW: { [string]: (ctx: Ctx, state: Types.ItemState) -> () } = {
 			scallionRings(ctx, 5, 0.42)
 		end
 	end,
+
+	-- Alien pack ------------------------------------------------------------------------
+	saucer = function(ctx)
+		mesh(ctx, "SoftDisc", V3(2.0, 0.34, 2.0), V3(0, 0.17, 0), C.saucer)
+		mesh(ctx, "Torus", V3(1.5, 0.2, 1.5), V3(0, 0.36, 0), C.slimeLight)
+		mesh(ctx, "Dome", V3(1.1, 0.6, 1.1), V3(0, 0.64, 0), C.saucerDome)
+	end,
+	tentacle = function(ctx, state)
+		if state == "raw" then
+			-- one curl of it, the tip waving
+			mesh(ctx, "Torus", V3(1.5, 0.46, 1.5), V3(0, 0.23, 0), C.tentacleRaw)
+			mesh(ctx, "Cone", V3(0.5, 0.95, 0.5), V3(0.5, 0.8, 0), C.tentacleRaw)
+			for index = 1, 3 do
+				local angle = math.rad(120 + index * 55)
+				local at = V3(math.cos(angle) * 0.52, 0.47, math.sin(angle) * 0.52)
+				mesh(ctx, "SoftDisc", V3(0.24, 0.08, 0.24), at, C.sucker)
+			end
+		else
+			tentacleChunks(ctx, if state == "cooked" then C.tentacle else C.tentacleRaw)
+		end
+	end,
+	slime = function(ctx, state)
+		if state == "cooked" then
+			slimePuddle(ctx)
+		else
+			-- a goo pod, waiting for the pot
+			mesh(ctx, "Egg", V3(1.0, 1.2, 1.0), V3(0, 0.6, 0), C.slimePod)
+			mesh(ctx, "Torus", V3(1.02, 0.18, 1.02), V3(0, 0.5, 0), C.slime)
+			mesh(ctx, "Dome", V3(0.4, 0.2, 0.4), V3(0, 1.22, 0), C.slime)
+		end
+	end,
+	starfruit = function(ctx, state)
+		if state == "raw" then
+			mesh(ctx, "Star", V3(1.6, 1.6, 0.6), V3(0, 0.3, 0), C.starfruit, FLAT)
+			mesh(ctx, "Star", V3(0.9, 0.9, 0.2), V3(0, 0.66, 0), C.starfruitLight, FLAT)
+		else
+			starSlices(ctx)
+		end
+	end,
+
+	-- Zombie pack -----------------------------------------------------------------------
+	worms = function(ctx, state)
+		if state == "cooked" then
+			mesh(ctx, "NoodleNest", V3(1.7, 0.72, 1.7), V3(0, 0.36, 0), C.worm)
+			mesh(ctx, "Pill", V3(0.22, 0.9, 0.22), V3(0.2, 0.76, 0.1), C.wormAlt, yaw(35) * FLAT)
+			mesh(ctx, "Pill", V3(0.22, 0.8, 0.22), V3(-0.3, 0.72, -0.1), C.wormAlt, yaw(-50) * FLAT)
+		else
+			mesh(ctx, "NoodleNest", V3(1.6, 0.5, 1.6), V3(0, 0.25, 0), C.wormDry)
+			mesh(ctx, "Pill", V3(0.2, 0.8, 0.2), V3(0.1, 0.54, 0), C.wormAlt, yaw(35) * FLAT)
+		end
+	end,
+	eyeball = function(ctx, state)
+		meatball(ctx, if state == "cooked" then C.meatball else C.meatballRaw)
+	end,
+	brainflower = function(ctx, state)
+		if state == "raw" then
+			mesh(ctx, "SoftCyl", V3(0.6, 0.3, 0.6), V3(0, 0.15, 0), C.stem)
+			mesh(ctx, "Lettuce", V3(1.4, 1.15, 1.4), V3(0, 0.78, 0), C.brainflower)
+		else
+			mesh(ctx, "Blob", V3(0.8, 0.6, 0.8), V3(-0.4, 0.3, 0.1), C.brainflower)
+			mesh(ctx, "Blob", V3(0.8, 0.6, 0.8), V3(0.4, 0.3, 0.12), C.brainflowerLight, yaw(70))
+			mesh(ctx, "Blob", V3(0.7, 0.55, 0.7), V3(0, 0.3, -0.4), C.brainflower, yaw(140))
+		end
+	end,
+	ghostpepper = function(ctx, state)
+		if state == "raw" then
+			mesh(ctx, "Pepper", V3(1.15, 1.3, 1.15), V3(0, 0.65, 0), C.ghostpepper)
+			mesh(ctx, "SoftCyl", V3(0.22, 0.32, 0.22), V3(0, 1.36, 0), C.stem)
+			-- two eyes, on the camera's side
+			for _, x in { -0.22, 0.22 } do
+				mesh(ctx, "SoftCyl", V3(0.18, 0.24, 0.18), V3(x, 0.82, 0.52), C.burnt, FLAT)
+			end
+		else
+			ghostRings(ctx)
+		end
+	end,
 }
 
 local function drawBurnt(ctx: Ctx)
@@ -225,16 +339,30 @@ local function drawTopping(ctx: Ctx, ingredient: string)
 	elseif ingredient == "egg" then
 		mesh(ctx, "EggHalf", V3(0.72, 0.36, 0.92), V3(0, 0.18, 0), C.eggWhite, yaw(25))
 		mesh(ctx, "SoftDisc", V3(0.4, 0.1, 0.4), V3(0.02, 0.37, 0.06), C.yolk)
+	elseif ingredient == "tentacle" then
+		tentacleChunks(sub(ctx, V3(0, 0, 0), 0.62), C.tentacle)
+	elseif ingredient == "slime" then
+		slimePuddle(sub(ctx, V3(0, 0, 0), 0.6))
+	elseif ingredient == "starfruit" then
+		starSlices(sub(ctx, V3(0, 0, 0), 0.66))
+	elseif ingredient == "eyeball" then
+		meatball(sub(ctx, V3(0, 0, 0), 0.66), C.meatball)
+	elseif ingredient == "brainflower" then
+		mesh(ctx, "Blob", V3(0.6, 0.45, 0.6), V3(-0.14, 0.22, 0), C.brainflower)
+		mesh(ctx, "Blob", V3(0.5, 0.4, 0.5), V3(0.24, 0.2, 0.08), C.brainflowerLight, yaw(80))
+	elseif ingredient == "ghostpepper" then
+		ghostRings(sub(ctx, V3(0, 0, 0), 0.7))
 	else
 		drawIngredient(sub(ctx, V3(0, 0, 0), 0.7), ingredient, "raw")
 	end
 end
 
-local function scatter(ctx: Ctx, toppings: { string }, y: number, radius: number)
+-- (`ring` keeps a lone topping out at the rim, for dishes with something in the middle)
+local function scatter(ctx: Ctx, toppings: { string }, y: number, radius: number, ring: boolean?)
 	local n = #toppings
 	for i, ingredient in toppings do
 		local angle = (i - 1) / math.max(n, 1) * math.pi * 2 + math.rad(35)
-		local r = if n == 1 then 0 else radius
+		local r = if n == 1 and not ring then 0 else radius
 		drawTopping(
 			sub(ctx, V3(math.cos(angle) * r, y, math.sin(angle) * r), 1, yaw(i * 47)),
 			ingredient
@@ -290,16 +418,29 @@ local function drawContents(ctx: Ctx, contents: { string }, dish: Dish)
 			end
 		end
 		mesh(ctx, "BunTop", V3(1.78, 0.82, 1.78), V3(0, y + 0.43, 0), C.bun)
-	elseif table.find(sorted, "noodles") then
+	elseif table.find(sorted, "noodles") or table.find(sorted, "worms") then
+		-- noodles in broth; gummy worms in something greener
+		local worms = table.find(sorted, "worms") ~= nil
 		Kit.cyl(
 			ctx.parent,
 			1.85 * ctx.scale,
 			0.1 * ctx.scale,
 			ctx.origin * CFrame.new(V3(0, 0.66, 0) * ctx.scale),
-			C.broth
+			if worms then C.swamp else C.broth
 		)
-		mesh(ctx, "NoodleNest", V3(1.6, 0.6, 1.6), V3(0, 0.82, 0), C.noodle)
-		scatter(ctx, without("noodles"), 1.0, 0.46)
+		mesh(
+			ctx,
+			"NoodleNest",
+			V3(1.6, 0.6, 1.6),
+			V3(0, 0.82, 0),
+			if worms then C.worm else C.noodle
+		)
+		scatter(ctx, without(if worms then "worms" else "noodles"), 1.0, 0.46)
+	elseif table.find(sorted, "saucer") then
+		-- a flying saucer: the fillings ride round the rim like its lights
+		mesh(ctx, "SoftDisc", V3(2.1, 0.34, 2.1), V3(0, rim + 0.17, 0), C.saucer)
+		scatter(ctx, without("saucer"), rim + 0.34, 0.64, true)
+		mesh(ctx, "Dome", V3(0.95, 0.56, 0.95), V3(0, rim + 0.6, 0), C.saucerDome)
 	elseif table.find(sorted, "tortilla") then
 		mesh(ctx, "Tortilla", V3(2.15, 0.13, 2.15), V3(0, rim + 0.08, 0), C.tortilla)
 		scatter(ctx, without("tortilla"), rim + 0.14, 0.48)

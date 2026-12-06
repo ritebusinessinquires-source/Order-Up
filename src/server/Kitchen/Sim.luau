@@ -609,6 +609,23 @@ local function recyclePlate(self: Sim, dirty: boolean)
 	end
 end
 
+-- Takes an item out of play for good. What the kitchen has only so many of comes back
+-- where it started: the extinguisher to its counter, a plate (emptied) to the rack or,
+-- dirty, to the return. Food is simply gone.
+local function discard(self: Sim, item: Item)
+	if item.kind == "tool" then
+		rehome(self, item)
+		return
+	end
+	local wasPlate, wasDirty, count = item.kind == "plate", item.dirty, item.count
+	destroy(self, item)
+	if wasPlate then
+		for _ = 1, count do
+			recyclePlate(self, wasDirty)
+		end
+	end
+end
+
 function Sim.removePlayer(self: Sim, playerId: number)
 	local player = self.players[playerId]
 	if not player then
@@ -616,16 +633,8 @@ function Sim.removePlayer(self: Sim, playerId: number)
 	end
 	self:stopUse(playerId)
 	local held = player.held
-	if held and held.kind == "tool" then
-		rehome(self, held)
-	elseif held then
-		local wasPlate, wasDirty, count = held.kind == "plate", held.dirty, held.count
-		destroy(self, held)
-		if wasPlate then
-			for _ = 1, count do
-				recyclePlate(self, wasDirty)
-			end
-		end
+	if held then
+		discard(self, held)
 	end
 	self.players[playerId] = nil
 end
@@ -899,6 +908,71 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 		return true
 	end
 	return deny(self, station, player)
+end
+
+-- Throwing --------------------------------------------------------------------
+
+export type Throw = "none" | "landed" | "caught" | "bounced" | "lost"
+
+-- The chef standing on cell (x, z) throws what they hold in direction (dx, dz), one of
+-- the four ways along the grid. It flies up to Config.THROW_RANGE tiles:
+--   * a chef with empty hands in its path catches it (`catchers`: cell key -> player id);
+--   * the first worktop in its path takes it exactly as if the thrower had walked over
+--     and put it down (so a dish thrown at the pass is served and anything thrown at the
+--     bin is binned) - and if that worktop will not have it, it bounces back to hand;
+--   * with nothing to stop it, it is gone: thrown off (see discard).
+function Sim.throw(
+	self: Sim,
+	playerId: number,
+	x: number,
+	z: number,
+	dx: number,
+	dz: number,
+	catchers: { [number]: number }?
+): Throw
+	local player = self.players[playerId]
+	local held = player and player.held
+	if not player or not held or math.abs(dx) + math.abs(dz) ~= 1 then
+		return "none"
+	end
+	self:stopUse(playerId)
+	local fx = self.listener.fx
+	for step = 1, Config.THROW_RANGE do
+		local cx, cz = x + dx * step, z + dz * step
+		if cx < 0 or cx >= self.width or cz < 0 then
+			break
+		end
+		local key = cz * self.width + cx
+		local catcherId = catchers and catchers[key]
+		local catcher = if catcherId and catcherId ~= playerId then self.players[catcherId] else nil
+		if catcher and not catcher.held then
+			self:stopUse(catcher.id)
+			fx("throw", nil, playerId)
+			give(self, held, playerHolder(catcher))
+			fx("catch", nil, catcher.id)
+			return "caught"
+		end
+		local station = self.byCell[key]
+		if station then
+			local fits = station.reachable and station.kind ~= "gadget"
+			if station.kind == "crate" and held.kind ~= "ingredient" then
+				fits = false -- (a plate held up to a crate takes from it: not a landing)
+			end
+			if fits then
+				self:grab(playerId, station.id)
+			end
+			if player.held ~= held then
+				fx("throw", station.id, playerId)
+				return "landed"
+			end
+			fx("bounce", station.id, playerId)
+			return "bounced"
+		end
+	end
+	fx("throw", nil, playerId)
+	discard(self, held)
+	fx("throw_lost", nil, playerId)
+	return "lost"
 end
 
 -- Time ------------------------------------------------------------------------

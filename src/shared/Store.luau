@@ -28,10 +28,11 @@ export type Product = {
 
 export type Pass = {
 	key: string,
-	id: number, -- game pass id
+	id: number, -- game pass id; 0 until tools/store.py has created the pass (not for sale yet)
 	name: string,
 	perk: string,
 	price: number,
+	pack: boolean, -- a DLC pack: opens a group of kitchens (see Levels.groups)
 	icon: string,
 	badge: string,
 	color: Color3,
@@ -200,6 +201,7 @@ Store.passes = table.freeze({
 		name = "VIP Chef",
 		perk = "Golden hat, VIP star, +25% coins",
 		price = 199,
+		pack = false,
 		icon = "chef_hat",
 		badge = "VIP",
 		color = Color3.fromRGB(255, 198, 56),
@@ -211,6 +213,7 @@ Store.passes = table.freeze({
 		name = "Double Coins",
 		perk = "2x coins from every round",
 		price = 149,
+		pack = false,
 		icon = "coin",
 		badge = "x2",
 		color = Color3.fromRGB(84, 204, 164),
@@ -222,6 +225,7 @@ Store.passes = table.freeze({
 		name = "Pro Knives",
 		perk = "You chop and wash 25% faster",
 		price = 129,
+		pack = false,
 		icon = "knife",
 		badge = "PRO",
 		color = Color3.fromRGB(92, 172, 255),
@@ -233,6 +237,7 @@ Store.passes = table.freeze({
 		name = "Lucky Cat",
 		perk = "Pat the cat: double tips for 20s",
 		price = 149,
+		pack = false,
 		icon = "cat",
 		badge = "x2",
 		color = Color3.fromRGB(255, 143, 177),
@@ -244,10 +249,35 @@ Store.passes = table.freeze({
 		name = "Rubber Chicken",
 		perk = "Squeeze it: flips your friends' controls",
 		price = 79,
+		pack = false,
 		icon = "chicken",
 		badge = "LOL",
 		color = Color3.fromRGB(184, 224, 74),
 		shade = Color3.fromRGB(127, 174, 44),
+	},
+	{
+		key = "pack_alien",
+		id = 0,
+		name = "Alien Dishes Pack",
+		perk = "3 alien kitchens for your whole party",
+		price = 199,
+		pack = true,
+		icon = "pack_alien",
+		badge = "DLC",
+		color = Color3.fromRGB(150, 236, 84),
+		shade = Color3.fromRGB(92, 180, 58),
+	},
+	{
+		key = "pack_zombie",
+		id = 0,
+		name = "Zombie Dishes Pack",
+		perk = "3 zombie kitchens for your whole party",
+		price = 199,
+		pack = true,
+		icon = "pack_zombie",
+		badge = "DLC",
+		color = Color3.fromRGB(190, 140, 255),
+		shade = Color3.fromRGB(138, 92, 214),
 	},
 } :: { Pass })
 
@@ -280,7 +310,7 @@ end
 
 function Store.passById(id: number): Pass?
 	for _, pass in Store.passes do
-		if pass.id == id then
+		if pass.id == id and id > 0 then
 			return pass
 		end
 	end

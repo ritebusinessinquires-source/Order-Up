@@ -1872,4 +1872,90 @@ h.test("the dinner bell gives time back and the lucky cat doubles tips for a whi
 	h.eq(book2.lucky, 0, "the luck runs out")
 end)
 
+print("throwing")
+h.test("a thrown item lands on the first worktop in its path, or bounces back", function()
+	local sim = newSim("diner")
+	sim:addPlayer(1)
+	local bun = find(sim, "crate", "bun")
+	h.eq(bun.x .. "," .. bun.z, "1,0", "the bun crate is where the map puts it")
+	local function at(x, z)
+		return sim.byCell[z * sim.width + x]
+	end
+	local counter = at(4, 0)
+	h.eq(counter.kind, "counter", "a plain counter two tiles north of (4, 2)")
+	h.eq(sim:throw(1, 4, 2, 0, -1), "none", "empty hands throw nothing")
+	sim:grab(1, bun.id)
+	h.eq(sim:throw(1, 4, 2, 1, 1), "none", "only along the grid")
+	h.eq(sim:throw(1, 4, 2, 0, -1), "landed", "onto the counter")
+	h.eq(sim.players[1].held, nil, "hands are empty")
+	h.truthy(counter.item and counter.item.ingredient == "bun", "the bun is on the counter")
+	-- the counter is taken now: a second bun comes straight back
+	sim:grab(1, bun.id)
+	local second = sim.players[1].held
+	h.eq(sim:throw(1, 4, 2, 0, -1), "bounced", "no room")
+	h.eq(sim.players[1].held, second, "still in hand")
+	-- anything thrown at the bin is binned
+	local bin = find(sim, "trash")
+	h.eq(bin.x .. "," .. bin.z, "12,1", "the bin is on the east wall")
+	h.eq(sim:throw(1, 9, 1, 1, 0), "landed", "three tiles east, into the bin")
+	h.eq(sim.players[1].held, nil, "gone")
+	h.eq(sim.items[second.id], nil, "for good")
+end)
+
+h.test("thrown clear of everything: food is lost, plates and the extinguisher come home", function()
+	local sim = newSim("diner")
+	sim:addPlayer(1)
+	local rack = find(sim, "rack")
+	local bun = find(sim, "crate", "bun")
+	-- three open floor tiles east of (2, 4): nothing to land on
+	sim:grab(1, bun.id)
+	local thrown = sim.players[1].held
+	h.eq(sim:throw(1, 2, 4, 1, 0), "lost", "nothing in three tiles")
+	h.eq(sim.items[thrown.id], nil, "the bun is gone")
+	-- a plate with food on it: the food goes, the plate is back on the rack, clean
+	sim:grab(1, rack.id)
+	local plate = sim.players[1].held
+	table.insert(plate.contents, "bun")
+	local before = rack.clean
+	h.eq(sim:throw(1, 2, 4, 1, 0), "lost", "the plate too")
+	h.eq(sim.players[1].held, nil, "hands are empty")
+	h.eq(rack.clean, before + 1, "and it is back on the rack")
+	-- the extinguisher is never lost
+	local home = toolCounter(sim)
+	sim:grab(1, home.id)
+	local tool = sim.players[1].held
+	h.eq(tool.kind, "tool", "holding the extinguisher")
+	h.eq(sim:throw(1, 2, 4, 1, 0), "lost", "thrown away")
+	h.eq(tool.holder.kind, "station", "it is back on a counter")
+	h.eq(sim.tool, tool, "the same one")
+end)
+
+h.test(
+	"a team-mate with empty hands catches a throw; a dish thrown at the pass is served",
+	function()
+		local sim, _, log = newSim("diner")
+		sim:addPlayer(1)
+		sim:addPlayer(2)
+		local bun = find(sim, "crate", "bun")
+		sim:grab(1, bun.id)
+		local item = sim.players[1].held
+		local catchers = { [4 * sim.width + 4] = 2 }
+		h.eq(sim:throw(1, 2, 4, 1, 0, catchers), "caught", "two tiles away")
+		h.eq(sim.players[2].held, item, "the catcher has it")
+		h.eq(sim.players[1].held, nil, "the thrower does not")
+		-- full hands do not catch: it sails past (and, here, out)
+		sim:grab(1, bun.id)
+		h.eq(sim:throw(1, 2, 4, 1, 0, catchers), "lost", "the catcher's hands were full")
+		-- serving by air
+		local pass = find(sim, "pass")
+		local rack = find(sim, "rack")
+		sim:grab(1, rack.id)
+		local plate = sim.players[1].held
+		plate.contents = { "bun", "patty" }
+		local served = #log.served
+		h.eq(sim:throw(1, pass.x, pass.z + 2, 0, -1), "landed", "at the pass from two tiles back")
+		h.eq(#log.served, served + 1, "the dish was served")
+	end
+)
+
 process.exit(h.finish())

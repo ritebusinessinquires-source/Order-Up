@@ -294,6 +294,17 @@ function Input.use()
 	end
 end
 
+-- Throws whatever the chef is holding the way they face. (The server works out where
+-- from and where to: all this says is "throw".)
+function Input.throw()
+	if State.held() ~= "" and World.active() then
+		send("Throw")
+	end
+end
+
+-- Set by QuickChat, which owns the menu; the touch button only needs to open it.
+Input.onShout = nil :: (() -> ())?
+
 -- Which device the chef is playing on, from the last thing they touched. Phones are the
 -- awkward ones: opening chat counts as "keyboard" input and some report a keyboard or a
 -- mouse they do not have, and a chef who loses the on-screen buttons cannot cook at all.
@@ -359,6 +370,13 @@ function Input.init()
 	local view = TouchView.build(gui, {
 		onGrab = Input.grab,
 		onUse = Input.use,
+		onThrow = Input.throw,
+		onShout = function()
+			local shout = Input.onShout
+			if shout then
+				shout()
+			end
+		end,
 	})
 	touch = view
 	Local.onViewport(function(viewport)
@@ -381,6 +399,7 @@ function Input.start()
 			Enum.KeyCode.F,
 			Enum.KeyCode.ButtonX
 		)
+		bind("OrderUpThrow", Input.throw, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
 		device = firstDevice()
 		Input.DeviceChanged:Fire(device)
 		setDevice(UserInputService:GetLastInputType())
@@ -450,7 +469,7 @@ function Input.start()
 					touchTarget = target
 					touchIcon = Input.prompt().useIcon
 				end
-				TouchView.update(view, target ~= nil, touchIcon)
+				TouchView.update(view, target ~= nil, touchIcon, State.held() ~= "")
 			end
 		end
 	end)

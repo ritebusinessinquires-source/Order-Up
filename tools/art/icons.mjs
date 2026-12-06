@@ -639,3 +639,6 @@ export const GRID = [
 	["pot", "hand", "spray", "bubbles", "trash", "warning", "check", "cross"],
 	["music_on", "music_off", "chef_hat", "arrow_right", "lock", "cat", "chicken", "sparkle"],
 ];
+
+// Drawing parts the second sheet (icons2.mjs) builds on.
+export { bowl34, plate34, sparkleAt };
