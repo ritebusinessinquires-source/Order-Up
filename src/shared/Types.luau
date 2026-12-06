@@ -6,6 +6,7 @@ export type ItemState = "raw" | "chopped" | "cooked" | "burnt"
 
 export type StationKind =
 	"counter"
+	| "gadget"
 	| "crate"
 	| "board"
 	| "grill"

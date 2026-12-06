@@ -3,9 +3,9 @@
 
 local Assets = {}
 
-Assets.atlas = "rbxassetid://110632370037026"
+Assets.atlas = "rbxassetid://102350326522924"
 Assets.logo = "rbxassetid://88717843005012"
-Assets.sfx = "rbxassetid://119669120707985"
+Assets.sfx = "rbxassetid://114909373608276"
 Assets.music = "rbxassetid://124764191485079"
 Assets.meshKit = 135753663434538
 Assets.musicVolume = 0.3
@@ -82,7 +82,7 @@ Assets.icons = table.freeze({
 	pan = { 7, 5 },
 	pot = { 0, 6 },
 	hand = { 1, 6 },
-	dash = { 2, 6 },
+	spray = { 2, 6 },
 	bubbles = { 3, 6 },
 	trash = { 4, 6 },
 	warning = { 5, 6 },
@@ -93,8 +93,8 @@ Assets.icons = table.freeze({
 	chef_hat = { 2, 7 },
 	arrow_right = { 3, 7 },
 	lock = { 4, 7 },
-	players = { 5, 7 },
-	trophy = { 6, 7 },
+	cat = { 5, 7 },
+	chicken = { 6, 7 },
 	sparkle = { 7, 7 },
 } :: { [string]: { number } })
 
@@ -128,6 +128,43 @@ Assets.clips = table.freeze({
 	round_end = { start = 16.53, finish = 18.13, loop = false, volume = 0.6 },
 	star = { start = 18.33, finish = 18.83, loop = false, volume = 0.6 },
 	streak = { start = 19.03, finish = 19.43, loop = false, volume = 0.5 },
+	crate = { start = 19.63, finish = 19.95, loop = false, volume = 0.45 },
+	plate_pick = { start = 20.15, finish = 20.39, loop = false, volume = 0.4 },
+	plate_stack = { start = 20.59, finish = 21.01, loop = false, volume = 0.4 },
+	plate_back = { start = 21.21, finish = 21.96, loop = false, volume = 0.35 },
+	chop2 = { start = 22.16, finish = 22.27, loop = false, volume = 0.55 },
+	chop3 = { start = 22.47, finish = 22.58, loop = false, volume = 0.55 },
+	sear = { start = 22.78, finish = 23.33, loop = false, volume = 0.4 },
+	plop = { start = 23.53, finish = 23.85, loop = false, volume = 0.4 },
+	fire_start = { start = 24.05, finish = 24.9, loop = false, volume = 0.5 },
+	fire_loop = { start = 25.1, finish = 27.1, loop = true, volume = 0.25 },
+	spray = { start = 27.3, finish = 27.8, loop = false, volume = 0.35 },
+	fire_out = { start = 28.0, finish = 29.15, loop = false, volume = 0.55 },
+	portal = { start = 29.35, finish = 30.2, loop = false, volume = 0.45 },
+	shuffle = { start = 30.4, finish = 30.9, loop = false, volume = 0.55 },
+	slide = { start = 31.1, finish = 31.52, loop = false, volume = 0.3 },
+	boost = { start = 31.72, finish = 32.37, loop = false, volume = 0.5 },
+	bridge = { start = 32.57, finish = 33.32, loop = false, volume = 0.45 },
+	lights_off = { start = 33.52, finish = 34.27, loop = false, volume = 0.3 },
+	lights_on = { start = 34.47, finish = 35.12, loop = false, volume = 0.4 },
+	window = { start = 35.32, finish = 36.17, loop = false, volume = 0.4 },
+	coin = { start = 36.37, finish = 36.87, loop = false, volume = 0.45 },
+	purchase = { start = 37.07, finish = 37.92, loop = false, volume = 0.55 },
+	ui_open = { start = 38.12, finish = 38.23, loop = false, volume = 0.35 },
+	ui_close = { start = 38.43, finish = 38.54, loop = false, volume = 0.3 },
+	ui_toggle = { start = 38.74, finish = 38.91, loop = false, volume = 0.3 },
+	queue_join = { start = 39.11, finish = 39.44, loop = false, volume = 0.4 },
+	queue_leave = { start = 39.64, finish = 39.97, loop = false, volume = 0.35 },
+	launch = { start = 40.17, finish = 41.32, loop = false, volume = 0.5 },
+	tip = { start = 41.52, finish = 42.37, loop = false, volume = 0.5 },
+	new_best = { start = 42.57, finish = 43.71, loop = false, volume = 0.6 },
+	meow = { start = 43.91, finish = 44.86, loop = false, volume = 0.5 },
+	dinner_bell = { start = 45.06, finish = 46.26, loop = false, volume = 0.55 },
+	sparkle_spray = { start = 46.46, finish = 47.46, loop = false, volume = 0.5 },
+	chicken = { start = 47.66, finish = 48.28, loop = false, volume = 0.4 },
+	dizzy = { start = 48.48, finish = 49.33, loop = false, volume = 0.45 },
+	locked = { start = 49.53, finish = 49.85, loop = false, volume = 0.35 },
+	ready = { start = 50.05, finish = 50.6, loop = false, volume = 0.35 },
 } :: { [string]: Clip })
 
 return Assets

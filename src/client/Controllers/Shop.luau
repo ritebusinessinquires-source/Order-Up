@@ -64,6 +64,7 @@ function Shop.close()
 	local shop = view
 	if shop and shop.open then
 		ShopView.setOpen(shop, false)
+		Audio.play("ui_close", 0.04)
 		if RunService:IsClient() then
 			GuiService.SelectedObject = nil
 		end
@@ -77,6 +78,9 @@ function Shop.open(tab: ShopView.Tab?)
 		return
 	end
 	refresh()
+	if not shop.open then
+		Audio.play("ui_open", 0.04)
+	end
 	ShopView.setOpen(shop, true, tab)
 end
 
@@ -127,6 +131,23 @@ local function prompt(kind: string, id: number)
 end
 
 -- What Roblox would charge this player right now (prices can differ by region).
+-- Opens Roblox's purchase prompt for a pass or product from the Store, by key (a chef
+-- walked up to a gadget they do not own yet).
+function Shop.offer(kind: "pass" | "product", key: string)
+	if kind == "pass" then
+		local pass = Store.pass(key)
+		if pass and pass.id > 0 then
+			prompt("pass", pass.id)
+		end
+		return
+	end
+	for _, product in Store.products do
+		if product.key == key and product.id > 0 then
+			prompt("product", product.id)
+		end
+	end
+end
+
 local function livePrice(id: number, infoType: Enum.InfoType): number?
 	local ok, info = pcall(function(): any
 		return (MarketplaceService :: any):GetProductInfoAsync(id, infoType)
@@ -192,8 +213,10 @@ function Shop.init()
 		if code == "shop_poor" or code == "shop_failed" or code == "shop_bought" then
 			settle()
 		end
-		if code == "shop_bought" or code == "shop_thanks" then
-			Audio.play("star", 0.05)
+		if code == "shop_bought" then
+			Audio.play("coin", 0.05)
+		elseif code == "shop_thanks" then
+			Audio.play("purchase", 0.03)
 		end
 	end)
 end

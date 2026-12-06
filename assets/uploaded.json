@@ -1,6 +1,6 @@
 {
   "atlas": {
-    "assetId": "110632370037026",
+    "assetId": "102350326522924",
     "type": "Image",
     "file": "assets/images/atlas.png",
     "moderation": "Approved"
@@ -12,7 +12,7 @@
     "moderation": "Approved"
   },
   "sfx": {
-    "assetId": "119669120707985",
+    "assetId": "114909373608276",
     "type": "Audio",
     "file": "assets/audio/sfx.ogg",
     "moderation": "Approved"

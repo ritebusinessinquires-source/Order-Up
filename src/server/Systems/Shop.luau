@@ -238,6 +238,27 @@ local function handBack(userId: number, back: { string })
 	warn(`[Shop] could not hand back {table.concat(back, ", ")} to {userId}`)
 end
 
+-- Gadget charges (Sparkle Spray, Dinner Bell) live in the wallet beside the boosts.
+function Shop.charges(userId: number, id: string): number
+	return if chefs[userId] then Wallet.count(userId, id) else 0
+end
+
+-- Uses up one charge. Yields while that is written; true once it is.
+function Shop.useCharge(userId: number, id: string): boolean
+	if not chefs[userId] then
+		return false
+	end
+	local ok, used = Wallet.transact(userId, function(wallet)
+		return Ledger.useBoosts(wallet, { id })
+	end)
+	return ok and typeof(used) == "table" and table.find(used :: { string }, id) ~= nil
+end
+
+-- Hands a charge back (the round it was used in ended before it could do anything).
+function Shop.returnCharge(userId: number, id: string)
+	task.spawn(handBack, userId, { id })
+end
+
 -- A round's countdown has begun. Uses up the boosts the party armed: one of each kind at
 -- most, taken from the first chef in `order` who armed one. `activate` is called for
 -- each boost once it has been paid for, which can be a few seconds later; if it answers

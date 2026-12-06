@@ -10,6 +10,7 @@ local Grid = require(Shared.Util.Grid)
 local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
 local Food = require(script.Parent.Food)
+local Gadgets = require(Shared.Gadgets)
 local Kit = require(script.Parent.Kit)
 
 local Stations = {}
@@ -284,6 +285,80 @@ local BUILD: { [Types.StationKind]: Builder } = {
 		return H
 	end,
 
+	-- A gadget on its own counter (Shared.Gadgets): the prop is the whole point.
+	gadget = function(model, _hit, origin, cell, theme)
+		counter(model, origin, theme.counterDark, theme.top)
+		local gadget = Gadgets.get(cell.ingredient)
+		local base = H + 0.12
+		Kit.mesh(
+			model,
+			"RoundSlab",
+			V3(3.2, 0.24, 3.2),
+			origin * CFrame.new(0, H + 0.06, 0),
+			if gadget then gadget.color else theme.accent
+		)
+		local function at(x: number, y: number, z: number): CFrame
+			return origin * CFrame.new(x, base + y, z)
+		end
+		local ink, cream = rgb(40, 34, 52), rgb(255, 244, 222)
+		local red, orange = rgb(238, 82, 72), rgb(255, 150, 60)
+		if cell.ingredient == "cat" then
+			local gold = { reflectance = 0.12 }
+			Kit.ball(model, 1.55, at(0, 0.8, 0.1), C.gold, gold)
+			Kit.ball(model, 0.95, at(0, 0.7, -0.38), cream)
+			Kit.ball(model, 1.2, at(0, 1.9, 0), C.gold, gold)
+			for _, x in { -0.4, 0.4 } do
+				Kit.block(
+					model,
+					V3(0.36, 0.36, 0.3),
+					at(x, 2.42, 0) * CFrame.Angles(0, 0, math.rad(45)),
+					C.gold
+				)
+				Kit.ball(model, 0.13, at(x * 0.6, 2.0, -0.56), ink)
+			end
+			Kit.ball(model, 0.12, at(0, 1.84, -0.6), rgb(255, 143, 177))
+			Kit.cyl(model, 1.0, 0.16, at(0, 1.36, 0), red)
+			Kit.cyl(model, 0.34, 0.1, at(0, 1.2, -0.56) * CFrame.Angles(math.rad(90), 0, 0), C.gold)
+			Kit.ball(model, 0.5, at(0.78, 1.95, -0.15), C.gold, { name = "Paw" })
+			Kit.ball(model, 0.42, at(-0.5, 0.3, -0.6), C.gold)
+		elseif cell.ingredient == "bell" then
+			Kit.mesh(
+				model,
+				"Bell",
+				V3(2.0, 1.36, 2.0),
+				at(0, 0.68, 0),
+				C.gold,
+				{ reflectance = 0.25 }
+			)
+			Kit.cyl(model, 0.3, 0.9, at(0, 1.75, 0), C.wood)
+			Kit.ball(model, 0.5, at(0, 2.3, 0), red)
+		elseif cell.ingredient == "spray" then
+			Kit.cyl(model, 1.1, 1.4, at(0, 0.7, 0), rgb(111, 214, 242))
+			Kit.cyl(model, 1.14, 0.5, at(0, 0.7, 0), cream)
+			Kit.cyl(model, 0.5, 0.4, at(0, 1.6, 0), cream)
+			Kit.block(model, V3(0.6, 0.5, 1.1), at(0, 2.0, -0.2), red)
+			Kit.block(model, V3(0.22, 0.22, 0.25), at(0, 2.05, -0.85), ink)
+			Kit.block(model, V3(0.18, 0.55, 0.2), at(0, 1.6, -0.5), C.gold)
+			Kit.ball(model, 0.3, at(0.2, 2.3, -1.3), rgb(255, 255, 255), { transparency = 0.25 })
+			Kit.ball(model, 0.2, at(-0.25, 2.0, -1.5), rgb(255, 255, 255), { transparency = 0.25 })
+		elseif cell.ingredient == "chicken" then
+			local yellow = rgb(255, 214, 74)
+			local side = CFrame.Angles(0, 0, math.rad(90))
+			Kit.ball(model, 1.15, at(-0.55, 0.58, 0), yellow)
+			Kit.ball(model, 0.95, at(0.1, 0.55, 0), yellow)
+			Kit.cyl(model, 0.46, 1.1, at(0.85, 0.72, 0) * CFrame.Angles(0, 0, math.rad(70)), yellow)
+			Kit.ball(model, 0.72, at(1.4, 0.98, 0), yellow)
+			Kit.block(model, V3(0.42, 0.2, 0.3), at(1.85, 0.92, 0), orange)
+			Kit.ball(model, 0.3, at(1.38, 1.4, 0), red)
+			Kit.ball(model, 0.24, at(1.6, 0.62, 0), red)
+			Kit.ball(model, 0.15, at(1.52, 1.08, -0.3), ink)
+			for _, z in { -0.25, 0.25 } do
+				Kit.cyl(model, 0.2, 0.75, at(-1.3, 0.35, z) * side, orange)
+			end
+		end
+		return H + 0.24
+	end,
+
 	belt = function(model, _hit, origin, _cell, theme)
 		Kit.mesh(
 			model,
@@ -365,6 +440,10 @@ function Stations.build(
 	model:SetAttribute("User", 0)
 	model:SetAttribute("Item", "")
 	model:SetAttribute("Burning", false)
+	if cell.kind == "gadget" then
+		model:SetAttribute("ReadyAt", 0) -- server time it can next be used
+		model:SetAttribute("ActiveUntil", 0) -- server time its effect wears off
+	end
 
 	model:AddTag(Config.TAG_STATION)
 	model.Parent = parent

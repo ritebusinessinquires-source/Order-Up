@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Gadgets = require(Shared.Gadgets)
 local Levels = require(Shared.Levels)
 local Recipes = require(Shared.Recipes)
 local Types = require(Shared.Types)
@@ -48,6 +49,7 @@ export type OrderBook = typeof(setmetatable(
 		maxOrders: number,
 		patience: number,
 		seed: number,
+		lucky: number, -- seconds of doubled tips left (the Lucky Cat)
 	},
 	OrderBook
 ))
@@ -70,6 +72,7 @@ function OrderBook.new(level: Types.LevelDef, playerCount: number, seed: number)
 		maxOrders = scaling.maxOrders,
 		patience = scaling.patience,
 		seed = (math.floor(seed) % 2147483646) + 1,
+		lucky = 0,
 	}, OrderBook)
 end
 
@@ -133,6 +136,7 @@ end
 
 function OrderBook.step(self: OrderBook, dt: number): { Event }
 	local events: { Event } = {}
+	self.lucky = math.max(0, self.lucky - dt)
 
 	for i = #self.orders, 1, -1 do
 		local order = self.orders[i]
@@ -174,6 +178,24 @@ function OrderBook.stretchPatience(self: OrderBook, multiplier: number)
 		order.duration *= factor
 		order.remaining *= factor
 	end
+end
+
+-- The Dinner Bell: every open ticket gets `seconds` back, up to what it started with.
+-- Returns how many tickets were helped.
+function OrderBook.calm(self: OrderBook, seconds: number): number
+	local helped = 0
+	for _, order in self.orders do
+		if order.remaining < order.duration then
+			order.remaining = math.min(order.duration, order.remaining + math.max(0, seconds))
+			helped += 1
+		end
+	end
+	return helped
+end
+
+-- The Lucky Cat: tips are doubled for the next `seconds`.
+function OrderBook.luck(self: OrderBook, seconds: number)
+	self.lucky = math.max(self.lucky, seconds)
 end
 
 -- What the next tip is multiplied by after `streak` tickets served in order.
@@ -219,6 +241,9 @@ function OrderBook.serve(self: OrderBook, contents: { string }): ServeResult
 	end
 	local multiplier = OrderBook.tipMultiplier(self.streak)
 	local speed = math.clamp(best.remaining / best.duration, 0, 1)
+	if self.lucky > 0 then
+		multiplier *= Gadgets.LUCKY_TIPS
+	end
 	local tip = math.floor(recipe.points * Config.TIP_FRACTION * speed * multiplier)
 	local delta = recipe.points + tip
 

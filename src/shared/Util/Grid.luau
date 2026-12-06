@@ -3,6 +3,7 @@
 
 local Types = require(script.Parent.Parent.Types)
 local Config = require(script.Parent.Parent.Config)
+local Gadgets = require(script.Parent.Parent.Gadgets)
 
 export type Dir = "N" | "S" | "E" | "W"
 
@@ -12,7 +13,7 @@ export type StationCell = {
 	x: number,
 	z: number,
 	dir: Dir, -- which way the station faces (toward walkable floor), or belt travel direction
-	ingredient: string, -- crates only, "" otherwise
+	ingredient: string, -- crates: what is inside; gadgets: which one; "" otherwise
 	reachable: boolean, -- has a floor cell next to it
 	group: number, -- pass windows only: 1 for "P", 2 for "Q"; 0 otherwise
 }
@@ -100,6 +101,73 @@ function Grid.isChasmColumn(parsed: Parsed, x: number): boolean
 		end
 	end
 	return false
+end
+
+-- The gadgets (see Gadgets) take over spare counters: ones a chef can walk to from the
+-- first spawn without a portal or a bridge, on the row nearest the camera that has
+-- any, spread out along it. Those are the counters kitchens use least.
+local function placeGadgets(parsed: Parsed)
+	local start = parsed.spawns[1]
+	if not start then
+		return
+	end
+	local width = parsed.width
+	local function plain(x: number, z: number): boolean
+		local ch = Grid.charAt(parsed, x, z)
+		return ch == "." or (ch >= "1" and ch <= "9")
+	end
+	local seen: { [number]: boolean } = { [start.z * width + start.x] = true }
+	local queue: { Cell } = { start }
+	local head = 1
+	while head <= #queue do
+		local cell = queue[head]
+		head += 1
+		for _, o in Grid.OFFSET do
+			local x, z = cell.x + o.x, cell.z + o.z
+			if plain(x, z) and not seen[z * width + x] then
+				seen[z * width + x] = true
+				table.insert(queue, { x = x, z = z })
+			end
+		end
+	end
+
+	local spare: { StationCell } = {}
+	for _, station in parsed.stations do
+		local o = Grid.OFFSET[station.dir]
+		local front = (station.z + o.z) * width + station.x + o.x
+		if station.kind == "counter" and station.reachable and seen[front] then
+			table.insert(spare, station)
+		end
+	end
+	-- nearest the camera first; along a row, left to right
+	table.sort(spare, function(p, q)
+		if p.z ~= q.z then
+			return p.z > q.z
+		end
+		return p.x < q.x
+	end)
+	local want = #Gadgets.list
+	local pool: { StationCell } = {}
+	for index, station in spare do
+		if #pool >= want and station.z ~= spare[index - 1].z then
+			break
+		end
+		table.insert(pool, station)
+	end
+	if #pool < want then
+		return -- a kitchen with no room for them goes without
+	end
+	table.sort(pool, function(p, q)
+		if p.x ~= q.x then
+			return p.x < q.x
+		end
+		return p.z < q.z
+	end)
+	for index, gadget in Gadgets.list do
+		local station = pool[math.floor((index - 0.5) * #pool / want) + 1]
+		station.kind = "gadget"
+		station.ingredient = gadget.id
+	end
 end
 
 function Grid.parse(level: Types.LevelDef): Parsed
@@ -215,6 +283,7 @@ function Grid.parse(level: Types.LevelDef): Parsed
 		table.insert(parsed.spawns, parsed.floor[1])
 	end
 
+	placeGadgets(parsed)
 	return parsed
 end
 

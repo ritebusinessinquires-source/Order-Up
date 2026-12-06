@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Gadgets = require(Shared.Gadgets)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
@@ -50,6 +51,17 @@ local grounded: Humanoid? = nil -- the humanoid that has already been told not t
 local LOBBY_CLEARANCE = 30 -- gap kept between the lobby panel and the touch buttons
 
 local SWITCH_BIAS = 0.4 -- a new target must beat the current one by this much (studs)
+
+local GADGET_ICONS: { [string]: string } =
+	{ cat = "cat", bell = "bell", spray = "spray", chicken = "chicken" }
+
+-- May this chef use the gadget? (A forecast for the prompt: the server decides.)
+function Input.owns(gadget: Gadgets.Gadget): boolean
+	if gadget.pass then
+		return State.passes()[gadget.pass] == true
+	end
+	return gadget.charge ~= nil and (State.boosts()[gadget.charge] or 0) > 0
+end
 
 function Input.target(): World.Station?
 	return target
@@ -129,6 +141,23 @@ function Input.prompt(): Prompt
 	-- one chef works at a station at a time
 	local user = attr(station, "User")
 	local free = user == 0 or user == Local.userId()
+
+	if kind == "gadget" then
+		-- a gadget: either button works it, for a chef who has the pass or a charge
+		local gadget = Gadgets.get(station.ingredient)
+		local readyAt = attr(station, "ReadyAt")
+		local resting = typeof(readyAt) == "number" and readyAt > State.now()
+		if gadget and not resting then
+			if Input.owns(gadget) then
+				prompt.use = gadget.verb
+				prompt.useIcon = GADGET_ICONS[gadget.id] or "sparkle"
+			else
+				prompt.use = "Unlock"
+				prompt.useIcon = "lock"
+			end
+		end
+		return prompt
+	end
 
 	if attr(station, "Burning") == true then
 		-- a fire: nothing comes off it, and only the extinguisher does anything to it
@@ -245,7 +274,7 @@ function Input.use()
 	if not station then
 		return
 	end
-	local works = station.kind == "board" or station.kind == "sink"
+	local works = station.kind == "board" or station.kind == "sink" or station.kind == "gadget"
 	if works or station.model:GetAttribute("Burning") == true then
 		send("Use", station.id)
 	end

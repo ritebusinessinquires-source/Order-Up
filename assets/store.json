@@ -142,6 +142,36 @@
         "color": "#FF8FB1",
         "shade": "#D85A86"
       }
+    },
+    {
+      "key": "gadget_spray",
+      "name": "Sparkle Spray x5",
+      "description": "Five squirts of Sparkle Spray. Use the spray bottle in any kitchen and every dirty plate at the return and in the sink comes back clean at once.",
+      "price": 39,
+      "boosts": {
+        "spray": 5
+      },
+      "art": {
+        "icon": "spray",
+        "badge": "x5",
+        "color": "#6FD6F2",
+        "shade": "#2F9CC4"
+      }
+    },
+    {
+      "key": "gadget_bell",
+      "name": "Dinner Bell x5",
+      "description": "Five rings of the Dinner Bell. Ring the bell in any kitchen and every customer on the rail waits 12 seconds longer.",
+      "price": 39,
+      "boosts": {
+        "bell": 5
+      },
+      "art": {
+        "icon": "bell",
+        "badge": "x5",
+        "color": "#FFB648",
+        "shade": "#D9822A"
+      }
     }
   ],
   "passes": [
@@ -182,6 +212,32 @@
         "badge": "PRO",
         "color": "#5CACFF",
         "shade": "#3474D6"
+      }
+    },
+    {
+      "key": "lucky_cat",
+      "name": "Lucky Cat",
+      "description": "Pat the golden Lucky Cat in any kitchen: every tip is doubled for 20 seconds. It needs a minute's nap between pats.",
+      "perk": "Pat the cat: double tips for 20s",
+      "price": 149,
+      "art": {
+        "icon": "cat",
+        "badge": "x2",
+        "color": "#FF8FB1",
+        "shade": "#D85A86"
+      }
+    },
+    {
+      "key": "prankster",
+      "name": "Rubber Chicken",
+      "description": "Squeeze the Rubber Chicken in any kitchen: the other chefs' controls flip for 4 seconds. Squeeze it alone and the joke is on you.",
+      "perk": "Squeeze it: flips your friends' controls",
+      "price": 79,
+      "art": {
+        "icon": "chicken",
+        "badge": "LOL",
+        "color": "#B8E04A",
+        "shade": "#7FAE2C"
       }
     }
   ]

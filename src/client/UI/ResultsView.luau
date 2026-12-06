@@ -17,6 +17,7 @@ export type Callbacks = {
 	onLobby: () -> (),
 	onLeave: () -> (),
 	onStar: (index: number) -> (), -- a star just landed (for sound)
+	onBest: (() -> ())?, -- the "new best" ribbon has just appeared
 }
 
 export type View = {
@@ -360,6 +361,9 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 				return
 			end
 			view.ribbon.Visible = true
+			if view.callbacks.onBest then
+				view.callbacks.onBest()
+			end
 			Sticker.pop(view.ribbon, 1.8)
 		end
 	end)

@@ -282,8 +282,11 @@ local function refreshAll()
 	end
 	local before = mine
 	mine = found
+	if found and found.state == "launching" and not (before and before.state == "launching") then
+		Audio.play("launch", 0.02) -- off to the kitchen
+	end
 	if (before == nil) ~= (found == nil) then
-		Audio.play(if found then "plate_add" else "place", 0.05)
+		Audio.play(if found then "queue_join" else "queue_leave", 0.03)
 	end
 	refreshPanel()
 	Plaza.QueueChanged:Fire()
@@ -322,6 +325,7 @@ local function toggleLock()
 	local queue = mine
 	if queue and Plaza.leading() and queue.state ~= "launching" then
 		Net.fire("QueueLock", not queue.friendsOnly)
+		Audio.play("ui_toggle", 0.04)
 	end
 end
 

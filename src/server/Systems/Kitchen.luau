@@ -22,6 +22,9 @@ local Chefs = require(script.Parent.Chefs)
 
 local Kitchen = {}
 
+-- Fired when a chef presses a button at a gadget: the chef, the station, which gadget.
+Kitchen.GadgetPressed = Signal.new() :: Signal.Signal<Player, number, string>
+
 -- Fired when a plated dish is handed over at the pass.
 Kitchen.Served = Signal.new() :: Signal.Signal<Player?, number, { string }>
 
@@ -252,6 +255,23 @@ function Kitchen.setChefSpeed(userId: number, multiplier: number)
 	end
 end
 
+-- Gadgets: what the Sparkle Spray would clean, and cleaning it.
+function Kitchen.dirtyPlates(): number
+	local loaded = current
+	return if loaded then loaded.sim:dirtyPlates() else 0
+end
+
+function Kitchen.cleanPlates(): number
+	local loaded = current
+	return if loaded and active then loaded.sim:cleanPlates() else 0
+end
+
+-- The model of a station in the kitchen that is loaded, for whoever decorates it.
+function Kitchen.stationModel(stationId: number): Model?
+	local loaded = current
+	return if loaded then loaded.built.stations[stationId] else nil
+end
+
 function Kitchen.unload()
 	local loaded = current
 	if not loaded then
@@ -348,16 +368,27 @@ local function validStation(player: Player, stationId: unknown): (Loaded?, numbe
 end
 
 function Kitchen.init()
+	-- Either button works a gadget; what it does is up to whoever listens (Gadgets).
+	local function press(player: Player, loaded: Loaded, id: number): boolean
+		local station = loaded.sim:getStation(id)
+		if station and station.kind == "gadget" then
+			loaded.sim:stopUse(player.UserId)
+			Kitchen.GadgetPressed:Fire(player, id, station.ingredient)
+			return true
+		end
+		return false
+	end
+
 	Net.handle("Grab", 10, 6, function(player, stationId)
 		local loaded, id = validStation(player, stationId)
-		if loaded then
+		if loaded and not press(player, loaded, id) then
 			loaded.sim:grab(player.UserId, id)
 		end
 	end)
 
 	Net.handle("Use", 10, 6, function(player, stationId)
 		local loaded, id = validStation(player, stationId)
-		if loaded then
+		if loaded and not press(player, loaded, id) then
 			loaded.sim:use(player.UserId, id)
 		end
 	end)

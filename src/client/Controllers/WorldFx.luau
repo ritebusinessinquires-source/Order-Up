@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Gadgets = require(Shared.Gadgets)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Palette = require(Shared.Palette)
@@ -23,6 +24,7 @@ local State = require(script.Parent.Parent.State)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
+local Shop = require(script.Parent.Shop)
 local Twist = require(script.Parent.Twist)
 local World = require(script.Parent.World)
 
@@ -38,6 +40,9 @@ type StationFx = {
 	badge: ImageLabel?,
 	label: BillboardGui?,
 	labelIcon: ImageLabel?,
+	tagBack: Frame?, -- gadgets: the little tag that says whether you can use it
+	tagText: TextLabel?,
+	tagState: string,
 	knifeHome: CFrame?,
 	lastTick: number,
 	connections: { RBXScriptConnection },
@@ -164,10 +169,15 @@ local function progressOf(model: Model): number
 	return math.clamp(attrNumber(model, "Prog") + attrNumber(model, "Rate") * elapsed, 0, 1)
 end
 
+local CHOPS = { "chop", "chop2", "chop3" }
+
 local function refreshLoops()
-	local sizzle, boil = 0, 0
+	local sizzle, boil, fire = 0, 0, 0
 	for _, fx in stationFx do
 		local mode = modeOf(fx.station.model)
+		if mode == "fire" then
+			fire += 1
+		end
 		if mode == "cook" or mode == "ready" then
 			if fx.station.kind == "grill" then
 				sizzle += 1
@@ -178,6 +188,7 @@ local function refreshLoops()
 	end
 	Audio.loop("sizzle", sizzle)
 	Audio.loop("boil", boil)
+	Audio.loop("fire_loop", if World.active() then fire else 0)
 end
 
 local function restKnife(fx: StationFx)
@@ -216,7 +227,7 @@ local function updateStation(fx: StationFx, now: number): boolean
 		local working = attrNumber(model, "Rate") > 0
 		if working and now - fx.lastTick > (if mode == "chop" then 0.24 else 0.5) then
 			fx.lastTick = now
-			Audio.play(if mode == "chop" then "chop" else "wash", 0.12)
+			Audio.play(if mode == "chop" then CHOPS[math.random(#CHOPS)] else "wash", 0.12)
 		end
 		if mode == "chop" then
 			local knife = model:FindFirstChild("Knife")
@@ -263,10 +274,51 @@ local function updateStation(fx: StationFx, now: number): boolean
 		fill.Size = UDim2.fromScale(1 - progress, 1)
 		if attrNumber(model, "Rate") > 0 and now - fx.lastTick > 0.3 then
 			fx.lastTick = now
-			Audio.play("wash", 0.2)
+			Audio.play("spray", 0.1)
 		end
 	end
 	return mode == "fire"
+end
+
+-- A gadget's tag: a padlock until you own it, then how many charges you have, how long
+-- it is resting for, or how long its effect has left.
+local GADGET_ICONS: { [string]: string } =
+	{ cat = "cat", bell = "bell", spray = "spray", chicken = "chicken" }
+
+local function refreshGadget(fx: StationFx, now: number)
+	local gadget = Gadgets.get(fx.station.ingredient)
+	local icon, text, back = fx.labelIcon, fx.tagText, fx.tagBack
+	if not gadget or not icon or not text or not back then
+		return
+	end
+	local model = fx.station.model
+	local activeFor = attrNumber(model, "ActiveUntil") - now
+	local restFor = attrNumber(model, "ReadyAt") - now
+	local owned = Input.owns(gadget)
+	local state, picture, label, color =
+		"ready", GADGET_ICONS[gadget.id] or "sparkle", "GO", UI.paper
+	if activeFor > 0 then
+		state, label, color = "active", string.format("%ds", math.ceil(activeFor)), UI.sun
+	elseif restFor > 0 then
+		state, picture, label = "rest", "clock", string.format("%ds", math.ceil(restFor))
+	elseif not owned then
+		state, picture, label = "lock", "lock", if gadget.pass then "PASS" else "x0"
+	elseif gadget.charge then
+		label = "x" .. tostring(State.boosts()[gadget.charge] or 0)
+	end
+	if text.Text ~= label then
+		text.Text = label
+	end
+	if state ~= fx.tagState then
+		local before = fx.tagState
+		fx.tagState = state
+		Sticker.setIcon(icon, picture)
+		back.BackgroundColor3 = color
+		if before == "rest" and state == "ready" and World.active() then
+			Audio.play("ready", 0.03) -- rested: yours to use again
+			Sticker.pop(icon, 1.3)
+		end
+	end
 end
 
 local function addStation(station: World.Station)
@@ -287,6 +339,9 @@ local function addStation(station: World.Station)
 		badge = nil,
 		label = nil,
 		labelIcon = nil,
+		tagBack = nil,
+		tagText = nil,
+		tagState = "",
 		knifeHome = nil,
 		lastTick = 0,
 		connections = {},
@@ -310,6 +365,36 @@ local function addStation(station: World.Station)
 		})
 		gui.Enabled = not labelsHidden
 		fx.label = gui
+	end
+
+	if station.kind == "gadget" then
+		local gui = billboard("Gadget", anchor, 2.7, 1.05, 3.5)
+		local back = Sticker.frame(gui, { name = "Back", color = UI.paper })
+		scaleCorner(back, 0.5)
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2.5
+		stroke.Color = UI.ink
+		stroke.Parent = back
+		fx.labelIcon = Sticker.icon(back, "lock", {
+			name = "Icon",
+			size = UDim2.fromScale(0.34, 0.86),
+			position = UDim2.fromScale(0.05, 0.5),
+			anchor = Vector2.new(0, 0.5),
+		})
+		local text = Sticker.text(back, {
+			name = "Text",
+			text = "",
+			size = UDim2.fromScale(0.52, 0.7),
+			position = UDim2.fromScale(0.42, 0.15),
+			textColor = UI.ink,
+			font = Sticker.TITLE,
+		})
+		text.TextScaled = true
+		gui.Enabled = not labelsHidden
+		fx.label = gui
+		fx.tagBack = back
+		fx.tagText = text
+		refreshGadget(fx, State.now())
 	end
 
 	table.insert(
@@ -679,24 +764,131 @@ local SOUNDS: { [string]: string } = {
 	grab = "grab",
 	place = "place",
 	plate_add = "plate_add",
-	plate_back = "place",
+	plate_back = "plate_back",
 	trash = "trash",
 	cook_done = "cook_done",
 	burn_warn = "burn_warn",
 	burnt = "burnt",
-	fire = "burnt",
-	fire_out = "wash_done",
+	fire = "fire_start",
+	fire_out = "fire_out",
 	chop_done = "chop_done",
 	wash_done = "wash_done",
 	serve = "serve",
 	wrong = "wrong",
 	order_new = "order_new",
 	order_expire = "order_expire",
-	portal = "wash_done",
-	shuffle = "chop_done",
-	slide = "place",
-	boost = "streak",
+	portal = "portal",
+	shuffle = "shuffle",
+	slide = "slide",
+	boost = "boost",
+	gadget_cat = "meow",
+	gadget_bell = "dinner_bell",
+	gadget_spray = "sparkle_spray",
+	gadget_chicken = "chicken",
 }
+
+-- What a gadget says when it goes off, and when it will not.
+local GADGET_USED: { [string]: { string } } = {
+	gadget_cat = { "Lucky!", "Double tips for 20 seconds" },
+	gadget_bell = { "Ding ding!", "+12s on every ticket" },
+	gadget_spray = { "Sparkling!", "Every dirty plate is clean" },
+	gadget_chicken = { "BAWK!", "Controls flipped" },
+}
+local GADGET_REFUSED: { [string]: string } = {
+	gadget_wait = "Still resting",
+	gadget_idle = "Works during a round",
+	gadget_fail = "Didn't work - try again",
+}
+local GADGET_NOTHING: { [string]: string } = {
+	spray = "No dirty plates to clean",
+	bell = "Nobody has been kept waiting",
+}
+
+-- A sound for picking something up that suits where it came from.
+local function grabSound(station: World.Station?): string
+	local kind = station and station.kind
+	if kind == "crate" then
+		return "crate"
+	elseif kind == "return" then
+		return "plate_stack"
+	elseif kind == "rack" or kind == "sink" then
+		return "plate_pick"
+	end
+	return "grab"
+end
+
+local function placeSound(station: World.Station?): string
+	local kind = station and station.kind
+	if kind == "grill" then
+		return "sear"
+	elseif kind == "pot" then
+		return "plop"
+	elseif kind == "sink" or kind == "return" then
+		return "plate_stack"
+	end
+	return "place"
+end
+
+-- A gadget went off, or would not: say so over it.
+local function onGadgetFx(name: string, station: World.Station?, mine: boolean): boolean
+	local used = GADGET_USED[name]
+	if used then
+		if station then
+			local gadget = Gadgets.get(station.ingredient)
+			popup(station.pos, used[1], used[2], if gadget then gadget.color else UI.sun)
+			emit("Sparkle", station.pos + Vector3.new(0, 1.2, 0), 24)
+		end
+		if name == "gadget_spray" then
+			for _, fx in stationFx do
+				local kind = fx.station.kind
+				if kind == "sink" or kind == "rack" or kind == "return" then
+					emit("Sparkle", fx.station.pos + Vector3.new(0, 1, 0), 14)
+				end
+			end
+		elseif name == "gadget_chicken" then
+			-- the attribute that flips the controls arrives beside this event
+			task.delay(0.25, function()
+				if Twist.flipped() then
+					Audio.play("dizzy", 0.04)
+					local root = Local.root()
+					if root then
+						popup(root.Position, "Whoa!", "Your controls are flipped", UI.tomato)
+					end
+				end
+			end)
+		end
+		return true
+	end
+	if string.sub(name, 1, 7) ~= "gadget_" then
+		return false
+	end
+	if not mine or not station then
+		return true
+	end
+	local gadget = Gadgets.get(station.ingredient)
+	if name == "gadget_lock" and gadget then
+		-- not theirs yet: say what it needs, and offer it
+		Audio.play("locked", 0.04)
+		popup(
+			station.pos,
+			gadget.name,
+			if gadget.pass then "Needs the game pass" else "Out of charges",
+			UI.white
+		)
+		if gadget.pass then
+			Shop.offer("pass", gadget.pass)
+		elseif gadget.product then
+			Shop.offer("product", gadget.product)
+		end
+	elseif name == "gadget_none" and gadget then
+		Audio.play("wrong", 0.1)
+		popup(station.pos, GADGET_NOTHING[gadget.id] or "Nothing to do", nil, UI.white)
+	elseif GADGET_REFUSED[name] then
+		Audio.play("wrong", 0.1)
+		popup(station.pos, GADGET_REFUSED[name], nil, UI.white)
+	end
+	return true
+end
 
 local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 	if typeof(name) ~= "string" then
@@ -722,7 +914,19 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 		end
 		return
 	end
+	if onGadgetFx(name, station, mine) then
+		local jingle = SOUNDS[name]
+		if jingle then
+			Audio.play(jingle, 0.03)
+		end
+		return
+	end
 	local sound = SOUNDS[name]
+	if name == "grab" then
+		sound = grabSound(station)
+	elseif name == "place" then
+		sound = placeSound(station)
+	end
 	if name == "burnt" then
 		lastBurnt = os.clock()
 	elseif name == "fire" and os.clock() - lastBurnt < 0.2 then
@@ -779,7 +983,9 @@ local function onScore(payload: unknown)
 		end
 		popup(station.pos, "+" .. tostring(view.delta), tip, UI.sun)
 		if view.multiplier > 1 then
-			Audio.play("streak")
+			Audio.play("tip", 0.03)
+		elseif view.tip > 0 then
+			Audio.play("coin", 0.06)
 		end
 	elseif view.reason == "wrong" then
 		popup(station.pos, "Not on the menu!", nil, UI.tomato)
@@ -887,6 +1093,26 @@ function WorldFx.start()
 		addItem(instance)
 	end
 
+	-- A kitchen's twist announces each change: shutters, lights, the bridge, the belt.
+	local lastTwist = ""
+	World.TwistChanged:Connect(function()
+		local published = World.twist()
+		local key = published.kind .. tostring(published.phase)
+		local sameKitchen = string.sub(lastTwist, 1, #published.kind) == published.kind
+		local changed = key ~= lastTwist and sameKitchen and lastTwist ~= ""
+		lastTwist = key
+		if not changed or not World.active() then
+			return
+		end
+		if published.kind == "blackout" then
+			Audio.play(if Twist.state().dark then "lights_off" else "lights_on", 0.02)
+		elseif published.kind == "bridge" then
+			Audio.play("bridge", 0.04)
+		elseif published.kind == "windows" or published.kind == "reverse" then
+			Audio.play("window", 0.04)
+		end
+	end)
+
 	local sinceRefresh = 0
 	Local.Frame:Connect(function(dt: number)
 		local now = State.now()
@@ -926,6 +1152,11 @@ function WorldFx.start()
 		if sinceRefresh > 0.15 then
 			sinceRefresh = 0
 			refreshPrompt()
+			for _, fx in stationFx do
+				if fx.tagText then
+					refreshGadget(fx, now)
+				end
+			end
 		end
 	end)
 end

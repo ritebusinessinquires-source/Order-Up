@@ -75,6 +75,12 @@ function Twist.status(): Status?
 	}
 end
 
+-- Are this chef's controls back to front (the Rubber Chicken)?
+function Twist.flipped(): boolean
+	local untilTime = Local.attributes():GetAttribute("FlippedUntil")
+	return typeof(untilTime) == "number" and untilTime > State.now()
+end
+
 -- Radians to roll the camera by so the picture leans with the deck.
 function Twist.roll(): number
 	return roll
@@ -134,7 +140,8 @@ function Twist.start()
 	-- the stick maps straight onto the floor: right is +X, down the screen is +Z.
 	RunService:BindToRenderStep("OrderUpFooting", Enum.RenderPriority.Input.Value + 1, function(dt)
 		local kind = Twist.kind()
-		if not World.active() or (kind ~= "ice" and kind ~= "tilt") then
+		local flipped = Twist.flipped()
+		if not World.active() or (kind ~= "ice" and kind ~= "tilt" and not flipped) then
 			feet = Vector3.zero
 			return
 		end
@@ -155,7 +162,10 @@ function Twist.start()
 		if stick.Magnitude > 1 then
 			stick = stick.Unit
 		end
-		local move = Twist.steer(stick, kind, Twist.state(), dt)
+		if flipped then
+			stick = -stick -- somebody squeezed the rubber chicken
+		end
+		local move = Twist.steer(stick, kind, Twist.state(), dt) or (if flipped then stick else nil)
 		if move then
 			player:Move(move, false)
 		end

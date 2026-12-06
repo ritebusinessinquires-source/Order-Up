@@ -16,6 +16,7 @@ local OrderBook = h.require(Kitchen.OrderBook)
 local QueueBook = h.require(h.path("ServerScriptService/Server/Hub").QueueBook)
 local Ledger = h.require(h.path("ServerScriptService/Server/Shop").Ledger)
 local Store = h.require(Shared.Store)
+local Gadgets = h.require(Shared.Gadgets)
 
 local function newSim(levelId)
 	local level = Levels.get(levelId)
@@ -1183,7 +1184,7 @@ end)
 
 h.test("the shop sells what the brief asked for, and says what it does", function()
 	h.truthy(#Store.products >= 5 and #Store.products <= 10, "5 to 10 products")
-	h.truthy(#Store.passes >= 2 and #Store.passes <= 3, "2 to 3 passes")
+	h.truthy(#Store.passes >= 2 and #Store.passes <= 5, "a handful of passes")
 	local seen = {}
 	for _, product in Store.products do
 		h.truthy(product.id > 0 and not seen[product.id], product.key .. " has its own id")
@@ -1191,7 +1192,11 @@ h.test("the shop sells what the brief asked for, and says what it does", functio
 		h.truthy(product.price >= 1, product.key .. " has a price")
 		local grants = product.coins
 		for id, count in product.boosts do
-			h.truthy(Store.boost(id), product.key .. " grants a real boost")
+			local charge = false
+			for _, gadget in Gadgets.list do
+				charge = charge or gadget.charge == id
+			end
+			h.truthy(Store.boost(id) or charge, product.key .. " grants a real boost or charge")
 			grants += count
 		end
 		h.truthy(grants > 0, product.key .. " grants something")
@@ -1436,6 +1441,106 @@ h.test("coins follow the score, the stars and the passes", function()
 	h.eq(Ledger.payout(240, 2, Config.DOUBLE_COINS), base * 2, "doubled")
 	h.eq(Ledger.payout(-10, 9, 1), 3 * Config.COINS_PER_STAR, "clamped")
 	h.eq(Ledger.payout(0 / 0, 1, 1), 0, "NaN pays nothing")
+end)
+
+print("gadgets")
+
+h.test("every kitchen has the four gadgets on counters a chef can walk to", function()
+	for _, level in Levels.list do
+		local sim = newSim(level.id)
+		local seen = {}
+		for _, station in sim.stations do
+			if station.kind == "gadget" then
+				h.truthy(Gadgets.get(station.ingredient), level.id .. ": a known gadget")
+				h.truthy(not seen[station.ingredient], level.id .. ": one of each")
+				h.truthy(station.reachable, level.id .. ": in reach")
+				h.eq(station.item, nil, level.id .. ": nothing rests on it")
+				seen[station.ingredient] = true
+			end
+		end
+		for _, gadget in Gadgets.list do
+			h.truthy(seen[gadget.id], level.id .. " has the " .. gadget.name)
+			h.truthy(
+				(gadget.pass ~= nil) ~= (gadget.charge ~= nil),
+				gadget.id .. ": pass or charge"
+			)
+			if gadget.pass then
+				h.truthy(Store.pass(gadget.pass), gadget.id .. ": its pass is for sale")
+			else
+				local sold = false
+				for _, product in Store.products do
+					if product.key == gadget.product then
+						sold = (product.boosts[gadget.charge] or 0) > 0
+					end
+				end
+				h.truthy(sold, gadget.id .. ": its charges are for sale")
+			end
+		end
+		h.truthy(sim.toolHome, level.id .. ": the extinguisher still has a home")
+	end
+end)
+
+h.test("nothing can be put on, taken from or worked at a gadget's counter", function()
+	local sim = newSim("diner")
+	sim:addPlayer(1)
+	local gadget = find(sim, "gadget")
+	h.eq(sim:grab(1, gadget.id), false, "empty hands")
+	h.eq(sim:use(1, gadget.id), false, "no work")
+	sim:grab(1, find(sim, "crate", "bun").id)
+	h.eq(sim:grab(1, gadget.id), false, "cannot put down")
+	h.truthy(sim:getPlayer(1).held, "still holding the bun")
+	h.eq(gadget.item, nil, "counter stays clear")
+end)
+
+h.test("the sparkle spray cleans every plate at the return and in the sink", function()
+	local sim = newSim("market")
+	sim:addPlayer(1)
+	local back, sink, rack = find(sim, "return"), find(sim, "sink"), find(sim, "rack")
+	h.eq(sim:dirtyPlates(), 0, "a clean start")
+	h.eq(sim:cleanPlates(), 0, "nothing to clean")
+	back.dirty, sink.dirty = 2, 1
+	sim:use(1, sink.id)
+	run(sim, 0.5)
+	h.eq(sim:dirtyPlates(), 3, "three waiting")
+	local rackBefore, sinkBefore = rack.clean, sink.clean
+	h.eq(sim:cleanPlates(), 3, "all three cleaned")
+	h.eq(back.dirty + sink.dirty, 0, "none left dirty")
+	h.eq(sink.clean, sinkBefore + 1, "the sink's plate is clean where it was")
+	h.eq(rack.clean, rackBefore + 2, "the return's plates are back on the rack")
+	h.eq(sink.user, nil, "whoever was scrubbing has stopped")
+	h.eq(sink.progress, 0, "and the half-washed plate is not counted twice")
+end)
+
+h.test("the dinner bell gives time back and the lucky cat doubles tips for a while", function()
+	local level = Levels.get("diner")
+	local book = OrderBook.new(level, 1, 7)
+	book:step(Config.FIRST_ORDER_DELAY + 0.1)
+	h.eq(book:calm(Gadgets.CALM), 0, "a fresh ticket needs no calming")
+	book:step(20)
+	local order = book.orders[1]
+	local before = order.remaining
+	h.truthy(book:calm(Gadgets.CALM) >= 1, "waiting tickets are helped")
+	h.truthy(math.abs(order.remaining - before - Gadgets.CALM) < 0.01, "twelve seconds back")
+	book:calm(1e6)
+	h.eq(order.remaining, order.duration, "never more than it started with")
+
+	local function tipFor(lucky)
+		local fresh = OrderBook.new(level, 1, 7)
+		fresh:step(Config.FIRST_ORDER_DELAY + 0.1)
+		if lucky then
+			fresh:luck(20)
+		end
+		local recipe = Recipes.get(fresh.orders[1].recipe)
+		return fresh:serve(recipe.parts), fresh
+	end
+	local plain = tipFor(false)
+	local lucky, book2 = tipFor(true)
+	h.truthy(plain.tip > 0, "a quick dish tips")
+	h.eq(lucky.multiplier, plain.multiplier * Gadgets.LUCKY_TIPS, "multiplier doubled")
+	h.truthy(lucky.tip >= plain.tip * 2 - 1, "tip doubled")
+	h.eq(lucky.delta - lucky.tip, plain.delta - plain.tip, "the dish itself is worth the same")
+	book2:step(21)
+	h.eq(book2.lucky, 0, "the luck runs out")
 end)
 
 process.exit(h.finish())

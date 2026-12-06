@@ -539,6 +539,80 @@ function sparkle() {
 	return sparkleAt(56, 68, 46, "#FFE566") + fillp("M56,46C58,60 62,64 78,68C62,72 58,76 56,90C54,76 50,72 34,68C50,64 54,60 56,46Z", "#FFFFFF") + sparkleAt(102, 28, 16, "#FFFFFF");
 }
 
+// ------------------------------------------------------------ gadgets
+
+function spray() {
+	const C = "#35C6D6", CS = "#1E97AD", CH = "#A9F0F4";
+	const body = "M18,80C18,66 32,64 36,54H62C66,64 80,66 80,80V102Q80,116 66,116H32Q18,116 18,102Z";
+	return (
+		oline("M60,42C70,44 81,47 85,58", P.gold, 6) +
+		obj(rrect(70, 20, 19, 15, 4), P.darkS, fillp(rrect(68, 18, 19, 11, 4), P.dark)) +
+		obj(rrect(37, 38, 24, 20, 4), P.steelS, fillp(rrect(33, 36, 20, 24, 4), P.steel)) +
+		obj(body, CS, fillp(body, C, 'transform="translate(-6 -5)"') + fillp(rrect(27, 76, 38, 27, 8), "#FFFFFF") + fillp(star(46, 89.5, 10, 4.5, 4), P.gold, `stroke="${P.gold}" stroke-width="3" stroke-linejoin="round"`) + line("M27,84C27,74 34,70 39,66", CH, 5)) +
+		obj("M22,30Q22,14 38,14H62Q76,14 76,28V38Q76,42 72,42H26Q22,42 22,38Z", P.redS, fillp("M16,26Q16,10 32,10H56Q70,10 70,24V32Q70,36 66,36H16Z", P.red) + line("M32,24Q33,20 38,20H50", P.redH, 4.5)) +
+		bubble(106, 28, 10) + bubble(113, 9, 5) + sparkleAt(108, 62, 11, "#FFFFFF")
+	);
+}
+
+function cat() {
+	const PINK = "#FF8FA3";
+	const lower = [
+		{ d: ell(54, 90, 32, 25) },
+		{ d: rrect(0, 0, 23, 60, 11.5), t: "translate(89 22) rotate(8)" },
+		{ d: ell(37, 109, 14, 8) },
+		{ d: ell(71, 109, 14, 8) },
+	];
+	const head = [
+		{ d: ell(52, 44, 35, 28) },
+		{ d: "M19,40L22,9L48,20Z" },
+		{ d: "M85,40L82,9L56,20Z" },
+	];
+	const collar = "M22,71Q52,86 84,70";
+	return (
+		union(
+			lower,
+			P.gold,
+			fillp("M72,60H130V130H40Z", P.goldS, 'opacity="0.8"') + fillp(rrect(0, 0, 9, 60, 4), P.goldS, 'transform="translate(103 22) rotate(8)" opacity="0.8"') +
+				elli(53, 96, 17, 14, P.cream) + line("M37,104v6M71,104v6", P.goldS, 3) +
+				elli(98, 36, 6, 7, PINK, 8) + line("M93,25v5M99,24v5", P.goldS, 3) +
+				line(collar, INK, 16) + line(collar, P.red, 8),
+		) +
+		union(
+			head,
+			P.gold,
+			fillp("M70,0H130V80H58Z", P.goldS, 'opacity="0.7"') +
+				fillp("M26,34L27,17L41,23Z", P.red, `stroke="${P.red}" stroke-width="3" stroke-linejoin="round"`) + fillp("M78,34L77,17L63,23Z", P.red, `stroke="${P.red}" stroke-width="3" stroke-linejoin="round"`) +
+				elli(30, 54, 6, 4, PINK, 0, 'opacity="0.85"') + elli(74, 54, 6, 4, PINK, 0, 'opacity="0.85"') +
+				line("M26,36C29,28 36,24 44,23", "#FFFFFF", 4, 'opacity="0.7"'),
+		) +
+		line("M32,47q7,-9 14,0M58,47q7,-9 14,0", INK, 4.5) +
+		elli(52, 53, 3.6, 2.6, INK) + line("M45,57q3.5,5 7,0q3.5,5 7,0", INK, 3.5) +
+		obj(ell(52, 80, 9), P.goldS, circ(50.5, 78.5, 9, P.goldH) + line("M47,80h10", P.goldS, 3), { w: 4.5 })
+	);
+}
+
+function chicken() {
+	const Y = "#FFE04A", YS = "#F0AE1E", YH = "#FFF6B0";
+	const parts = [
+		{ d: ell(0, -36, 17, 16) },
+		{ d: rrect(-9, -40, 18, 42, 9) },
+		{ d: ell(0, 14, 23, 24) },
+		{ d: rrect(-14, 30, 8, 19, 4), t: "rotate(8 -10 30)" },
+		{ d: rrect(6, 30, 8, 19, 4), t: "rotate(-8 10 30)" },
+	];
+	const comb = [{ d: ell(-10, -52, 7) }, { d: ell(0, -58, 8) }, { d: ell(10, -52, 7) }];
+	const foot = (x, rot) => g(`translate(${x} 49) rotate(${rot})`, obj("M0,-5L11,6Q12,10 7,10H-7Q-12,10 -11,6Z", P.pep, fillp("M3,-6H14V12H5Z", P.pepS), { w: 5 }));
+	return g(
+		"translate(60 63) rotate(38)",
+		union(comb, P.red, fillp("M3,-70H20V-40H3Z", P.redS)) +
+			foot(-13, 12) + foot(13, -12) +
+			union(parts, Y, fillp("M5,-70H40V70H5Z", YS, 'opacity="0.85"') + line("M-8,-22V-6", YH, 4.5) + line("M-14,6C-15,12 -13,19 -10,23", YH, 4.5) + line("M3,8q11,8 3,19", YS, 4)) +
+			obj("M10,-26C18,-27 21,-19 18,-13C15,-8 9,-11 9,-18Z", P.redS, fillp("M8,-28C16,-29 19,-21 16,-15C13,-10 7,-13 7,-20Z", P.red), { w: 5 }) +
+			soft("M15,-33L31,-27L15,-25Z", P.pepS, "", 4) + soft("M15,-44L38,-37L15,-33Z", P.pep, line("M17,-41L28,-38", P.pepH, 2.5), 4) +
+			obj(ell(2, -41, 8.5), "#FFFFFF", circ(4.5, -40, 3.6, INK), { w: 4.5 }),
+	);
+}
+
 // ------------------------------------------------------------ registry
 
 export const ICONS = {
@@ -550,8 +624,9 @@ export const ICONS = {
 	dish_taco_street: () => taco(["steak"]), dish_taco_fiesta: () => taco(["steak", "pepper"]), dish_taco_melt: () => taco(["cheese", "pepper"]), dish_taco_supreme: () => taco(["steak", "cheese", "tomato"]),
 	plate_clean: () => plateTop(false), plate_dirty: () => plateTop(true), bowl_clean: () => bowl34(sparkleAt(100, 26, 15)), bowl_dirty: () => bowl34("", true),
 	coin, flame, clock, star_full: () => starIcon(true), star_empty: () => starIcon(false), bell, knife, pan,
-	pot, hand, dash, bubbles, trash, warning, check, cross,
-	music_on: () => music(true), music_off: () => music(false), chef_hat: chefHat, arrow_right: arrowRight, lock, players, trophy, sparkle,
+	pot, hand, spray, bubbles, trash, warning, check, cross,
+	music_on: () => music(true), music_off: () => music(false), chef_hat: chefHat, arrow_right: arrowRight, lock, cat, chicken, sparkle,
+	dash, players, trophy,
 };
 
 export const GRID = [
@@ -561,6 +636,6 @@ export const GRID = [
 	["dish_burger_plain", "dish_burger_garden", "dish_burger_works", "dish_salad", "dish_bowl_classic", "dish_bowl_forest", "dish_bowl_sunrise", "dish_bowl_loaded"],
 	["dish_taco_street", "dish_taco_fiesta", "dish_taco_melt", "dish_taco_supreme", "plate_clean", "plate_dirty", "bowl_clean", "bowl_dirty"],
 	["coin", "flame", "clock", "star_full", "star_empty", "bell", "knife", "pan"],
-	["pot", "hand", "dash", "bubbles", "trash", "warning", "check", "cross"],
-	["music_on", "music_off", "chef_hat", "arrow_right", "lock", "players", "trophy", "sparkle"],
+	["pot", "hand", "spray", "bubbles", "trash", "warning", "check", "cross"],
+	["music_on", "music_off", "chef_hat", "arrow_right", "lock", "cat", "chicken", "sparkle"],
 ];

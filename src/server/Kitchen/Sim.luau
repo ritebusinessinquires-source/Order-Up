@@ -705,6 +705,10 @@ function Sim.grab(self: Sim, playerId: number, stationId: number): boolean
 		return deny(self, station, player)
 	end
 
+	if kind == "gadget" then
+		return deny(self, station, player) -- nothing goes on a gadget's counter
+	end
+
 	if kind == "crate" then
 		if not held then
 			give(self, newItem(self, "ingredient", station.ingredient), playerHolder(player), true)
@@ -958,6 +962,45 @@ local function stepSink(self: Sim, station: Station, dt: number)
 		end
 		self.listener.stationChanged(station)
 	end
+end
+
+-- Gadgets ----------------------------------------------------------------------
+
+-- Dirty plates waiting at the return and in the sink (not ones being carried about).
+function Sim.dirtyPlates(self: Sim): number
+	local count = 0
+	for _, station in self.stations do
+		if station.kind == "return" or station.kind == "sink" then
+			count += station.dirty
+		end
+	end
+	return count
+end
+
+-- Sparkle Spray: every one of those plates is clean. The sink's are ready to pick up
+-- where they are; the return's go back on the rack. Returns how many were cleaned.
+function Sim.cleanPlates(self: Sim): number
+	local rack = self.rackId and self.stations[self.rackId]
+	local cleaned = 0
+	for _, station in self.stations do
+		if
+			station.dirty > 0 and (station.kind == "sink" or (station.kind == "return" and rack))
+		then
+			local home = if station.kind == "sink" then station else rack :: Station
+			if station.user then
+				self:stopUse(station.user)
+			end
+			cleaned += station.dirty
+			home.clean += station.dirty
+			station.dirty = 0
+			station.progress = 0
+			self.listener.stationChanged(station)
+			if home ~= station then
+				self.listener.stationChanged(home)
+			end
+		end
+	end
+	return cleaned
 end
 
 -- Prep speed -----------------------------------------------------------------

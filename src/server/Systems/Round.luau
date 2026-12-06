@@ -123,6 +123,9 @@ end
 
 local function setPhase(nextPhase: Types.Phase)
 	phase = nextPhase
+	if stateFolder then
+		stateFolder:SetAttribute("LuckyUntil", 0)
+	end
 	phaseStarted = now()
 end
 
@@ -344,6 +347,48 @@ local function step(dt: number)
 	if phase ~= "lobby" and Chefs.count() == 0 and not allowEmpty then
 		toLobby()
 	end
+end
+
+-- Gadgets ----------------------------------------------------------------------------
+
+function Round.playing(): boolean
+	return phase == "playing" and book ~= nil
+end
+
+-- Tickets on the rail that have lost some of their time.
+function Round.waiting(): number
+	local open = book
+	local count = 0
+	if phase == "playing" and open then
+		for _, order in open.orders do
+			if order.remaining < order.duration then
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+-- The Dinner Bell. Returns false if there is no round to ring it in.
+function Round.calm(seconds: number): boolean
+	local open = book
+	if phase ~= "playing" or not open then
+		return false
+	end
+	open:calm(seconds)
+	publishOrders()
+	return true
+end
+
+-- The Lucky Cat. Returns false if there is no round for it to bring luck to.
+function Round.luck(seconds: number): boolean
+	local open = book
+	if phase ~= "playing" or not open then
+		return false
+	end
+	open:luck(seconds)
+	stateFolder:SetAttribute("LuckyUntil", now() + open.lucky)
+	return true
 end
 
 function Round.init()

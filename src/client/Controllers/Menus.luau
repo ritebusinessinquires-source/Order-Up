@@ -23,6 +23,8 @@ local Shop = require(script.Parent.Shop)
 
 local Menus = {}
 
+local paidOut = 0 -- coins the results card already shows
+
 local lobby: LobbyView.View? = nil
 local results: ResultsView.View? = nil
 local shownResults: string? = nil
@@ -97,6 +99,7 @@ local function toggleBoost(boostId: string)
 		return
 	end
 	Net.fire("Arm", boostId, not State.armed()[boostId])
+	Audio.play("ui_toggle", 0.04)
 end
 
 local function refreshLobby()
@@ -180,6 +183,9 @@ function Menus.init()
 		onStar = function()
 			Audio.play("star", 0)
 		end,
+		onBest = function()
+			Audio.play("new_best", 0)
+		end,
 	})
 	results = resultsView
 
@@ -207,6 +213,10 @@ function Menus.init()
 		refreshLobby()
 		local resultsNow = results
 		if resultsNow and resultsNow.shown then
+			if State.earned() > paidOut then
+				Audio.play("coin", 0.05) -- the round's takings land on the card
+			end
+			paidOut = State.earned()
 			ResultsView.setCoins(resultsNow, State.earned())
 		end
 	end)

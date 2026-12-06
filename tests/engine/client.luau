@@ -52,7 +52,7 @@ local SceneDump = require(ServerStorage.Dev.SceneDump)
 -- Server ---------------------------------------------------------------------------------
 Net.setup()
 local systems = {}
-local ORDER = { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Party", "Round", "Hub" }
+local ORDER = { "Chefs", "Data", "Wallet", "Kitchen", "Shop", "Party", "Round", "Gadgets", "Hub" }
 for _, name in ORDER do
 	systems[name] = require(Server.Systems[name])
 end
@@ -62,7 +62,9 @@ end
 systems.Wallet._debug().useMemory() -- nothing here touches a real wallet
 systems.Round._debug().setAllowEmpty(true)
 for _, name in ORDER do
-	task.spawn(systems[name].start)
+	if systems[name].start then
+		task.spawn(systems[name].start)
+	end
 end
 task.wait(0.3)
 local Round, Kitchen, Hub = systems.Round, systems.Kitchen, systems.Hub
@@ -1138,6 +1140,116 @@ do
 	check("the flag goes with the fire", not toolFlag())
 	check("put the extinguisher back", grab(home, "extinguisher home"))
 	table.insert(out.steps, "stacks and fire ok")
+end
+
+-- 4c. The gadgets on the spare counters ------------------------------------------------------
+do
+	local Catalog = require(Shared.Gadgets)
+	local ClientShop = require(Client.Controllers.Shop)
+	local shopDebug = systems.Shop._debug()
+	local press = systems.Gadgets._debug().press
+	local world = fakeGui.OrderUpWorld
+	local function tagOf(station)
+		for _, gui in world:GetChildren() do
+			local adornee = gui:IsA("BillboardGui") and gui.Name == "Gadget" and gui.Adornee
+			if adornee and adornee.Name == "Station_" .. station.id then
+				return gui.Back.Text.Text, gui.Back.Icon
+			end
+		end
+		return nil
+	end
+	local function popups()
+		local texts = {}
+		for _, gui in world:GetChildren() do
+			if gui.Name == "Popup" then
+				table.insert(texts, gui.Main.Text)
+			end
+		end
+		return table.concat(texts, "|")
+	end
+
+	local cat, bell = find("gadget", "cat"), find("gadget", "bell")
+	local chicken = find("gadget", "chicken")
+	task.wait(0.3)
+	for _, gadget in Catalog.list do
+		check(gadget.id .. " wears a tag", tagOf(find("gadget", gadget.id)) ~= nil)
+	end
+	check("a pass gadget says so while locked", tagOf(cat) == "PASS", tagOf(cat))
+	check("a charge gadget shows none", tagOf(bell) == "x0", tagOf(bell))
+
+	standAt(cat)
+	check("the cat is the target", Input.target() ~= nil and Input.target().id == cat.id)
+	check("locked: the prompt offers to unlock", Input.prompt().use == "Unlock", Input.prompt().use)
+	check("nothing to pick up there", Input.prompt().grab == nil)
+	local before = #Net.sent
+	Input.use()
+	check(
+		"Use request sent for a gadget",
+		#Net.sent == before + 1 and Net.sent[#Net.sent].name == "Use"
+	)
+
+	-- the server says no: the chef hears why and is offered the pass
+	local promptsBefore = #ClientShop.prompted
+	Net.sendAll("Fx", "gadget_lock", cat.id, ME)
+	task.wait(0.1)
+	local offered = ClientShop.prompted[#ClientShop.prompted]
+	check(
+		"the pass is offered",
+		#ClientShop.prompted == promptsBefore + 1
+			and offered.kind == "pass"
+			and offered.id == Store.pass("lucky_cat").id
+	)
+	check(
+		"and the popup names the gadget",
+		string.find(popups(), "Lucky Cat", 1, true) ~= nil,
+		popups()
+	)
+	Net.sendAll("Fx", "gadget_lock", cat.id, 4242)
+	task.wait(0.1)
+	check(
+		"somebody else's locked press offers nothing here",
+		#ClientShop.prompted == promptsBefore + 1
+	)
+	Net.sendAll("Fx", "gadget_lock", bell.id, ME)
+	task.wait(0.1)
+	offered = ClientShop.prompted[#ClientShop.prompted]
+	check("out of charges: the product is offered", offered.kind == "product")
+
+	-- owning them changes the prompt and the tag
+	shopDebug.setPass(ME, "lucky_cat", true)
+	shopDebug.setPass(ME, "prankster", true)
+	for _, product in Store.products do
+		if product.key == "gadget_bell" then
+			shopDebug.processReceipt({
+				PlayerId = ME,
+				PurchaseId = "c-bell",
+				ProductId = product.id,
+			})
+		end
+	end
+	task.wait(0.4)
+	check("owned: the prompt says what it does", Input.prompt().use == "Pat", Input.prompt().use)
+	check("owned: the tag is ready", tagOf(cat) == "GO", tagOf(cat))
+	check("charges show on the tag", tagOf(bell) == "x5", tagOf(bell))
+	snapshot("gadgets")
+
+	-- the chicken works in the lobby: it rests, and with nobody else about the joke is on you
+	check("squeeze the chicken", press(ME, chicken.id, "chicken") == "used")
+	fakePlayer:SetAttribute("FlippedUntil", State.now() + Catalog.FLIP)
+	Net.sendAll("Fx", "gadget_chicken", chicken.id, ME)
+	task.wait(0.5)
+	check("controls are flipped", Twist.flipped())
+	check(
+		"the chicken's tag counts its rest",
+		string.find(tagOf(chicken) or "", "s", 1, true) ~= nil,
+		tagOf(chicken)
+	)
+	check("and says so", string.find(popups(), "BAWK", 1, true) ~= nil, popups())
+	standAt(chicken)
+	check("no prompt while it rests", Input.prompt().use == nil, Input.prompt().use)
+	fakePlayer:SetAttribute("FlippedUntil", 0)
+	check("and they come back", not Twist.flipped())
+	table.insert(out.steps, "gadgets ok")
 end
 
 -- 5. Twists, as the client sees them ---------------------------------------------------------

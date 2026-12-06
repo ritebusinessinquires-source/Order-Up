@@ -7,11 +7,15 @@
     "boost_time": 3740426887,
     "boost_patience": 3740426906,
     "boost_prep": 3740426923,
-    "boost_bundle": 3740426938
+    "boost_bundle": 3740426938,
+    "gadget_spray": 3740824493,
+    "gadget_bell": 3740824513
   },
   "passes": {
     "vip": 2109397816,
     "double_coins": 2108348747,
-    "pro_knives": 2108156740
+    "pro_knives": 2108156740,
+    "lucky_cat": 2109500573,
+    "prankster": 2108715345
   }
 }

@@ -154,5 +154,227 @@
 		"end": 19.43,
 		"loop": false,
 		"volume": 0.5
+	},
+	"crate": {
+		"start": 19.63,
+		"end": 19.95,
+		"loop": false,
+		"volume": 0.45
+	},
+	"plate_pick": {
+		"start": 20.15,
+		"end": 20.39,
+		"loop": false,
+		"volume": 0.4
+	},
+	"plate_stack": {
+		"start": 20.59,
+		"end": 21.01,
+		"loop": false,
+		"volume": 0.4
+	},
+	"plate_back": {
+		"start": 21.21,
+		"end": 21.96,
+		"loop": false,
+		"volume": 0.35
+	},
+	"chop2": {
+		"start": 22.16,
+		"end": 22.27,
+		"loop": false,
+		"volume": 0.55
+	},
+	"chop3": {
+		"start": 22.47,
+		"end": 22.58,
+		"loop": false,
+		"volume": 0.55
+	},
+	"sear": {
+		"start": 22.78,
+		"end": 23.33,
+		"loop": false,
+		"volume": 0.4
+	},
+	"plop": {
+		"start": 23.53,
+		"end": 23.85,
+		"loop": false,
+		"volume": 0.4
+	},
+	"fire_start": {
+		"start": 24.05,
+		"end": 24.9,
+		"loop": false,
+		"volume": 0.5
+	},
+	"fire_loop": {
+		"start": 25.1,
+		"end": 27.1,
+		"loop": true,
+		"volume": 0.25
+	},
+	"spray": {
+		"start": 27.3,
+		"end": 27.8,
+		"loop": false,
+		"volume": 0.35
+	},
+	"fire_out": {
+		"start": 28.0,
+		"end": 29.15,
+		"loop": false,
+		"volume": 0.55
+	},
+	"portal": {
+		"start": 29.35,
+		"end": 30.2,
+		"loop": false,
+		"volume": 0.45
+	},
+	"shuffle": {
+		"start": 30.4,
+		"end": 30.9,
+		"loop": false,
+		"volume": 0.55
+	},
+	"slide": {
+		"start": 31.1,
+		"end": 31.52,
+		"loop": false,
+		"volume": 0.3
+	},
+	"boost": {
+		"start": 31.72,
+		"end": 32.37,
+		"loop": false,
+		"volume": 0.5
+	},
+	"bridge": {
+		"start": 32.57,
+		"end": 33.32,
+		"loop": false,
+		"volume": 0.45
+	},
+	"lights_off": {
+		"start": 33.52,
+		"end": 34.27,
+		"loop": false,
+		"volume": 0.3
+	},
+	"lights_on": {
+		"start": 34.47,
+		"end": 35.12,
+		"loop": false,
+		"volume": 0.4
+	},
+	"window": {
+		"start": 35.32,
+		"end": 36.17,
+		"loop": false,
+		"volume": 0.4
+	},
+	"coin": {
+		"start": 36.37,
+		"end": 36.87,
+		"loop": false,
+		"volume": 0.45
+	},
+	"purchase": {
+		"start": 37.07,
+		"end": 37.92,
+		"loop": false,
+		"volume": 0.55
+	},
+	"ui_open": {
+		"start": 38.12,
+		"end": 38.23,
+		"loop": false,
+		"volume": 0.35
+	},
+	"ui_close": {
+		"start": 38.43,
+		"end": 38.54,
+		"loop": false,
+		"volume": 0.3
+	},
+	"ui_toggle": {
+		"start": 38.74,
+		"end": 38.91,
+		"loop": false,
+		"volume": 0.3
+	},
+	"queue_join": {
+		"start": 39.11,
+		"end": 39.44,
+		"loop": false,
+		"volume": 0.4
+	},
+	"queue_leave": {
+		"start": 39.64,
+		"end": 39.97,
+		"loop": false,
+		"volume": 0.35
+	},
+	"launch": {
+		"start": 40.17,
+		"end": 41.32,
+		"loop": false,
+		"volume": 0.5
+	},
+	"tip": {
+		"start": 41.52,
+		"end": 42.37,
+		"loop": false,
+		"volume": 0.5
+	},
+	"new_best": {
+		"start": 42.57,
+		"end": 43.71,
+		"loop": false,
+		"volume": 0.6
+	},
+	"meow": {
+		"start": 43.91,
+		"end": 44.86,
+		"loop": false,
+		"volume": 0.5
+	},
+	"dinner_bell": {
+		"start": 45.06,
+		"end": 46.26,
+		"loop": false,
+		"volume": 0.55
+	},
+	"sparkle_spray": {
+		"start": 46.46,
+		"end": 47.46,
+		"loop": false,
+		"volume": 0.5
+	},
+	"chicken": {
+		"start": 47.66,
+		"end": 48.28,
+		"loop": false,
+		"volume": 0.4
+	},
+	"dizzy": {
+		"start": 48.48,
+		"end": 49.33,
+		"loop": false,
+		"volume": 0.45
+	},
+	"locked": {
+		"start": 49.53,
+		"end": 49.85,
+		"loop": false,
+		"volume": 0.35
+	},
+	"ready": {
+		"start": 50.05,
+		"end": 50.6,
+		"loop": false,
+		"volume": 0.35
 	}
 }
