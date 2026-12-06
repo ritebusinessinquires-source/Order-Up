@@ -40,13 +40,11 @@ local HINTS: { [Input.Device]: { HudView.Hint } } = {
 		{ key = "WASD", text = "Move" },
 		{ key = "SPACE / E", text = "Pick up / put down" },
 		{ key = "CTRL / F", text = "Chop / wash" },
-		{ key = "Q", text = "Throw" },
 		{ key = "C", text = "Shout" },
 	},
 	gamepad = {
 		{ key = "A", text = "Pick up / put down" },
 		{ key = "X", text = "Chop / wash" },
-		{ key = "B", text = "Throw" },
 		{ key = "LB", text = "Shout" },
 	},
 	touch = {},

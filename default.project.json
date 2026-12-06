@@ -62,6 +62,7 @@
         "ClockTime": 13.4,
         "GeographicLatitude": 28,
         "GlobalShadows": true,
+        "Technology": "Future",
         "EnvironmentDiffuseScale": 0.4,
         "EnvironmentSpecularScale": 0.25,
         "ShadowSoftness": 0.6

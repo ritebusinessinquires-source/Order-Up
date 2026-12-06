@@ -18,14 +18,12 @@ export type View = {
 	cluster: Frame,
 	grab: Sticker.Button,
 	use: Sticker.Button,
-	throw: Sticker.Button,
 	shout: Sticker.Button,
 }
 
 export type Callbacks = {
 	onGrab: () -> (),
 	onUse: () -> (),
-	onThrow: () -> (),
 	onShout: () -> (),
 }
 
@@ -67,20 +65,7 @@ function TouchView.build(parent: Instance?, callbacks: Callbacks): View
 	local cluster = Sticker.frame(root, { name = "Cluster", size = UDim2.fromScale(1, 1) })
 	local grab = round(cluster, "Grab", 112, 26, 30, UI.sun, "hand", callbacks.onGrab)
 	local use = round(cluster, "Use", 88, 150, 22, UI.mint, "knife", callbacks.onUse)
-	-- above them: throw what you hold, and the quick chat
-	local throw = round(
-		cluster,
-		"Throw",
-		72,
-		44,
-		156,
-		UI.sky,
-		iconOr("throw", "arrow_right"),
-		callbacks.onThrow
-	)
-	if throw.icon and not Assets.icons["throw"] then
-		throw.icon.Rotation = -45
-	end
+	-- above them: the quick chat
 	local shout = round(
 		cluster,
 		"Shout",
@@ -98,7 +83,6 @@ function TouchView.build(parent: Instance?, callbacks: Callbacks): View
 		cluster = cluster,
 		grab = grab,
 		use = use,
-		throw = throw,
 		shout = shout,
 	}
 end
@@ -109,8 +93,7 @@ function TouchView.setLift(view: View, lift: number)
 end
 
 -- `useIcon` is nil when there is nothing to chop or wash in reach.
-function TouchView.update(view: View, canGrab: boolean, useIcon: string?, holding: boolean)
-	view.throw.root.Visible = holding
+function TouchView.update(view: View, canGrab: boolean, useIcon: string?)
 	view.grab.setEnabled(canGrab)
 	view.use.setEnabled(useIcon ~= nil)
 	if useIcon and view.use.icon then

@@ -800,7 +800,7 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	Sticker.text(helpFace, {
 		name = "Text",
 		text = "Eight quick cards: moving, chopping, cooking, serving, washing up, "
-			.. "putting out fires, throwing and queueing with friends.",
+			.. "putting out fires, quick chat and queueing with friends.",
 		size = UDim2.new(1, -160, 0, 50),
 		position = UDim2.fromOffset(80, 186),
 		textSize = 18,

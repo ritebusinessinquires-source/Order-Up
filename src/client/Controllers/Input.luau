@@ -294,14 +294,6 @@ function Input.use()
 	end
 end
 
--- Throws whatever the chef is holding the way they face. (The server works out where
--- from and where to: all this says is "throw".)
-function Input.throw()
-	if State.held() ~= "" and World.active() then
-		send("Throw")
-	end
-end
-
 -- Set by QuickChat, which owns the menu; the touch button only needs to open it.
 Input.onShout = nil :: (() -> ())?
 
@@ -370,7 +362,6 @@ function Input.init()
 	local view = TouchView.build(gui, {
 		onGrab = Input.grab,
 		onUse = Input.use,
-		onThrow = Input.throw,
 		onShout = function()
 			local shout = Input.onShout
 			if shout then
@@ -399,7 +390,6 @@ function Input.start()
 			Enum.KeyCode.F,
 			Enum.KeyCode.ButtonX
 		)
-		bind("OrderUpThrow", Input.throw, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
 		device = firstDevice()
 		Input.DeviceChanged:Fire(device)
 		setDevice(UserInputService:GetLastInputType())
@@ -469,7 +459,7 @@ function Input.start()
 					touchTarget = target
 					touchIcon = Input.prompt().useIcon
 				end
-				TouchView.update(view, target ~= nil, touchIcon, State.held() ~= "")
+				TouchView.update(view, target ~= nil, touchIcon)
 			end
 		end
 	end)

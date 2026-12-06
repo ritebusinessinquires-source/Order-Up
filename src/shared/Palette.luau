@@ -19,6 +19,17 @@ export type Lighting = {
 	hazeColor: Color3,
 }
 
+-- How a kitchen is fitted out: what its cabinets and floor are made of.
+export type Cabinet = "drawers" | "doors" | "steel" | "stone" | "planks" | "bamboo" | "pod" | "ice"
+export type Floor = "tile" | "check" | "plank" | "plate" | "stone" | "ice"
+export type Style = {
+	cabinet: Cabinet,
+	floor: Floor,
+	handle: Color3, -- handles, knobs and trim
+	wall: Color3, -- the splashback behind the far counters
+	grout: Color3, -- what shows between floor tiles
+}
+
 export type Theme = {
 	floorA: Color3,
 	floorB: Color3,
@@ -37,6 +48,7 @@ export type Theme = {
 	tables: boolean, -- garden scenes: put dining tables on the far side
 	water: Color3?, -- sits in water of this colour
 	lighting: Lighting,
+	style: Style?, -- filled in below from STYLES (Palette.style reads it)
 }
 
 local Palette = {}
@@ -905,6 +917,62 @@ local THEMES: { [Types.ThemeId]: Theme } = {
 		},
 	},
 }
+
+-- Fittings by theme: { cabinet, floor, handle colour? }. Wood and tile where nothing is said.
+local CHROME, IRON, BRASS = rgb(226, 230, 238), rgb(58, 54, 66), rgb(232, 184, 86)
+local STYLES: { [string]: { any } } = {
+	diner = { "doors", "check", CHROME },
+	drivein = { "steel", "check", CHROME },
+	bistro = { "drawers", "tile", BRASS },
+	bamboo = { "bamboo", "plank", IRON },
+	canteen = { "steel", "tile", CHROME },
+	saloon = { "planks", "plank", IRON },
+	grocer = { "drawers", "tile", CHROME },
+	pipes = { "doors", "tile", BRASS },
+	space = { "pod", "plate", rgb(120, 240, 255) },
+	manor = { "drawers", "plank", BRASS },
+	castle = { "stone", "stone", IRON },
+	canyon = { "planks", "stone", IRON },
+	beach = { "planks", "plank", CHROME },
+	market = { "bamboo", "plank", BRASS },
+	glacier = { "ice", "ice", CHROME },
+	volcano = { "stone", "stone", rgb(255, 150, 60) },
+	harbor = { "planks", "plank", BRASS },
+	camp = { "planks", "plank", IRON },
+	plaza = { "doors", "tile", CHROME },
+	alien_saucer = { "pod", "plate", rgb(170, 255, 120) },
+	alien_moon = { "pod", "plate", rgb(140, 220, 255) },
+	alien_mothership = { "pod", "plate", rgb(255, 120, 220) },
+	zombie_graveyard = { "stone", "stone", IRON },
+	zombie_crypt = { "stone", "stone", rgb(170, 255, 140) },
+	zombie_manor = { "drawers", "plank", BRASS },
+}
+
+local function shade(color: Color3, amount: number): Color3
+	return color:Lerp(if amount < 0 then rgb(0, 0, 0) else rgb(255, 255, 255), math.abs(amount))
+end
+
+for id, theme in THEMES :: { [string]: Theme } do
+	local spec = STYLES[id] or { "drawers", "tile", CHROME }
+	theme.style = {
+		cabinet = spec[1],
+		floor = spec[2],
+		handle = spec[3] or CHROME,
+		wall = shade(
+			theme.top,
+			if theme.scene == "night" or theme.scene == "space" then -0.25 else 0.2
+		),
+		grout = shade(theme.floorB, -0.4),
+	}
+end
+
+-- A theme's fittings.
+function Palette.style(theme: Theme): Style
+	return theme.style :: Style
+end
+
+-- A colour pushed toward white (amount > 0) or black (amount < 0).
+Palette.shade = shade
 
 function Palette.theme(id: Types.ThemeId): Theme
 	return THEMES[id] or THEMES.diner

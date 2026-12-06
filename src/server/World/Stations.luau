@@ -26,9 +26,141 @@ local function yaw(degrees: number): CFrame
 	return CFrame.Angles(0, math.rad(degrees), 0)
 end
 
-local function counter(model: Model, origin: CFrame, body: Color3, top: Color3)
-	Kit.mesh(model, "RoundBox", V3(3.92, 3.02, 3.92), origin * CFrame.new(0, 1.51, 0), body)
-	Kit.mesh(model, "RoundSlab", V3(3.98, 0.46, 3.98), origin * CFrame.new(0, H - 0.23, 0), top)
+local shade = Palette.shade
+local WOOD = { material = Enum.Material.Wood }
+local METAL = { material = Enum.Material.Metal, reflectance = 0.12 }
+local STONE = { material = Enum.Material.Slate }
+local FRONT = -1.9 -- z of a cabinet's front face, in its own frame
+
+-- What each kind of cabinet is made of: { body, worktop }.
+local MATERIALS: { [Palette.Cabinet]: { Kit.Options? } } = {
+	drawers = { WOOD, { material = Enum.Material.Marble } },
+	doors = { nil, { reflectance = 0.08 } },
+	steel = { METAL, METAL },
+	stone = { STONE, { material = Enum.Material.Slate } },
+	planks = { { material = Enum.Material.WoodPlanks }, WOOD },
+	bamboo = { WOOD, WOOD },
+	pod = { { reflectance = 0.15 }, { reflectance = 0.2 } },
+	ice = { { material = Enum.Material.Ice }, { material = Enum.Material.Glacier } },
+}
+
+-- A panel, handle or trim piece on the front of a cabinet: `x`, `y` centre, `w` x `h`.
+local function front(
+	model: Model,
+	origin: CFrame,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	color: Color3,
+	proud: number,
+	options: Kit.Options?
+): BasePart
+	local options2: Kit.Options = if options then table.clone(options) else {}
+	options2.shadow = false
+	return Kit.block(
+		model,
+		V3(w, h, proud),
+		origin * CFrame.new(x, y, FRONT - proud / 2),
+		color,
+		options2
+	)
+end
+
+-- One cabinet with its worktop, fitted out the way the kitchen's theme says: a kick
+-- board, a carcass, fronts (drawers, doors, slats...) with handles, and the top.
+local function counter(
+	model: Model,
+	origin: CFrame,
+	theme: Palette.Theme,
+	body: Color3,
+	top: Color3
+)
+	local style = Palette.style(theme)
+	local kind = style.cabinet
+	local made = MATERIALS[kind]
+	local low, high = 0.4, H - 0.42 -- the carcass runs between the kick board and the top
+	local tall = high - low
+	local mid = (low + high) / 2
+
+	Kit.block(model, V3(4, low, 3.6), origin * CFrame.new(0, low / 2, 0.2), shade(body, -0.55))
+	Kit.block(model, V3(4, tall, 3.9), origin * CFrame.new(0, mid, 0.05), body, made[1])
+	Kit.block(model, V3(4, 0.42, 4.06), origin * CFrame.new(0, H - 0.21, -0.03), top, made[2])
+
+	local light, dark = shade(body, 0.14), shade(body, -0.22)
+	local handle = style.handle
+	if kind == "drawers" then
+		-- a drawer over a door, each with its own pull
+		front(model, origin, 0, high - 0.42, 3.5, 0.6, light, 0.1, WOOD)
+		front(model, origin, 0, low + (tall - 0.9) / 2 + 0.06, 3.5, tall - 1.02, light, 0.1, WOOD)
+		front(model, origin, 0, high - 0.42, 1.1, 0.14, handle, 0.26, METAL)
+		front(model, origin, 1.25, high - 1.15, 0.16, 0.62, handle, 0.26, METAL)
+	elseif kind == "doors" then
+		for _, side in { -1, 1 } do
+			front(model, origin, side * 0.93, mid, 1.7, tall - 0.3, light, 0.1)
+			front(model, origin, side * 0.28, mid + 0.35, 0.14, 0.9, handle, 0.26, METAL)
+		end
+		front(model, origin, 0, high - 0.08, 4, 0.12, handle, 0.06, METAL)
+	elseif kind == "steel" then
+		front(model, origin, 0, mid + 0.2, 3.6, tall - 0.75, light, 0.08, METAL)
+		front(model, origin, 0, high - 0.5, 3.0, 0.14, handle, 0.3, METAL)
+		for i = 0, 2 do
+			front(model, origin, 0, low + 0.14 + i * 0.16, 2.2, 0.06, dark, 0.04)
+		end
+	elseif kind == "stone" then
+		-- dressed blocks in two courses, under a darker lintel
+		front(model, origin, 0, high - 0.2, 4, 0.4, dark, 0.14, STONE)
+		front(model, origin, -1.0, mid + 0.25, 1.86, 0.9, light, 0.1, STONE)
+		front(model, origin, 1.0, mid + 0.25, 1.86, 0.9, shade(body, 0.05), 0.1, STONE)
+		front(model, origin, 0, low + 0.5, 2.6, 0.84, shade(body, 0.08), 0.1, STONE)
+		front(
+			model,
+			origin,
+			0,
+			mid + 0.25,
+			0.3,
+			0.3,
+			handle,
+			0.2,
+			{ material = Enum.Material.Neon }
+		)
+	elseif kind == "planks" then
+		for i = 0, 3 do
+			local tone = if i % 2 == 0 then light else shade(body, 0.04)
+			front(model, origin, -1.47 + i * 0.98, mid, 0.92, tall - 0.12, tone, 0.1, WOOD)
+		end
+		front(model, origin, 0, high - 0.5, 3.9, 0.26, dark, 0.18, WOOD)
+		front(model, origin, 0, low + 0.42, 3.9, 0.26, dark, 0.18, WOOD)
+		for _, x in { -1.6, 1.6 } do
+			front(model, origin, x, high - 0.5, 0.14, 0.14, handle, 0.24, METAL)
+			front(model, origin, x, low + 0.42, 0.14, 0.14, handle, 0.24, METAL)
+		end
+	elseif kind == "bamboo" then
+		for i = 0, 5 do
+			local tone = if i % 2 == 0 then light else shade(body, 0.02)
+			Kit.mesh(
+				model,
+				"SoftCyl",
+				V3(0.6, tall - 0.06, 0.6),
+				origin * CFrame.new(-1.65 + i * 0.66, mid, FRONT - 0.12),
+				tone,
+				{ shadow = false }
+			)
+		end
+		front(model, origin, 0, high - 0.55, 4, 0.16, handle, 0.5)
+		front(model, origin, 0, low + 0.5, 4, 0.16, handle, 0.5)
+	elseif kind == "pod" then
+		front(model, origin, 0, mid, 3.6, tall - 0.4, dark, 0.08, { reflectance = 0.2 })
+		local glow = { material = Enum.Material.Neon }
+		front(model, origin, 0, high - 0.5, 3.1, 0.12, handle, 0.14, glow)
+		front(model, origin, -1.3, low + 0.45, 0.3, 0.3, handle, 0.14, glow)
+		front(model, origin, 0.35, low + 0.45, 2.0, 0.1, shade(body, 0.3), 0.12)
+	else -- ice: cut facets
+		local ice = { material = Enum.Material.Ice, transparency = 0.15 }
+		front(model, origin, -0.95, mid + 0.15, 1.7, tall - 0.6, light, 0.12, ice)
+		front(model, origin, 0.95, mid - 0.1, 1.7, tall - 0.5, shade(body, 0.28), 0.16, ice)
+		front(model, origin, 0, high - 0.12, 4, 0.2, shade(body, 0.4), 0.2, ice)
+	end
 end
 
 local function emitter(parent: Instance, name: string): ParticleEmitter
@@ -102,12 +234,12 @@ type Builder = (
 -- Each builder returns the height (above the floor) at which a placed item rests.
 local BUILD: { [Types.StationKind]: Builder } = {
 	counter = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.counter, theme.top)
+		counter(model, origin, theme, theme.counter, theme.top)
 		return H
 	end,
 
 	crate = function(model, _hit, origin, cell, theme)
-		counter(model, origin, theme.counter, theme.top)
+		counter(model, origin, theme, theme.counter, theme.top)
 		Kit.mesh(model, "Crate", V3(3.5, 1.15, 3.5), origin * CFrame.new(0, H + 0.575, 0), C.wood)
 		local pile = Instance.new("Model")
 		pile.Name = "Pile"
@@ -117,7 +249,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	board = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.counter, theme.top)
+		counter(model, origin, theme, theme.counter, theme.top)
 		Kit.mesh(
 			model,
 			"Board",
@@ -150,7 +282,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	grill = function(model, hit, origin, _cell, theme)
-		counter(model, origin, theme.counterDark, C.steelDark)
+		counter(model, origin, theme, theme.counterDark, C.steelDark)
 		burner(model, origin)
 		Kit.mesh(
 			model,
@@ -171,7 +303,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	pot = function(model, hit, origin, _cell, theme)
-		counter(model, origin, theme.counterDark, C.steelDark)
+		counter(model, origin, theme, theme.counterDark, C.steelDark)
 		burner(model, origin)
 		Kit.mesh(model, "Pot", V3(3.3, 1.8, 2.6), origin * CFrame.new(0, H + 1.05, 0), C.steel)
 		Kit.cyl(
@@ -187,7 +319,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	sink = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.counter, C.steel)
+		counter(model, origin, theme, theme.counter, C.steel)
 		Kit.mesh(
 			model,
 			"RectRing",
@@ -223,7 +355,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	rack = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.counter, theme.top)
+		counter(model, origin, theme, theme.counter, theme.top)
 		Kit.mesh(
 			model,
 			"RoundSlab",
@@ -235,7 +367,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	["return"] = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.counter, theme.top)
+		counter(model, origin, theme, theme.counter, theme.top)
 		Kit.mesh(
 			model,
 			"RectRing",
@@ -248,7 +380,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 	end,
 
 	pass = function(model, _hit, origin, _cell, theme)
-		counter(model, origin, theme.accent, theme.top)
+		counter(model, origin, theme, theme.accent, theme.top)
 		for _, z in { -0.75, 0.75 } do
 			Kit.mesh(
 				model,
@@ -287,7 +419,7 @@ local BUILD: { [Types.StationKind]: Builder } = {
 
 	-- A gadget on its own counter (Shared.Gadgets): the prop is the whole point.
 	gadget = function(model, _hit, origin, cell, theme)
-		counter(model, origin, theme.counterDark, theme.top)
+		counter(model, origin, theme, theme.counterDark, theme.top)
 		local gadget = Gadgets.get(cell.ingredient)
 		local base = H + 0.12
 		Kit.mesh(

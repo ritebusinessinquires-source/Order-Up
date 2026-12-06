@@ -43,6 +43,7 @@ local cactus, rock, cloud = Props.cactus, Props.rock, Props.cloud
 local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Theme)
 	local floor = Instance.new("Model")
 	floor.Name = "Floor"
+	local style = Palette.style(theme)
 
 	for z = 0, parsed.height - 1 do
 		-- one flat collider per run of cells, so chefs never catch on tile seams
@@ -63,6 +64,14 @@ local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 					CFrame.new((a + b) / 2 + V3(0, -0.5, 0)),
 					"Walk"
 				)
+				-- what shows between the tiles
+				Kit.block(
+					floor,
+					V3(b.X - a.X + CELL, 0.44, CELL),
+					CFrame.new((a + b) / 2 + V3(0, -0.3, 0)),
+					style.grout,
+					{ shadow = false, name = "Grout" }
+				)
 				runStart = nil
 			end
 		end
@@ -71,18 +80,49 @@ local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 			if not Grid.isVoid(parsed, x, z) and Grid.charAt(parsed, x, z) ~= "=" then
 				local pos = Grid.cellToWorld(parsed, x, z)
 				local bridge = Grid.isChasmColumn(parsed, x)
-				local color = if bridge
-					then (if (x + z) % 2 == 0 then C.wood else C.woodLight)
-					elseif (x + z) % 2 == 0 then theme.floorA
-					else theme.floorB
-				Kit.mesh(
-					floor,
-					"RoundSlab",
-					V3(3.94, 0.5, 3.94),
-					CFrame.new(pos + V3(0, -0.25, 0)),
-					color,
-					{ shadow = false }
-				)
+				local even = (x + z) % 2 == 0
+				local kind: string = if bridge then "plank" else style.floor
+				local a, b = theme.floorA, theme.floorB
+				if bridge then
+					a, b = C.wood, C.woodLight
+				end
+				local at = CFrame.new(pos + V3(0, -0.25, 0))
+				if kind == "plank" then
+					-- two boards to a cell, running across the kitchen, in mixed tones
+					for half = 0, 1 do
+						local tone = (x * 7 + z * 13 + half * 5) % 4
+						Kit.block(
+							floor,
+							V3(3.97, 0.5, 1.94),
+							at * CFrame.new(0, 0, -1 + half * 2),
+							a:Lerp(b, tone / 4),
+							{ shadow = false, material = Enum.Material.WoodPlanks, name = "Board" }
+						)
+					end
+				else
+					local color: Color3, options: Kit.Options
+					if kind == "check" then
+						color = if even then a else b
+						options = { shadow = false, reflectance = 0.06 }
+					elseif kind == "tile" then
+						-- one colour of tile with a little variation, like a real floor
+						color = a:Lerp(b, if even then 0.06 else 0.2)
+						options = { shadow = false, reflectance = 0.05 }
+					elseif kind == "plate" then
+						color = if even then a else b
+						options =
+							{ shadow = false, material = Enum.Material.Metal, reflectance = 0.1 }
+					elseif kind == "ice" then
+						color = if even then a else b
+						options =
+							{ shadow = false, material = Enum.Material.Ice, reflectance = 0.1 }
+					else -- stone flags
+						color = a:Lerp(b, ((x * 5 + z * 11) % 5) / 4)
+						options = { shadow = false, material = Enum.Material.Slate }
+					end
+					options.name = "Tile"
+					Kit.block(floor, V3(3.86, 0.5, 3.86), at, color, options)
+				end
 				if bridge then
 					Kit.block(
 						floor,
@@ -508,6 +548,42 @@ local function buildPassSign(model: Model, parsed: Grid.Parsed, theme: Palette.T
 	sign.Parent = model
 end
 
+-- The splashback: a tiled wall behind the far run of cabinets, open where the pass is.
+local function buildWalls(model: Model, parsed: Grid.Parsed, theme: Palette.Theme)
+	local style = Palette.style(theme)
+	local walls = Instance.new("Model")
+	walls.Name = "Walls"
+	local H = Config.COUNTER_HEIGHT
+	local tall = H + 2.4
+	for _, cell in parsed.stations do
+		local behind = cell.z == 0 or Grid.isVoid(parsed, cell.x, cell.z - 1)
+		if cell.dir == "S" and behind and cell.kind ~= "pass" and cell.kind ~= "belt" then
+			local pos = Grid.cellToWorld(parsed, cell.x, cell.z)
+			local at = CFrame.new(pos + V3(0, 0, -CELL / 2 - 0.3))
+			Kit.block(walls, V3(CELL, tall, 0.6), at * CFrame.new(0, tall / 2, 0), style.wall, {
+				reflectance = 0.05,
+				name = "Wall",
+			})
+			-- a band of tiles at worktop height, and a cap along the top
+			Kit.block(
+				walls,
+				V3(CELL, 0.5, 0.66),
+				at * CFrame.new(0, H + 0.7, 0),
+				theme.accent,
+				{ shadow = false, name = "Band" }
+			)
+			Kit.block(
+				walls,
+				V3(CELL, 0.36, 0.9),
+				at * CFrame.new(0, tall + 0.18, 0),
+				theme.counterDark,
+				{ name = "Cap" }
+			)
+		end
+	end
+	walls.Parent = model
+end
+
 -- Lighting ------------------------------------------------------------------------
 
 local function effect<T>(className: string, name: string): T
@@ -575,6 +651,7 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	buildGround(model, parsed, theme)
 	buildRails(model, parsed, theme)
 	buildScenery(model, parsed, level, theme)
+	buildWalls(model, parsed, theme)
 	buildPassSign(model, parsed, theme, 1)
 	buildPassSign(model, parsed, theme, 2)
 

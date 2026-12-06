@@ -812,40 +812,7 @@ local function characterOf(userId: number): Model?
 	return if player then player.Character else nil
 end
 
--- Something thrown: a bright blob that arcs from hand to landing in a blink. (The item
--- itself is moved by the server; this is only the eye's way of following it.)
-local function streak(from: Vector3, to: Vector3)
-	local ball = Instance.new("Part")
-	ball.Name = "Thrown"
-	ball.Shape = Enum.PartType.Ball
-	ball.Size = Vector3.new(0.9, 0.9, 0.9)
-	ball.Material = Enum.Material.Neon
-	ball.Color = UI.sun
-	ball.Anchored = true
-	ball.CanCollide = false
-	ball.CanQuery = false
-	ball.CanTouch = false
-	ball.Position = from
-	ball.Parent = anchors
-	local started = os.clock()
-	local flight = 0.22
-	local connection: RBXScriptConnection
-	connection = Local.Frame:Connect(function()
-		local along = math.min(1, (os.clock() - started) / flight)
-		local flat = from:Lerp(to, along)
-		ball.Position = flat + Vector3.new(0, math.sin(along * math.pi) * 2.2, 0)
-		ball.Transparency = along * 0.5
-		if along >= 1 then
-			connection:Disconnect()
-			ball:Destroy()
-		end
-	end)
-end
-
 local SOUNDS: { [string]: string } = {
-	throw = "dash",
-	catch = "grab",
-	throw_lost = "trash",
 	grab = "grab",
 	place = "place",
 	plate_add = "plate_add",
@@ -1043,30 +1010,6 @@ local function onFx(name: unknown, stationId: unknown, playerId: unknown)
 			popup(station.pos, "Fire!", "Spray it with the extinguisher", UI.tomato)
 		elseif name == "fire_out" then
 			emit("Puff", above, 22)
-		end
-	end
-	if
-		(name == "throw" or name == "throw_lost" or name == "bounce")
-		and typeof(playerId) == "number"
-	then
-		local character = characterOf(playerId)
-		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		if hrp and hrp:IsA("BasePart") then
-			local reach = Config.CELL * Config.THROW_RANGE
-			local from = hrp.Position + Vector3.new(0, 1, 0)
-			local to = if station
-				then station.pos + Vector3.new(0, 1, 0)
-				else from + hrp.CFrame.LookVector * reach
-			if name == "throw" then
-				streak(from, to)
-			elseif name == "throw_lost" then
-				emit("Puff", to, 14)
-				if mine then
-					popup(to, "Gone!", "Thrown clean out of the kitchen", UI.tomato)
-				end
-			elseif mine then
-				Audio.play("wrong", 0.1)
-			end
 		end
 	end
 	if name == "portal" and typeof(playerId) == "number" then

@@ -35,7 +35,6 @@ local MOVE: Key =
 local GRAB: Key =
 	{ label = "Pick up / put down", keyboard = "Space or E", gamepad = "A", touch = "Hand button" }
 local WORK: Key = { label = "Work", keyboard = "Ctrl or F", gamepad = "X", touch = "Knife button" }
-local THROW: Key = { label = "Throw", keyboard = "Q", gamepad = "B", touch = "Throw button" }
 local SHOUT: Key = { label = "Quick chat", keyboard = "C", gamepad = "LB", touch = "Chat button" }
 
 TutorialView.STEPS = table.freeze({
@@ -88,12 +87,12 @@ TutorialView.STEPS = table.freeze({
 		keys = { GRAB, WORK },
 	},
 	{
-		title = "Throw and shout",
-		text = "Throw what you are holding across the kitchen - a team-mate with empty hands "
-			.. "catches it. Quick chat calls for what you need without typing.",
-		icons = { "tomato", "arrow_right", "hand" },
+		title = "Shout for help",
+		text = "Quick chat calls for what you need without typing: plates, washing up, "
+			.. "a fire, or chopping. Everyone sees it over your chef.",
+		icons = { "plate_clean", "bubbles", "flame", "knife" },
 		color = UI.mint,
-		keys = { THROW, SHOUT },
+		keys = { SHOUT },
 	},
 	{
 		title = "Queue up with friends",
