@@ -388,6 +388,21 @@ check("phase is hub again", state:GetAttribute("Phase") == "hub", state:GetAttri
 check("fresh queues", #CollectionService:GetTagged(Config.TAG_PAD) == #Config.QUEUE_SIZES)
 
 -- A party record that is not ours is ignored
+-- Who may come into a kitchen server
+check("the plaza takes anyone", Party.allowed(5, nil, nil, false))
+check("a kitchen takes its party", Party.allowed(5, { 4, 5 }, nil, true))
+check("and nobody else", not Party.allowed(6, { 4, 5 }, nil, true))
+check(
+	"not even one who was let in by mistake",
+	not Party.allowed(6, { 4, 5 }, { [6] = true }, true)
+)
+check(
+	"a party member running late still gets in mid-round",
+	Party.allowed(5, { 4, 5 }, { [4] = true }, true)
+)
+check("with no record, the door is open until a round starts", Party.allowed(7, nil, nil, true))
+check("then shut to newcomers", not Party.allowed(7, nil, { [4] = true }, true))
+check("but not to those already cooking", Party.allowed(4, nil, { [4] = true }, true))
 local sanitize = Party._debug().sanitize
 check("good record", sanitize({ leader = 5, members = { 5, 6 }, size = 2 }) ~= nil)
 check("leader must be a member", sanitize({ leader = 9, members = { 5, 6 } }) == nil)

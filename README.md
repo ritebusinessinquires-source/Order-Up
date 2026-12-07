@@ -257,6 +257,23 @@ tip multiplier, so three stars for four takes tips as well as throughput. These 
 `EXTRA_PLATES_BY_CHEFS`) are estimates that have not been playtested with four people.
 Every kitchen has four starting places.
 
+### Nobody joins a match in progress
+
+A kitchen is a reserved server, and Roblox lets nobody into one except through the
+game's own teleport: it cannot be joined from a profile, the friends list or an invite.
+On top of that the server checks everyone who arrives (`Party.allowed`): only the chefs
+the table sent may come in, and once the first round has started the door is shut to
+anyone who was not already inside. Anyone else is sent back to the plaza (or, if that
+fails, out of the game). The plaza itself is public: friends can join you there.
+
+### Asking for a like
+
+Roblox gives a game no way to open its own like button, so the ask is a small card at the
+side of the results screen ("Enjoying Order Up? A thumbs up on the game's page helps
+other chefs find it."). It appears the first time in a visit that a round ends with two
+stars or more, shuts with **Got it**, does not come back, and offers nothing in return
+(games may not reward ratings). `src/client/Controllers/Like.luau`.
+
 ### Checking the balance
 
 `lune run tests/balance` (about four minutes; add kitchen ids to play only those) plays

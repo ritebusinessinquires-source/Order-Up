@@ -1167,7 +1167,33 @@ do
 		State.coins() == Store.products[2].coins - spent + earned,
 		State.coins()
 	)
-	snapshot("results")
+	-- The like card: only after a good round, once, and never in the way
+	do
+		local Like = require(Client.Controllers.Like)
+		local card = Like.view().card
+		local good = State.results().stars >= 2
+		check("the like card follows the stars", Like.isOpen() == good, State.results().stars)
+		Like._debug().reset()
+		local real = State.results
+		State.results = function()
+			local copy = table.clone(real())
+			copy.stars = 2
+			return copy
+		end
+		Like.consider()
+		check("two stars bring it up", Like.isOpen() and card.Visible)
+		check(
+			"it asks, and promises nothing",
+			string.find(Like.view().message.Text, "thumbs up", 1, true) ~= nil
+				and string.find(string.lower(Like.view().message.Text), "coin", 1, true) == nil
+		)
+		snapshot("results")
+		Like.close()
+		check("Got it shuts it", not Like.isOpen())
+		Like.consider()
+		check("and it does not come back this visit", not Like.isOpen())
+		State.results = real
+	end
 end
 
 -- 4. Back to the lobby, other kitchens -----------------------------------------------------

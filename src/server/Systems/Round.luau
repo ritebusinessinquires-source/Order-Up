@@ -280,6 +280,7 @@ local function applyBoost(boostId: string): boolean
 end
 
 local function beginRound(nextLevel: Types.LevelDef)
+	Party.seal() -- the match is on: nobody new joins this server
 	level = nextLevel
 	book = nil
 	results = nil

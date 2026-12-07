@@ -21,6 +21,7 @@ local ORDER = {
 	"QuickChat",
 	"Arms",
 	"Donate",
+	"Like",
 	"Waiting",
 	"Perks",
 	"PerkBar",

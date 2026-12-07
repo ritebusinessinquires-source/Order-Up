@@ -39,6 +39,7 @@ local record: Record? = nil
 local leader: Player? = nil
 local order: { Player } = {}
 local gathered = true -- false while a kitchen server is still waiting for its party
+local sealed: { [number]: boolean }? = nil -- who was inside when the first round began
 local turnedAway: { [number]: boolean } = {} -- chefs being sent out: not in this party
 
 -- Accepts only a well-formed record; anything else (a stale or foreign value) is ignored.
@@ -160,6 +161,7 @@ end
 
 function Party.clear()
 	record = nil
+	sealed = nil
 	refresh()
 end
 
@@ -183,9 +185,42 @@ end
 
 -- A kitchen server belongs to the party its queue sent. Anyone else who turns up goes
 -- back to the plaza (or, if that fails, out of the game).
+--
+-- Roblox itself lets nobody into a reserved server except through our own teleport, so a
+-- kitchen cannot be joined from a profile, a friends list or an invite. This is the second
+-- lock: the party record names who belongs, and once a round has started the door is shut
+-- to everyone who was not already inside (which covers a server whose record was lost).
+function Party.allowed(
+	userId: number,
+	members: { number }?,
+	inside: { [number]: boolean }?,
+	reserved: boolean
+): boolean
+	if not reserved then
+		return true -- the plaza is open to all
+	end
+	if members then
+		return table.find(members, userId) ~= nil
+	end
+	return inside == nil or inside[userId] == true
+end
+
+-- A round is starting: from now on nobody new comes in.
+function Party.seal()
+	if sealed then
+		return
+	end
+	local inside: { [number]: boolean } = {}
+	for _, player in Chefs.list() do
+		inside[player.UserId] = true
+	end
+	sealed = inside
+end
+
 local function admit(player: Player)
 	local current = record
-	if not current or not Mode.isReserved() or table.find(current.members, player.UserId) then
+	local members = if current then current.members else nil
+	if Party.allowed(player.UserId, members, sealed, Mode.isReserved()) then
 		return
 	end
 	turnedAway[player.UserId] = true
