@@ -280,6 +280,7 @@ local function snapshot(name, extras, sceneOf)
 		or string.find(name, "^tutorial") ~= nil
 		or name == "music"
 		or name == "waiting"
+		or name == "donate"
 	local core = table.find({
 		"hub",
 		"hub_queue",
@@ -1850,6 +1851,41 @@ do
 	snapshot("music", nil, "hub")
 	hud.musicPanel.Visible = false
 	table.insert(out.steps, "music ok")
+end
+
+-- Tips: five of them, a window that says plainly that they buy nothing
+do
+	local Donate = require(Client.Controllers.Donate)
+	local Store = require(Shared.Store)
+	local window = Donate.view()
+	check("the tip window is built", window ~= nil)
+	check("and starts shut", not Donate.isOpen() and not window.card.Visible)
+	Donate.open()
+	check("the tip jar opens it in the plaza", Donate.isOpen() and window.card.Visible)
+	check(
+		"it says a tip gives nothing",
+		string.find(window.warning.Text, "NOTHING", 1, true) ~= nil,
+		window.warning.Text
+	)
+	local tips = 0
+	for _ in window.tips do
+		tips += 1
+	end
+	check("five tips", tips == 5, tips)
+	local before = #ShopClient.prompted
+	for _, product in Store.donations do
+		Donate.tip(product.key)
+		local asked = ShopClient.prompted[#ShopClient.prompted]
+		check(
+			product.key .. " asks Roblox for that tip",
+			asked ~= nil and asked.kind == "product" and asked.id == product.id
+		)
+	end
+	check("one prompt each", #ShopClient.prompted == before + 5, #ShopClient.prompted - before)
+	snapshot("donate", nil, "hub")
+	Donate.close()
+	check("and it shuts", not Donate.isOpen() and not window.card.Visible)
+	table.insert(out.steps, "donate ok")
 end
 
 -- Perks: the hat button, the tutorial offer, the window's pages and the group check

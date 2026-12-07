@@ -2869,4 +2869,39 @@ h.test("kitchens open one at a time", function()
 	h.eq(Levels.after(first, {}, { [first.id] = true }).id, second.id, "earned: on to the next")
 end)
 
+h.test("a donation grants nothing and is the only thing counted as one", function()
+	h.eq(#Store.donations, 5, "five tips")
+	local seen = {}
+	for _, tip in Store.donations do
+		h.truthy(tip.donation, tip.key .. " is a donation")
+		h.eq(tip.coins, 0, tip.key .. " gives no coins")
+		h.eq(next(tip.boosts), nil, tip.key .. " gives no boosts")
+		h.eq(seen[tip.price], nil, tip.key .. " has a price of its own")
+		seen[tip.price] = true
+		h.eq(Store.productById(tip.id), tip, tip.key .. " is found by its id")
+	end
+	local tip = Store.donations[2]
+	local wallet = Ledger.new()
+	Ledger.earn(wallet, 40)
+	h.eq(Ledger.grant(wallet, "d-1", tip), true, "first delivery")
+	h.eq(wallet.donated, tip.price, "the listed price is counted")
+	h.eq(wallet.coins, 40, "and nothing else changes")
+	h.eq(next(wallet.boosts), nil, "no boosts")
+	h.eq(Ledger.grant(wallet, "d-1", tip), false, "the same receipt again")
+	h.eq(wallet.donated, tip.price, "is not counted twice")
+	h.eq(Ledger.grant(wallet, "d-2", tip, 35), true, "a regional price")
+	h.eq(wallet.donated, tip.price + 35, "what was really paid is what counts")
+	-- shop purchases never count
+	for _, product in Store.products do
+		h.eq(product.donation, false, product.key .. " is not a donation")
+		Ledger.grant(wallet, "s-" .. product.key, product, 999)
+	end
+	h.eq(wallet.donated, tip.price + 35, "buying from the shop adds nothing to it")
+	local back = Ledger.read(Ledger.write(wallet, nil))
+	h.eq(back.donated, wallet.donated, "stored and read back")
+	h.eq(Ledger.read(Ledger.write(Ledger.new(), nil)).donated, 0, "none: none")
+	h.eq(Ledger.write(Ledger.new(), nil).donated, nil, "and nothing written for it")
+	h.eq(Ledger.read({ donated = -5 }).donated, 0, "junk is cleaned")
+end)
+
 process.exit(h.finish())

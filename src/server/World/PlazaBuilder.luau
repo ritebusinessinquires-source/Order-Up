@@ -384,6 +384,132 @@ local function buildMarquee(model: Model, theme: Palette.Theme)
 	marquee.Parent = model
 end
 
+-- The two notice boards, one down each side of the court, facing in: the chefs with the
+-- most stars, and the biggest donors. Each is a title, a line under it and ten rows; the
+-- Boards system fills the rows in. The donors' board has a stand in front of it with a
+-- prompt (see the client's Donate controller).
+PlazaBuilder.BOARD_ROWS = 10
+
+local function buildBoard(
+	parent: Instance,
+	name: string,
+	title: string,
+	sub: string,
+	side: number,
+	color: Color3,
+	theme: Palette.Theme
+): Model
+	local board = Instance.new("Model")
+	board.Name = name
+	local at = V3(side * (WIDTH / 2 - 2.2), 0, -5)
+	local frame = CFrame.lookAt(at, V3(0, 0, at.Z))
+	for _, offset in { -5.2, 5.2 } do
+		Kit.mesh(board, "SoftCyl", V3(0.9, 13, 0.9), frame * CFrame.new(offset, 6.5, 0.3), UI.white)
+	end
+	local slab = frame * CFrame.new(0, 8.4, 0)
+	Kit.mesh(board, "RoundBox", V3(12.4, 13.4, 1), slab, theme.counter)
+	Kit.mesh(board, "RoundBox", V3(11.4, 12.4, 1.1), slab * CFrame.new(0, 0, -0.1), UI.paper)
+	local gui = signFace(board, V3(11, 12, 0.1), slab * CFrame.new(0, 0, -0.7), 40)
+	gui.Name = "Face"
+	local band = Instance.new("Frame")
+	band.Name = "Band"
+	band.Size = UDim2.new(1, 0, 0, 74)
+	band.BackgroundColor3 = color
+	band.BorderSizePixel = 0
+	band.Parent = gui
+	local heading = Instance.new("TextLabel")
+	heading.Name = "Title"
+	heading.Size = UDim2.new(1, -20, 0, 50)
+	heading.Position = UDim2.fromOffset(10, 2)
+	heading.BackgroundTransparency = 1
+	heading.Text = title
+	heading.Font = Enum.Font.FredokaOne
+	heading.TextScaled = true
+	heading.TextColor3 = UI.white
+	heading.TextStrokeColor3 = UI.ink
+	heading.TextStrokeTransparency = 0
+	heading.Parent = gui
+	local under = Instance.new("TextLabel")
+	under.Name = "Sub"
+	under.Size = UDim2.new(1, -20, 0, 22)
+	under.Position = UDim2.fromOffset(10, 50)
+	under.BackgroundTransparency = 1
+	under.Text = sub
+	under.Font = Enum.Font.FredokaOne
+	under.TextScaled = true
+	under.TextColor3 = UI.white
+	under.Parent = gui
+	local rowHeight = 39
+	for index = 1, PlazaBuilder.BOARD_ROWS do
+		local row = Instance.new("Frame")
+		row.Name = "Row" .. index
+		row.Size = UDim2.new(1, -16, 0, rowHeight - 4)
+		row.Position = UDim2.fromOffset(8, 80 + (index - 1) * rowHeight)
+		row.BackgroundColor3 = if index % 2 == 1 then UI.paperShade else UI.paper
+		row.BorderSizePixel = 0
+		row.Parent = gui
+		local function cell(
+			cellName: string,
+			text: string,
+			x: number,
+			w: number,
+			align: Enum.TextXAlignment
+		)
+			local label = Instance.new("TextLabel")
+			label.Name = cellName
+			label.Size = UDim2.new(0, w, 1, -6)
+			label.Position = UDim2.fromOffset(x, 3)
+			label.BackgroundTransparency = 1
+			label.Text = text
+			label.Font = Enum.Font.FredokaOne
+			label.TextScaled = true
+			label.TextXAlignment = align
+			label.TextColor3 = UI.ink
+			label.Parent = row
+		end
+		cell("Place", tostring(index), 6, 34, Enum.TextXAlignment.Center)
+		cell("Who", "-", 48, 250, Enum.TextXAlignment.Left)
+		cell("Value", "", 304, 112, Enum.TextXAlignment.Right)
+	end
+	board.Parent = parent
+	return board
+end
+
+local function buildBoards(model: Model, theme: Palette.Theme)
+	local folder = Instance.new("Folder")
+	folder.Name = "Boards"
+	folder.Parent = model
+	buildBoard(folder, "TopChefs", "TOP CHEFS", "Most stars collected", -1, UI.sun, theme)
+	local donors =
+		buildBoard(folder, "TopDonors", "TOP DONORS", "Thank you for the tips!", 1, UI.mint, theme)
+	-- the stand in front of it: walk up and tip
+	local at = V3(WIDTH / 2 - 6.5, 0, -5)
+	local frame = CFrame.lookAt(at, V3(0, 0, at.Z))
+	Kit.mesh(donors, "RoundBox", V3(4.4, 3, 2.2), frame * CFrame.new(0, 1.5, 0), theme.counter)
+	local jar =
+		Kit.mesh(donors, "SoftCyl", V3(1.6, 1.8, 1.6), frame * CFrame.new(0, 3.9, 0), UI.sky)
+	jar.Name = "Jar"
+	jar.Transparency = 0.35
+	Kit.ball(donors, 0.7, frame * CFrame.new(0, 3.6, 0), UI.sun)
+	local gui = signFace(donors, V3(4, 1.6, 0.1), frame * CFrame.new(0, 1.7, -1.16), 40)
+	signText(gui, "TIP JAR", UDim2.fromScale(1, 0.6), UDim2.fromScale(0, 0), UI.white)
+	signText(
+		gui,
+		"tips give nothing in game",
+		UDim2.fromScale(1, 0.36),
+		UDim2.fromScale(0, 0.62),
+		UI.white
+	)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DonatePrompt"
+	prompt.ActionText = "Donate"
+	prompt.ObjectText = "Tip jar"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 11
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = jar
+end
+
 local function buildScenery(model: Model, theme: Palette.Theme)
 	local scenery = Instance.new("Model")
 	scenery.Name = "Scenery"
@@ -506,6 +632,7 @@ function PlazaBuilder.build(parent: Instance): Built
 	buildGround(model, theme)
 	buildCentrepiece(model, theme)
 	buildMarquee(model, theme)
+	buildBoards(model, theme)
 	buildScenery(model, theme)
 
 	local padFolder = Instance.new("Folder")

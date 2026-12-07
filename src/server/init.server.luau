@@ -23,6 +23,7 @@ local ORDER = {
 	"Round",
 	"Gadgets",
 	"Hub",
+	"Boards",
 }
 
 local loaded: { { name: string, system: any } } = {}

@@ -133,6 +133,11 @@ end
 -- What Roblox would charge this player right now (prices can differ by region).
 -- Opens Roblox's purchase prompt for a pass or product from the Store, by key (a chef
 -- walked up to a gadget they do not own yet).
+-- Opens Roblox's own purchase window for a developer product.
+function Shop.promptProduct(id: number)
+	prompt("product", id)
+end
+
 function Shop.offer(kind: "pass" | "product", key: string)
 	if kind == "pass" then
 		local pass = Store.pass(key)

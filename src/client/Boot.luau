@@ -20,6 +20,7 @@ local ORDER = {
 	"Cinema",
 	"QuickChat",
 	"Arms",
+	"Donate",
 	"Waiting",
 	"Perks",
 	"PerkBar",
