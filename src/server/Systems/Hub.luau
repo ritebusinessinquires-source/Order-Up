@@ -449,6 +449,7 @@ local function open()
 	book = QueueBook.new(defs, {
 		countdown = Config.QUEUE_COUNTDOWN,
 		startDelay = Config.QUEUE_START_DELAY,
+		autoStart = Config.QUEUE_AUTO_START,
 	})
 	table.clear(told)
 	table.clear(sentAway)

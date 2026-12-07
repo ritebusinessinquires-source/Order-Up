@@ -328,7 +328,14 @@ local function statusText(model: Model): string
 	if missing <= 0 then
 		return "Everyone is here!"
 	end
-	return "Waiting for " .. missing .. (if missing == 1 then " more chef" else " more chefs")
+	local waiting = "Waiting for "
+		.. missing
+		.. (if missing == 1 then " more chef" else " more chefs")
+	if model.secondsLeft > 0 then
+		-- (the queue leaves with whoever is here when its wait runs out)
+		return waiting .. " - starting in " .. math.ceil(model.secondsLeft)
+	end
+	return waiting
 end
 
 function HubView.update(view: View, model: Model)

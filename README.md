@@ -134,6 +134,15 @@ flames for difficulty, best stars), the picked kitchen in full beside it, and th
 as player icons (avatar headshots) with a **crown over the party leader**. Anyone can
 leaf through the tabs; the list turns back to the leader's pick whenever it changes.
 
+### Tables leave on a timer
+
+A table never waits forever: 20 seconds after its first chef steps on
+(`Config.QUEUE_AUTO_START`), it leaves with whoever is there. The seconds left show on
+the table's sign and in the queue panel ("Waiting for 1 more chef - starting in 12").
+More chefs joining do not put the time back; a full table or the leader's **Start now**
+still leaves sooner; a countdown that is stopped (someone steps out) falls back to the
+same 20-second wait. An emptied table forgets its wait.
+
 ### Waiting for players
 
 A kitchen server opened by a queue holds the lead for up to 12 seconds while its party

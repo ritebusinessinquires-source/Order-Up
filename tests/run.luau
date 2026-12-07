@@ -2904,4 +2904,41 @@ h.test("a donation grants nothing and is the only thing counted as one", functio
 	h.eq(Ledger.read({ donated = -5 }).donated, 0, "junk is cleaned")
 end)
 
+h.test("a queue leaves on its own 20 seconds after its first chef", function()
+	local book = QueueBook.new(
+		{ { id = 1, size = 4 }, { id = 2, size = 2 } },
+		{ countdown = 5, startDelay = 3, autoStart = 20 }
+	)
+	h.eq(book:pad(1).launchAt, 0, "an empty queue waits for nobody")
+	h.eq(book:join(1, 10, 100, false), "ok")
+	h.eq(book:pad(1).state, "open", "still open to others")
+	h.eq(book:pad(1).launchAt, 120, "but it has a time to leave by")
+	h.eq(book:join(1, 11, 112, false), "ok", "a second chef")
+	h.eq(book:pad(1).launchAt, 120, "does not put the time back")
+	h.eq(#book:step(119.9), 0, "not yet")
+	local launches = book:step(120)
+	h.eq(#launches, 1, "time is up: it leaves half full")
+	h.eq(#launches[1].members, 2, "with the two who were there")
+	h.eq(book:pad(1).state, "launching")
+	book:finish(1)
+	h.eq(book:pad(1).launchAt, 0, "and the next party starts a fresh wait")
+
+	-- a countdown never pushes the leaving later, and stopping one keeps the wait
+	h.eq(book:join(2, 20, 200, false), "ok")
+	h.eq(book:join(2, 21, 218, false), "ok", "full with two seconds of the wait left")
+	h.eq(book:pad(2).state, "countdown")
+	h.eq(book:pad(2).launchAt, 220, "leaves when the wait ends, not five seconds on")
+	book:leave(21)
+	h.eq(book:pad(2).state, "open", "someone stepped out")
+	h.eq(book:pad(2).launchAt, 220, "the wait carries on")
+	h.eq(#book:step(220), 1, "and it leaves with the one who stayed")
+	book:finish(2)
+	h.eq(book:join(2, 20, 300, false), "ok")
+	h.truthy(book:start(20, 301), "the leader can still start early")
+	h.eq(book:pad(2).launchAt, 304, "after the short countdown")
+	book:leave(20)
+	h.eq(book:pad(2).launchAt, 0, "an emptied queue forgets its wait")
+	h.eq(#book:step(400), 0, "and never leaves empty")
+end)
+
 process.exit(h.finish())

@@ -55,6 +55,7 @@ return table.freeze({
 	QUEUE_SIZES = table.freeze({ 1, 1, 2, 2, 3, 3, 4, 4 }), -- one walk-in queue per entry
 	QUEUE_COUNTDOWN = 5, -- seconds between a queue filling up and leaving
 	QUEUE_START_DELAY = 3, -- seconds when the leader starts early
+	QUEUE_AUTO_START = 20, -- seconds a queue waits for more chefs, then leaves with who it has
 	QUEUE_RADIUS = 5.2, -- studs: stand inside this circle to be in the queue
 	QUEUE_SCAN = 0.15, -- seconds between checks of who stands where
 	HUB_PLAYERS = 24, -- public plaza servers are sized for this many (place setting)

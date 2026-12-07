@@ -222,7 +222,7 @@ local function refreshSign(sign: Sign, queue: Queue, now: number)
 	end
 	sign.lock.Visible = queue.friendsOnly
 	sign.card.BackgroundColor3 = if queue.friendsOnly then UI.paperShade else UI.paper
-	if queue.state == "countdown" then
+	if queue.state == "countdown" or (queue.state == "open" and queue.launchAt > 0) then
 		sign.badge.Visible = true
 		sign.number.Text = tostring(math.max(1, math.ceil(queue.launchAt - now)))
 	elseif queue.state == "launching" then
@@ -447,15 +447,13 @@ function Plaza.start()
 		end
 		lastSecond = second
 		for _, sign in signs do
-			if sign.model:GetAttribute("State") == "countdown" then
-				local queue = readQueue(sign.model)
-				if queue then
-					refreshSign(sign, queue, now)
-				end
+			local queue = readQueue(sign.model)
+			if queue and queue.launchAt > 0 then
+				refreshSign(sign, queue, now)
 			end
 		end
 		local queue = mine
-		if queue and queue.state == "countdown" then
+		if queue and queue.launchAt > 0 then
 			refreshPanel()
 		end
 	end)

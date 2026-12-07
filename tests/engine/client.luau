@@ -469,8 +469,8 @@ do
 		view.rows[2].name.Text
 	)
 	check(
-		"status counts the missing chef",
-		view.status.Text == "Waiting for 1 more chef",
+		"status counts the missing chef, and the seconds until the table leaves anyway",
+		string.match(view.status.Text, "^Waiting for 1 more chef %- starting in %d+$") ~= nil,
 		view.status.Text
 	)
 

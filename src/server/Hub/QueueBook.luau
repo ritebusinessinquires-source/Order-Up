@@ -5,6 +5,8 @@
 --
 -- A queue ("pad") holds up to `size` chefs. The first chef in is its leader, and the
 -- leader may lock it to friends or start early. A full queue counts down and launches.
+-- A queue that is not full leaves anyway `autoStart` seconds after its first chef
+-- stepped in, with whoever is there.
 
 local QueueBook = {}
 QueueBook.__index = QueueBook
@@ -19,7 +21,8 @@ export type Pad = {
 	members: { number }, -- user ids in the order they joined; the first is the leader
 	friendsOnly: boolean,
 	state: PadState,
-	launchAt: number, -- when the countdown ends
+	launchAt: number, -- when it leaves: the countdown's end, or the wait running out (0: empty)
+	autoAt: number, -- when the wait for more chefs runs out (0: empty)
 	launchedAt: number,
 }
 
@@ -35,6 +38,7 @@ export type JoinResult = "ok" | "already" | "busy" | "full" | "friends" | "unkno
 export type Options = {
 	countdown: number, -- seconds between a queue filling up and leaving
 	startDelay: number, -- seconds when the leader starts early
+	autoStart: number?, -- seconds a queue waits for more chefs before leaving anyway
 }
 
 export type QueueBook = typeof(setmetatable(
@@ -60,6 +64,7 @@ function QueueBook.new(defs: { PadDef }, options: Options): QueueBook
 			friendsOnly = false,
 			state = "open",
 			launchAt = 0,
+			autoAt = 0,
 			launchedAt = 0,
 		}
 		table.insert(order, def.id)
@@ -87,11 +92,17 @@ function QueueBook.isLeader(self: QueueBook, userId: number): boolean
 	return pad ~= nil and pad.members[1] == userId
 end
 
+-- A countdown never pushes a queue's leaving back past the end of its wait.
+local function sooner(pad: Pad, at: number): number
+	return if pad.autoAt > 0 then math.min(pad.autoAt, at) else at
+end
+
 local function clear(pad: Pad)
 	table.clear(pad.members)
 	pad.friendsOnly = false
 	pad.state = "open"
 	pad.launchAt = 0
+	pad.autoAt = 0
 	pad.launchedAt = 0
 end
 
@@ -122,10 +133,16 @@ function QueueBook.join(
 	end
 	table.insert(pad.members, userId)
 	self.byUser[userId] = padId
+	if #pad.members == 1 and pad.state == "open" then
+		-- the wait for more chefs starts with the first one in
+		local wait = self.options.autoStart
+		pad.autoAt = if wait then now + wait else 0
+		pad.launchAt = pad.autoAt
+	end
 	if #pad.members >= pad.size and pad.state == "open" then
 		-- (a queue the leader already started keeps its shorter countdown)
 		pad.state = "countdown"
-		pad.launchAt = now + self.options.countdown
+		pad.launchAt = sooner(pad, now + self.options.countdown)
 	end
 	return "ok"
 end
@@ -154,7 +171,7 @@ function QueueBook.leave(self: QueueBook, userId: number): Pad?
 	end
 	if pad.state == "countdown" then
 		pad.state = "open"
-		pad.launchAt = 0
+		pad.launchAt = pad.autoAt -- (the wait for more chefs carries on)
 	end
 	return pad
 end
@@ -184,7 +201,7 @@ function QueueBook.setFriendsOnly(
 		end
 		if #removed > 0 and pad.state == "countdown" then
 			pad.state = "open"
-			pad.launchAt = 0
+			pad.launchAt = pad.autoAt
 		end
 	end
 	return true, removed
@@ -197,7 +214,7 @@ function QueueBook.start(self: QueueBook, userId: number, now: number): boolean
 		return false
 	end
 	pad.state = "countdown"
-	pad.launchAt = now + self.options.startDelay
+	pad.launchAt = sooner(pad, now + self.options.startDelay)
 	return true
 end
 
@@ -207,7 +224,8 @@ function QueueBook.step(self: QueueBook, now: number): { Launch }
 	local launches: { Launch } = {}
 	for _, padId in self.order do
 		local pad = self.pads[padId]
-		if pad.state == "countdown" and now >= pad.launchAt and #pad.members > 0 then
+		local waiting = pad.state == "countdown" or (pad.state == "open" and pad.launchAt > 0)
+		if waiting and now >= pad.launchAt and #pad.members > 0 then
 			pad.state = "launching"
 			pad.launchedAt = now
 			table.insert(launches, {
