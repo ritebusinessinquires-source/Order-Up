@@ -18,8 +18,8 @@ local Workspace = game:GetService("Workspace")
 
 -- tools/shots.py rewrites this line to preview other screens (phones, tablets).
 local VIEW_W, VIEW_H, DEVICE = 1280, 720, "keyboard"
--- The session hands back at most 4 MB, so tools/shots.py takes the pictures in two
--- passes: 1 leaves out the perks pictures, 2 takes only those. 0 takes everything.
+-- The session hands back at most 4 MB, so tools/shots.py takes the pictures in three
+-- passes: 1 the main screens, 2 the shop window's pages, 3 the other kitchens. 0 takes all.
 local SHOT_PASS = 0
 
 local problems = {}
@@ -279,7 +279,24 @@ local function snapshot(name, extras, sceneOf)
 		or string.find(name, "^tutorial") ~= nil
 		or name == "music"
 		or name == "waiting"
-	if (SHOT_PASS == 1 and late) or (SHOT_PASS == 2 and not late) then
+	local core = table.find({
+		"hub",
+		"hub_queue",
+		"shop",
+		"shop_coins",
+		"shop_gadgets",
+		"lobby",
+		"cooking",
+		"playing",
+		"served",
+		"results",
+		"fire",
+		"gadgets",
+		"shout",
+		"twist",
+	}, name) ~= nil
+	local part = if late then 2 elseif core then 1 else 3 -- 3: the tour of the kitchens
+	if SHOT_PASS ~= 0 and SHOT_PASS ~= part then
 		return
 	end
 	local list = {}

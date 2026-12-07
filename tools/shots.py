@@ -121,7 +121,7 @@ def main() -> None:
             raise SystemExit("tests/engine/client.luau lost its SHOT_PASS line")
         source = source.replace(marker, f'local VIEW_W, VIEW_H, DEVICE = {WIDTH}, {HEIGHT}, "{ns.device}"')
         merged: dict = {}
-        for number in (1, 2):  # two passes: one result may not exceed 4 MB
+        for number in (1, 2, 3):  # three passes: one result may not exceed 4 MB
             script = OUT / "client.run.luau"
             part = OUT / f"client.{number}.json"
             script.write_text(source.replace(pass_marker, f"local SHOT_PASS = {number}"))
