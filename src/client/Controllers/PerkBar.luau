@@ -219,7 +219,7 @@ function PerkBar.init()
 		local ok, topbar = pcall(function(): Rect
 			return GuiService.TopbarInset
 		end)
-		local height = if ok then topbar.Height else 0
+		local height = if ok and typeof(topbar) == "Rect" then topbar.Height else 0
 		inset = (if height > 0 then height else TOPBAR_FALLBACK) / fit
 		place()
 	end)

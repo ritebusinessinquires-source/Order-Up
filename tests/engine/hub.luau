@@ -226,7 +226,7 @@ check("Leave queue leaves; the next chef leads", members(trio) == "102", members
 check("and lets them walk", holds[A] == false and noticed("101:queue_left") == 1)
 scan(2)
 check("still standing there, they are not taken straight back", members(trio) == "102")
-stand(A, trio, Vector3.new(trio.radius + 6, 0, 0))
+stand(A, trio, Vector3.new(30, 0, 30))
 scan()
 stand(A, trio)
 scan()
