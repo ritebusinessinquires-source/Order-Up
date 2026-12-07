@@ -2400,20 +2400,24 @@ do
 			total += odds
 		end
 		h.eq(total, 100, "the odds add up to 100%")
-		h.truthy(#Buffs.list >= 8 and #Buffs.list <= 10, "eight to ten perks")
-		local ids, kinds = {}, {}
+		h.truthy(#Buffs.list >= 20 and #Buffs.list <= 40, "a good long list of perks")
+		local ids, kinds, names = {}, {}, {}
 		for _, buff in Buffs.list do
 			h.eq(ids[buff.id], nil, buff.id .. " is listed once")
 			ids[buff.id] = true
-			h.eq(kinds[buff.kind], nil, buff.id .. " boosts something no other perk does")
-			kinds[buff.kind] = true
+			h.eq(names[buff.name], nil, buff.name .. " is one perk's name")
+			names[buff.name] = true
+			-- perks of a kind come in steps: none repeats another's strength
+			local key = buff.kind .. ":" .. buff.amount
+			h.eq(kinds[key], nil, buff.id .. " is not a copy of another perk")
+			kinds[key] = true
 			h.truthy(Assets.icons[buff.icon], buff.id .. " has an icon on the sheet")
 			h.truthy(#buff.id <= 32 and #buff.name > 0 and #buff.text > 0, buff.id .. " reads")
 			h.truthy(Buffs.ODDS[buff.rarity], buff.id .. " has a rarity with odds")
 			if buff.kind == "time" then
 				h.truthy(buff.amount > 0 and buff.amount <= 15, buff.id .. " adds a few seconds")
 			else
-				h.truthy(buff.amount > 1 and buff.amount <= 1.2, buff.id .. " is 20% at most")
+				h.truthy(buff.amount > 1 and buff.amount <= 1.35, buff.id .. " is 35% at most")
 			end
 			h.eq(
 				buff.party,
@@ -2438,7 +2442,7 @@ do
 		local steps = 1000
 		local seen, each = {}, {}
 		for i = 0, steps - 1 do
-			local buff = Buffs.pick(i / steps, (i * 7 % steps) / steps)
+			local buff = Buffs.pick(i / steps, (i * 131 % steps) / steps)
 			seen[buff.rarity] = (seen[buff.rarity] or 0) + 1
 			each[buff.id] = (each[buff.id] or 0) + 1
 		end

@@ -81,7 +81,8 @@ Buffs.ODDS = table.freeze({
 Buffs.rarities = Perks.rarities
 Buffs.rarityColors = Perks.rarityColors
 
--- Commonest first.
+-- Commonest first. Several perks share a kind, a stronger one at each rarity: equipping
+-- two of a kind is allowed but only the better one counts.
 Buffs.list = table.freeze({
 	table.freeze({
 		id = "sharp",
@@ -114,6 +115,66 @@ Buffs.list = table.freeze({
 		text = "You walk 6% faster.",
 	}),
 	table.freeze({
+		id = "towel",
+		name = "Wet Towel",
+		rarity = "Common",
+		icon = "spray",
+		kind = "douse",
+		amount = 1.1,
+		party = false,
+		text = "You put fires out 10% faster.",
+	}),
+	table.freeze({
+		id = "smile",
+		name = "Friendly Smile",
+		rarity = "Common",
+		icon = "hand",
+		kind = "tip",
+		amount = 1.08,
+		party = false,
+		text = "Dishes you serve tip 8% more.",
+	}),
+	table.freeze({
+		id = "piggy",
+		name = "Piggy Bank",
+		rarity = "Common",
+		icon = "coin",
+		kind = "coins",
+		amount = 1.05,
+		party = false,
+		text = "You earn 5% more coins from every round.",
+	}),
+	table.freeze({
+		id = "razor",
+		name = "Razor Edge",
+		rarity = "Rare",
+		icon = "knife",
+		kind = "chop",
+		amount = 1.2,
+		party = false,
+		text = "You chop 20% faster.",
+	}),
+	table.freeze({
+		id = "scrub",
+		name = "Power Scrub",
+		rarity = "Rare",
+		icon = "bubbles",
+		kind = "wash",
+		amount = 1.2,
+		party = false,
+		text = "You wash plates 20% faster.",
+	}),
+	table.freeze({
+		id = "shoes",
+		name = "Running Shoes",
+		rarity = "Rare",
+		icon = "arrow_right",
+		kind = "walk",
+		amount = 1.1,
+		party = false,
+		text = "You walk 10% faster.",
+	}),
+	table.freeze({
 		id = "drill",
 		name = "Fire Drill",
 		rarity = "Rare",
@@ -144,6 +205,76 @@ Buffs.list = table.freeze({
 		text = "You earn 10% more coins from every round.",
 	}),
 	table.freeze({
+		id = "timer",
+		name = "Kitchen Timer",
+		rarity = "Rare",
+		icon = "pan",
+		kind = "burn",
+		amount = 1.08,
+		party = true,
+		text = "Party: food takes 8% longer to burn.",
+	}),
+	table.freeze({
+		id = "breadsticks",
+		name = "Free Breadsticks",
+		rarity = "Rare",
+		icon = "bun",
+		kind = "patience",
+		amount = 1.04,
+		party = true,
+		text = "Party: orders wait 4% longer.",
+	}),
+	table.freeze({
+		id = "blade",
+		name = "Master Blade",
+		rarity = "Epic",
+		icon = "knife",
+		kind = "chop",
+		amount = 1.3,
+		party = false,
+		text = "You chop 30% faster.",
+	}),
+	table.freeze({
+		id = "machine",
+		name = "Dish Machine",
+		rarity = "Epic",
+		icon = "plate_clean",
+		kind = "wash",
+		amount = 1.3,
+		party = false,
+		text = "You wash plates 30% faster.",
+	}),
+	table.freeze({
+		id = "skates",
+		name = "Roller Skates",
+		rarity = "Epic",
+		icon = "sparkle",
+		kind = "walk",
+		amount = 1.14,
+		party = false,
+		text = "You walk 14% faster.",
+	}),
+	table.freeze({
+		id = "chief",
+		name = "Fire Chief",
+		rarity = "Epic",
+		icon = "extinguisher",
+		kind = "douse",
+		amount = 1.35,
+		party = false,
+		text = "You put fires out 35% faster.",
+	}),
+	table.freeze({
+		id = "charmer",
+		name = "Charmer",
+		rarity = "Epic",
+		icon = "star_full",
+		kind = "tip",
+		amount = 1.25,
+		party = false,
+		text = "Dishes you serve tip 25% more.",
+	}),
+	table.freeze({
 		id = "simmer",
 		name = "Low Simmer",
 		rarity = "Epic",
@@ -162,6 +293,46 @@ Buffs.list = table.freeze({
 		amount = 1.08,
 		party = true,
 		text = "Party: orders wait 8% longer.",
+	}),
+	table.freeze({
+		id = "closing",
+		name = "Late Closing",
+		rarity = "Epic",
+		icon = "clock",
+		kind = "time",
+		amount = 5,
+		party = true,
+		text = "Party: 5 more seconds on the clock.",
+	}),
+	table.freeze({
+		id = "ladle",
+		name = "Golden Ladle",
+		rarity = "Legendary",
+		icon = "coin",
+		kind = "coins",
+		amount = 1.2,
+		party = false,
+		text = "You earn 20% more coins from every round.",
+	}),
+	table.freeze({
+		id = "pans",
+		name = "Fireproof Pans",
+		rarity = "Legendary",
+		icon = "pot",
+		kind = "burn",
+		amount = 1.25,
+		party = true,
+		text = "Party: food takes 25% longer to burn.",
+	}),
+	table.freeze({
+		id = "music",
+		name = "Live Music",
+		rarity = "Legendary",
+		icon = "music_on",
+		kind = "patience",
+		amount = 1.12,
+		party = true,
+		text = "Party: orders wait 12% longer.",
 	}),
 	table.freeze({
 		id = "overtime",
@@ -233,8 +404,8 @@ end
 
 local LIMIT = 2 -- no perk, and no pile of them, multiplies anything by more than this
 
--- What a chef's own equipped perks do for them. Two perks of one kind (there are none in
--- the catalogue today) would not add up: the better one counts.
+-- What a chef's own equipped perks do for them. Two perks of one kind do not add up: the
+-- better one counts.
 function Buffs.mine(equipped: { string }): Mine
 	local mine: Mine = { chop = 1, wash = 1, walk = 1, douse = 1, tip = 1, coins = 1 }
 	local values = (mine :: any) :: { [string]: number }

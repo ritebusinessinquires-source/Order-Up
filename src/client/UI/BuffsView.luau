@@ -25,12 +25,14 @@ export type Card = {
 	unknown: TextLabel,
 	name: TextLabel,
 	text: TextLabel,
+	tag: TextLabel,
 	equip: Sticker.Button,
 }
 
 export type View = {
 	page: Frame,
 	cards: { [string]: Card },
+	list: ScrollingFrame,
 	slots: TextLabel,
 	reel: Frame,
 	reelIcon: ImageLabel,
@@ -63,7 +65,8 @@ export type Model = {
 	pending: string?, -- what is on its way to the server: "spin" | "perk:<id>" | ...
 }
 
-local CARD_WIDTH, CARD_HEIGHT, CARD_GAP = 177, 141, 8
+local LIST_WIDTH, LIST_HEIGHT = 547, 439 -- the scrolling list of perks
+local ROW_HEIGHT, ROW_GAP = 54, 6
 local SPIN_WIDTH = 300
 local REEL_TICK = 0.07 -- seconds a perk stays on the reel while it turns at full speed
 local LAND_STEPS = 12 -- perks the reel still shows, ever slower, once the answer is in
@@ -102,39 +105,36 @@ local function rarityTag(parent: Instance, name: string, position: UDim2, z: num
 	return tag
 end
 
+-- One line of the list: the perk's picture, name and rarity, what it does, and the button
+-- that equips it. A perk that has not been won shows none of that (see update).
 local function perkCard(
 	parent: Instance,
 	buff: Buffs.Buff,
 	index: number,
 	callbacks: Callbacks
 ): Card
-	local column = (index - 1) % 3
-	local row = math.floor((index - 1) / 3)
 	local color = rarityColor(buff)
 	local root, face = Sticker.card(parent, {
 		name = "Perk_" .. buff.id,
-		size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
-		position = UDim2.fromOffset(
-			SPIN_WIDTH + 12 + column * (CARD_WIDTH + CARD_GAP),
-			30 + row * (CARD_HEIGHT + CARD_GAP)
-		),
+		size = UDim2.fromOffset(LIST_WIDTH - 12, ROW_HEIGHT),
 		color = UI.white,
-		radius = 14,
-		depth = 5,
+		radius = 12,
+		depth = 4,
 		z = 3,
 	})
+	root.LayoutOrder = index
 	local tile = Sticker.frame(face, {
 		name = "Tile",
-		size = UDim2.fromOffset(48, 48),
-		position = UDim2.fromOffset(8, 8),
+		size = UDim2.fromOffset(40, 40),
+		position = UDim2.fromOffset(6, 5),
 		color = color:Lerp(UI.white, 0.55),
 		z = 3,
 	})
-	Sticker.corner(tile, 12)
+	Sticker.corner(tile, 10)
 	Sticker.stroke(tile, 2)
 	local icon = Sticker.icon(tile, buff.icon, {
 		name = "Icon",
-		size = UDim2.fromOffset(38, 38),
+		size = UDim2.fromOffset(32, 32),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchor = Vector2.new(0.5, 0.5),
 		z = 4,
@@ -142,7 +142,7 @@ local function perkCard(
 	local unknown = Sticker.text(tile, {
 		name = "Unknown",
 		text = "?",
-		textSize = 32,
+		textSize = 28,
 		textColor = UI.inkSoft,
 		font = Sticker.TITLE,
 		z = 4,
@@ -151,38 +151,37 @@ local function perkCard(
 	local name = Sticker.text(face, {
 		name = "Name",
 		text = buff.name,
-		size = UDim2.fromOffset(CARD_WIDTH - 68, 32),
-		position = UDim2.fromOffset(62, 5),
-		textSize = 15,
+		size = UDim2.fromOffset(190, 20),
+		position = UDim2.fromOffset(54, 4),
+		textSize = 16,
 		font = Sticker.TITLE,
 		xAlign = Enum.TextXAlignment.Left,
-		wrap = true,
 		z = 3,
 	})
-	name.LineHeight = 0.9
-	local tag = rarityTag(face, "Rarity", UDim2.fromOffset(62, 39), 4)
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	local tag = rarityTag(face, "Rarity", UDim2.fromOffset(250, 5), 4)
 	tag.Text = buff.rarity
 	tag.BackgroundColor3 = color
 	local text = Sticker.text(face, {
 		name = "Text",
 		text = buff.text,
-		size = UDim2.fromOffset(CARD_WIDTH - 16, 34),
-		position = UDim2.fromOffset(8, 60),
+		size = UDim2.fromOffset(LIST_WIDTH - 12 - 54 - 126, 20),
+		position = UDim2.fromOffset(54, 26),
 		textSize = 13,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
-		wrap = true,
 		z = 3,
 	})
-	text.LineHeight = 0.95
+	text.TextTruncate = Enum.TextTruncate.AtEnd
 	local equip = Sticker.button(face, {
 		name = "Equip",
-		size = UDim2.fromOffset(CARD_WIDTH - 16, 38),
-		position = UDim2.fromOffset(8, 96),
+		size = UDim2.fromOffset(112, 36),
+		position = UDim2.new(1, -6, 0, 6),
+		anchor = Vector2.new(1, 0),
 		color = UI.sun,
 		text = "Equip",
-		textSize = 17,
-		radius = 11,
+		textSize = 16,
+		radius = 10,
 		depth = 4,
 		z = 4,
 	})
@@ -206,6 +205,7 @@ local function perkCard(
 		unknown = unknown,
 		name = name,
 		text = text,
+		tag = tag,
 		equip = equip,
 	}
 end
@@ -408,14 +408,29 @@ function BuffsView.build(page: Frame, callbacks: Callbacks): View
 	})
 
 	-- Every perk there is ----------------------------------------------------------------
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "Perks"
+	list.Size = UDim2.fromOffset(LIST_WIDTH, LIST_HEIGHT)
+	list.Position = UDim2.fromOffset(SPIN_WIDTH + 12, 30)
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.ScrollingDirection = Enum.ScrollingDirection.Y
+	list.ScrollBarThickness = 6
+	list.ScrollBarImageColor3 = UI.ink
+	list.ScrollBarImageTransparency = 0.35
+	list.CanvasSize = UDim2.fromOffset(0, #Buffs.list * (ROW_HEIGHT + ROW_GAP + 4))
+	list.ZIndex = 3
+	list.Parent = page
+	Sticker.list(list, Enum.FillDirection.Vertical, ROW_GAP + 4)
 	local cards: { [string]: Card } = {}
 	for index, buff in Buffs.list do
-		cards[buff.id] = perkCard(page, buff, index, callbacks)
+		cards[buff.id] = perkCard(list, buff, index, callbacks)
 	end
 
 	local view: View = {
 		page = page,
 		cards = cards,
+		list = list,
 		slots = slots,
 		reel = reel,
 		reelIcon = reelIcon,
@@ -459,14 +474,19 @@ function BuffsView.update(view: View, model: Model)
 			then UI.sun:Lerp(UI.white, 0.6)
 			elseif owned then UI.white
 			else UI.paper
+		-- a perk still to be won keeps what it is to itself: no name, no effect, no rarity
+		card.name.Text = if owned then buff.name else "? ? ?"
 		card.name.TextTransparency = if owned then 0 else 0.35
+		card.text.Text = if owned then buff.text else "Spin to find out"
 		card.text.TextTransparency = if owned then 0 else 0.25
+		card.tag.Visible = owned
+		card.root:SetAttribute("Secret", not owned)
 		if waiting then
 			button.setText("...")
 			button.setEnabled(false)
 			button.root:SetAttribute("Does", "")
 		elseif not owned then
-			button.setText("Spin to win")
+			button.setText("Locked")
 			button.setColor(UI.paperShade)
 			button.setEnabled(false)
 			button.root:SetAttribute("Does", "")

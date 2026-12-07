@@ -460,17 +460,22 @@ boosts: a chef wins them on a spinner, keeps them for good, and equips up to **t
 time. The catalogue is `src/shared/Buffs.luau` (players only ever see the word "Perks";
 the code says *buffs* because `Perks` was already the hats and rewards).
 
-| Perk | Rarity | What it does |
-| --- | --- | --- |
-| Sharp Knives | Common | You chop 12% faster. |
-| Soapy Hands | Common | You wash plates 12% faster. |
-| Quick Feet | Common | You walk 6% faster. |
-| Fire Drill | Rare | You put fires out 20% faster. |
-| Five-Star Service | Rare | Dishes you serve tip 15% more. |
-| Deep Pockets | Rare | You earn 10% more coins from every round. |
-| Low Simmer | Epic | Party: cooked food takes 15% longer to burn. |
-| Patient Regulars | Epic | Party: orders wait 8% longer. |
-| Overtime | Legendary | Party: 10 more seconds on the clock. |
+There are 26 perks. Each kind of boost comes in steps, a stronger perk at each rarity:
+
+| Boost | Common | Rare | Epic | Legendary |
+| --- | --- | --- | --- | --- |
+| Chopping | Sharp Knives +12% | Razor Edge +20% | Master Blade +30% | |
+| Washing up | Soapy Hands +12% | Power Scrub +20% | Dish Machine +30% | |
+| Walking | Quick Feet +6% | Running Shoes +10% | Roller Skates +14% | |
+| Putting fires out | Wet Towel +10% | Fire Drill +20% | Fire Chief +35% | |
+| Tips on dishes you serve | Friendly Smile +8% | Five-Star Service +15% | Charmer +25% | |
+| Coins from a round | Piggy Bank +5% | Deep Pockets +10% | | Golden Ladle +20% |
+| Party: food burns slower | | Kitchen Timer +8% | Low Simmer +15% | Fireproof Pans +25% |
+| Party: orders wait longer | | Free Breadsticks +4% | Patient Regulars +8% | Live Music +12% |
+| Party: seconds on the clock | | | Late Closing +5 s | Overtime +10 s |
+
+Two perks of one kind do not add up: the better one counts. The Perks tab is a scrolling
+list; a perk that has not been won shows only "? ? ?" - no name, effect or rarity.
 
 A chef's own perks multiply with the Pro Knives pass and the Speedy Prep boost. A party
 perk counts **once**, at its best single value: three chefs with Patient Regulars wait no
