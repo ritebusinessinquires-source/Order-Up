@@ -1288,10 +1288,16 @@ end)
 
 h.test("star thresholds scale with chef count", function()
 	local level = Levels.get("diner")
-	local solo = Levels.thresholds(level, 1, Config.EXTRA_PLAYER_SCORE)
-	local duo = Levels.thresholds(level, 2, Config.EXTRA_PLAYER_SCORE)
+	local solo = Levels.thresholds(level, 1)
+	local duo = Levels.thresholds(level, 2)
 	h.eq(solo[3], 300, "solo three stars")
 	h.eq(duo[3], 480, "duo three stars")
+	local trio = Levels.thresholds(level, 3)
+	local squad = Levels.thresholds(level, 4)
+	h.eq(trio[3], 660, "trio three stars")
+	h.eq(squad[3], 930, "a squad's three stars")
+	h.truthy(squad[3] - trio[3] > trio[3] - duo[3], "the fourth chef raises the bar most")
+	h.eq(#Levels.thresholds(level, 9), 3, "a silly count is clamped")
 	h.eq(Levels.starsFor(solo, 79), 0, "no stars")
 	h.eq(Levels.starsFor(solo, 180), 2, "two stars")
 end)
@@ -2797,5 +2803,37 @@ do
 		h.eq(serveFirst(50).tip, math.floor(30 * Config.TIP_FRACTION * speed * 2), "capped")
 	end)
 end
+
+h.test("a squad of four: more custom, more plates, less patience, same rail", function()
+	local diner = Levels.get("diner")
+	local three, four = Levels.scaling(diner, 3), Levels.scaling(diner, 4)
+	h.truthy(four.interval < three.interval, "orders come faster")
+	h.truthy(four.patience < three.patience, "customers wait less")
+	h.eq(four.maxOrders, three.maxOrders, "the rail has room for five tickets, no more")
+	for _, level in Levels.list do
+		h.eq(Levels.plates(level, 1), level.plates, level.id .. ": a solo chef's plates")
+		h.eq(Levels.plates(level, 3), level.plates, level.id .. ": a trio's plates")
+		h.eq(Levels.plates(level, 4), level.plates + 1, level.id .. ": one more for four")
+		h.truthy(
+			#Grid.parse(level).spawns >= Config.MAX_PLAYERS,
+			level.id .. " has a place for every chef"
+		)
+	end
+	h.truthy(table.find(Config.QUEUE_SIZES, 4) ~= nil, "the plaza has a table for four")
+	for size = 1, Config.MAX_PLAYERS do
+		h.truthy(table.find(Config.QUEUE_SIZES, size) ~= nil, "and still one for " .. size)
+	end
+
+	local sim = newSim("diner")
+	local rack = sim.stations[sim.rackId]
+	h.eq(rack.clean, diner.plates, "the rack starts with the kitchen's plates")
+	sim:setPlates(diner.plates + 1)
+	h.eq(rack.clean, diner.plates + 1, "one more goes on the rack")
+	rack.clean -= 2 -- two are out in the kitchen
+	sim:setPlates(diner.plates)
+	h.eq(rack.clean, diner.plates - 2, "going back takes one off, plates in use stay out")
+	sim:setPlates(0 / 0)
+	h.eq(rack.clean, diner.plates - 2, "nonsense is ignored")
+end)
 
 process.exit(h.finish())

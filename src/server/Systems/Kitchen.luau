@@ -303,6 +303,14 @@ function Kitchen.setBurnTime(multiplier: number)
 	end
 end
 
+-- How many plates the kitchen has in all (a full party gets one more).
+function Kitchen.setPlates(count: number)
+	local loaded = current
+	if loaded then
+		loaded.sim:setPlates(count)
+	end
+end
+
 -- Gadgets: what the Sparkle Spray would clean, and cleaning it.
 function Kitchen.dirtyPlates(): number
 	local loaded = current

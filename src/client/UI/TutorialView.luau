@@ -96,7 +96,7 @@ TutorialView.STEPS = table.freeze({
 	},
 	{
 		title = "Queue up with friends",
-		text = "In the plaza, step onto a Solo, Duo or Trio table to queue. The first chef on "
+		text = "In the plaza, step onto a Solo, Duo, Trio or Squad table to queue. The first chef on "
 			.. "is the party leader: they pick the kitchen and start the round.",
 		icons = { "chef_hat", "star_full", "check" },
 		color = UI.sun,

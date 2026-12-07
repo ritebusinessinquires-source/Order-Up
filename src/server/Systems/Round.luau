@@ -259,7 +259,7 @@ local function beginRound(nextLevel: Types.LevelDef)
 	setPhase("countdown")
 	perks = Buffs.party(chefIds()) -- (so the clock on show already counts a time perk)
 	endsAt = now() + Config.COUNTDOWN
-	thresholds = Levels.thresholds(level, math.max(1, Chefs.count()), Config.EXTRA_PLAYER_SCORE)
+	thresholds = Levels.thresholds(level, math.max(1, Chefs.count()))
 	publish()
 	publishOrders()
 
@@ -284,8 +284,9 @@ local function startService()
 		open:stretchPatience(perks.patience)
 	end
 	Kitchen.setBurnTime(perks.burn)
+	Kitchen.setPlates(Levels.plates(level, count))
 	book = open
-	thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
+	thresholds = Levels.thresholds(level, count)
 	peakChefs = count
 	table.clear(starters)
 	for _, userId in chefIds() do
@@ -544,7 +545,7 @@ function Round.init()
 		local count = Chefs.count()
 		if phase == "playing" and count > peakChefs then
 			peakChefs = count
-			thresholds = Levels.thresholds(level, count, Config.EXTRA_PLAYER_SCORE)
+			thresholds = Levels.thresholds(level, count)
 			publish()
 		end
 	end)

@@ -62,7 +62,7 @@ local out = { parts = #plaza:GetDescendants(), pads = {}, notices = {} }
 -- Layout ----------------------------------------------------------------------------
 local halfW, halfD = built.width / 2, built.depth / 2
 local tagged = CollectionService:GetTagged(Config.TAG_PAD)
-check("six queues", #built.pads == #Config.QUEUE_SIZES and #tagged == #built.pads, #tagged)
+check("a queue per size", #built.pads == #Config.QUEUE_SIZES and #tagged == #built.pads, #tagged)
 check("room for a full server to arrive", #built.spawns >= Config.HUB_PLAYERS, #built.spawns)
 
 -- things chefs cannot walk through, as circles/boxes on the floor plan
@@ -115,8 +115,8 @@ for index, pad in built.pads do
 end
 table.sort(sizes)
 check(
-	"sizes are 1, 1, 2, 2, 3, 3",
-	table.concat(sizes, ",") == "1,1,2,2,3,3",
+	"sizes are 1, 1, 2, 2, 3, 3, 4, 4",
+	table.concat(sizes, ",") == "1,1,2,2,3,3,4,4",
 	table.concat(sizes, ",")
 )
 
@@ -268,6 +268,33 @@ check("solo queue takes one", members(solo) == "101", members(solo))
 positions[105] = solo.position + Vector3.new(1, 3, 0)
 scan(2)
 check("and no more", members(solo) == "101" and noticed("105:queue_full") == 1, members(solo))
+
+-- a table for four fills with four, and each chef gets their own spot on the plate
+local squad = padOfSize(4)
+check("the plaza has a squad table", squad ~= nil and squad.size == 4)
+for offset, userId in { 201, 202, 203, 204, 205 } do
+	positions[userId] = squad.position + Vector3.new(offset - 3, 3, 0)
+	scan()
+end
+check("four chefs fit", members(squad) == "201,202,203,204", members(squad))
+check("a fifth is told it is full", noticed("205:queue_full") == 1)
+check("a full squad counts down", squad.model:GetAttribute("State") == "countdown")
+local apart = true
+for _, a in { 201, 202, 203, 204 } do
+	for _, b in { 201, 202, 203, 204 } do
+		if a ~= b and (positions[a] - positions[b]).Magnitude < 2 then
+			apart = false
+		end
+	end
+end
+check("and they stand apart on it", apart)
+for _, userId in { 201, 202, 203, 204 } do
+	hub.release(userId, nil)
+end
+positions[201], positions[202], positions[203], positions[204], positions[205] =
+	nil, nil, nil, nil, nil
+scan()
+check("the squad table empties again", members(squad) == "", members(squad))
 positions[105] = nil
 hub.release(A, "queue_left")
 scan()

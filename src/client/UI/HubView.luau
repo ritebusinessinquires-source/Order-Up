@@ -13,10 +13,10 @@ local HubView = {}
 local UI = Palette.ui
 
 HubView.WIDTH = 580
-HubView.HEIGHT = 212
+HubView.HEIGHT = 246
 
-local MAX_ROWS = 3
-local SIZE_NAMES = { "SOLO TABLE", "DUO TABLE", "TRIO TABLE" }
+local MAX_ROWS = 4
+local SIZE_NAMES = { "SOLO TABLE", "DUO TABLE", "TRIO TABLE", "SQUAD TABLE" }
 
 export type Row = {
 	root: Frame,
@@ -126,7 +126,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	})
 	Sticker.text(welcomeFace, {
 		name = "Sub",
-		text = "Solo, Duo or Trio - the first chef in leads the party.",
+		text = "Solo, Duo, Trio or Squad - the first chef in leads the party.",
 		size = UDim2.new(1, -24, 0, 24),
 		position = UDim2.fromOffset(12, 40),
 		textSize = 15,
@@ -216,7 +216,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	local leave = Sticker.button(face, {
 		name = "Leave",
 		size = UDim2.fromOffset(170, 34),
-		position = UDim2.fromOffset(18, 164),
+		position = UDim2.fromOffset(18, 198),
 		color = UI.tomato,
 		text = "Leave queue",
 		textSize = 17,
@@ -239,7 +239,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	local lock = Sticker.button(face, {
 		name = "Lock",
 		size = UDim2.fromOffset(244, 42),
-		position = UDim2.fromOffset(318, 98),
+		position = UDim2.fromOffset(318, 112),
 		color = UI.paperShade,
 		icon = "lock",
 		iconSize = 24,
@@ -252,7 +252,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	local start = Sticker.button(face, {
 		name = "Start",
 		size = UDim2.fromOffset(244, 50),
-		position = UDim2.fromOffset(318, 146),
+		position = UDim2.fromOffset(318, 174),
 		color = UI.mint,
 		text = "Start now",
 		textSize = 24,
@@ -264,7 +264,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	local lockChip = Sticker.frame(face, {
 		name = "LockChip",
 		size = UDim2.fromOffset(176, 34),
-		position = UDim2.fromOffset(352, 104),
+		position = UDim2.fromOffset(352, 118),
 		color = UI.paperShade,
 		z = 3,
 		visible = false,

@@ -102,6 +102,7 @@ export type Sim = typeof(setmetatable(
 		prepSpeed: number, -- multiplier on everyone's chopping and washing (a party boost)
 		speeds: { [number]: number }, -- player id -> their own multiplier on top of that
 		rates: { [number]: Rates }, -- player id -> what their equipped perks do for them
+		plateCount: number, -- plates this kitchen has in all
 		burnTime: number, -- how much longer cooked food lasts on the heat (a party perk)
 	},
 	Sim
@@ -230,6 +231,7 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		speeds = {},
 		rates = {},
 		burnTime = 1,
+		plateCount = level.plates,
 	}, Sim)
 
 	local phases = level.twist and level.twist.phases
@@ -266,6 +268,7 @@ function Sim.new(level: Types.LevelDef, parsed: Grid.Parsed, listener: Listener)
 		if cell.kind == "rack" and not self.rackId then
 			self.rackId = cell.id
 			station.clean = level.plates
+			self.plateCount = level.plates
 		elseif cell.kind == "return" and not self.returnId then
 			self.returnId = cell.id
 		end
@@ -1095,6 +1098,22 @@ end
 
 -- Cooked food lasts `multiplier` times as long on the heat before it burns (a party
 -- perk). Food that is already past cooked keeps the share of its time it has used.
+-- The rack holds `count` plates in all from now on (a bigger party gets more). Plates
+-- already out stay out: only the difference is put on, or taken off, the rack.
+function Sim.setPlates(self: Sim, count: number)
+	local rack = self.rackId and self.stations[self.rackId]
+	if not rack or count ~= count then
+		return
+	end
+	local wanted = math.clamp(math.floor(count), 1, 12)
+	local change = wanted - self.plateCount
+	if change ~= 0 then
+		self.plateCount = wanted
+		rack.clean = math.max(0, rack.clean + change)
+		self.listener.stationChanged(rack)
+	end
+end
+
 function Sim.setBurnTime(self: Sim, multiplier: number)
 	if multiplier ~= multiplier then
 		return

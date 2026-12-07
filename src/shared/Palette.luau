@@ -79,11 +79,12 @@ Palette.chefs = table.freeze({
 	rgb(84, 204, 164),
 })
 
--- Queue colours in the plaza, by party size (solo, duo, trio).
+-- Queue colours in the plaza, by party size (solo, duo, trio, squad).
 Palette.queues = table.freeze({
 	rgb(255, 198, 56),
 	rgb(92, 172, 255),
 	rgb(238, 82, 72),
+	rgb(150, 110, 235),
 })
 
 Palette.food = table.freeze({

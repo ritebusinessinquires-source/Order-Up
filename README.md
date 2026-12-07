@@ -112,7 +112,7 @@ the clock says what the twist is doing right now and counts down to the next cha
 
 ### The plaza and queues
 
-The plaza has six tables: two Solo, two Duo and two Trio. Step onto one to join its
+The plaza has eight tables: two each of Solo, Duo, Trio and Squad (four chefs). Step onto one to join its
 queue. A queued chef is stood on the table and stays there until they press **Leave
 queue** (B on a pad) or the table leaves. The first chef onto a table is the **party leader** (if
 they leave, the next chef in takes over). The leader can turn on **Friends only**, which
@@ -180,11 +180,20 @@ Each kitchen has a difficulty (Easy, Medium, Hard) shown as flames on its card: 
 kitchens have longer recipes, tighter layouts and less patient customers. The round then
 scales with the number of chefs (`Levels.scaling`):
 
-| | 1 chef | 2 chefs | 3 chefs |
-| --- | --- | --- | --- |
-| Tickets on the rail at once | 3 | 4 | 5 (or the kitchen's limit) |
-| Customer patience | +25% | +10% | normal |
-| Ticket pace and star thresholds | slowest, lowest | | fastest, highest |
+| | 1 chef | 2 chefs | 3 chefs | 4 chefs |
+| --- | --- | --- | --- | --- |
+| Tickets on the rail at once | 3 | 4 | 5 | 5 (the rail's width) |
+| Customer patience | +25% | +10% | normal | -8% |
+| Orders, against a solo chef | 1x | 1.55x | 2.1x | 2.8x |
+| Star targets, against a solo chef | 1x | 1.6x | 2.2x | 3.1x |
+| Plates | the kitchen's | | | one more |
+
+The fourth chef raises the star targets by more than the first three did, and by more
+than the extra orders are worth: a full party can serve nearly every ticket and hold its
+tip multiplier, so three stars for four takes tips as well as throughput. These numbers
+(`Config.ORDER_RATE_BY_CHEFS`, `STAR_SCALE_BY_CHEFS`, `PATIENCE_BY_CHEFS`,
+`EXTRA_PLATES_BY_CHEFS`) are estimates that have not been playtested with four people.
+Every kitchen has four starting places.
 
 ### Coins, boosts and the shop
 
@@ -632,7 +641,7 @@ hand-off, friend checks or how things look. They also cannot buy anything: Roblo
 purchase prompt, its call to `ProcessReceipt`, its "pass bought" event, game pass
 ownership answers and live prices only exist on a real server with a real player. The
 tests hand the receipt handler made-up receipts and stand in for the ownership check.
-Play a round in Studio and on a live server (with a second account for Duo/Trio), and
+Play a round in Studio and on a live server (with more accounts for Duo, Trio and Squad), and
 make one test purchase of a product and a pass, after changing any of those.
 
 ### Previews

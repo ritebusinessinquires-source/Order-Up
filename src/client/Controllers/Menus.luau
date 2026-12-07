@@ -61,7 +61,7 @@ end
 local function scalingNote(chefs: number): string
 	local level = State.level()
 	local scaling = Levels.scaling(level, chefs)
-	local targets = Levels.thresholds(level, scaling.chefs, Config.EXTRA_PLAYER_SCORE)
+	local targets = Levels.thresholds(level, scaling.chefs)
 	return string.format(
 		"%s: up to %d orders at once, 3 stars at %d",
 		if scaling.chefs == 1 then "Solo" else scaling.chefs .. " chefs",

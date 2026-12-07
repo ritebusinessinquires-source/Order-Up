@@ -983,20 +983,23 @@ function Levels.scaling(level: LevelDef, playerCount: number): Scaling
 	local byDifficulty = Config.PATIENCE_BY_DIFFICULTY
 	return {
 		chefs = chefs,
-		interval = level.orderInterval / (1 + Config.ORDER_RATE_PER_CHEF * (chefs - 1)),
+		interval = level.orderInterval / Config.ORDER_RATE_BY_CHEFS[chefs],
 		maxOrders = math.min(level.maxOrders, Config.RAIL_BASE + chefs),
 		patience = byChefs[math.min(chefs, #byChefs)]
 			* byDifficulty[math.clamp(level.difficulty, 1, #byDifficulty)],
 	}
 end
 
+-- How many plates the rack starts with for a party of this size.
+function Levels.plates(level: LevelDef, playerCount: number): number
+	local extra = Config.EXTRA_PLATES_BY_CHEFS
+	return level.plates + extra[math.clamp(math.floor(playerCount), 1, #extra)]
+end
+
 -- Star count for a score, with thresholds scaled for the number of chefs.
-function Levels.thresholds(
-	level: LevelDef,
-	playerCount: number,
-	extraPlayerScore: number
-): { number }
-	local scale = 1 + extraPlayerScore * math.max(0, playerCount - 1)
+function Levels.thresholds(level: LevelDef, playerCount: number): { number }
+	local byChefs = Config.STAR_SCALE_BY_CHEFS
+	local scale = byChefs[math.clamp(math.floor(playerCount), 1, #byChefs)]
 	local out: { number } = {}
 	for i, base in level.stars do
 		out[i] = math.floor(base * scale / 5 + 0.5) * 5

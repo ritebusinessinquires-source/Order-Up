@@ -1,6 +1,6 @@
 --!strict
 -- The plaza: a sunny food court on its own floating island where every chef arrives.
--- Along the far side stand the queue booths (solo, duo, trio); stepping onto a booth's
+-- Along the far side stand the queue booths (solo, duo, trio, squad); stepping onto a booth's
 -- floor pad joins that queue. Built from the same kit as the kitchens.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,7 +37,7 @@ local V3 = Vector3.new
 local rgb = Color3.fromRGB
 
 local TILE = 8
-local COLUMNS, ROWS = 11, 7
+local COLUMNS, ROWS = 15, 7
 local WIDTH, DEPTH = COLUMNS * TILE, ROWS * TILE -- the paved court chefs can walk on
 local RIM = 11 -- grass around the court
 local PAD_Z = -DEPTH / 2 + 13
@@ -46,7 +46,7 @@ local BOOTH_Z = -DEPTH / 2 + 4.2
 PlazaBuilder.WIDTH = WIDTH
 PlazaBuilder.DEPTH = DEPTH
 
-local SIZE_NAMES = { "SOLO", "DUO", "TRIO" }
+local SIZE_NAMES = { "SOLO", "DUO", "TRIO", "SQUAD" }
 local SIZE_NOTES = { "1 chef", "2 chefs", "3 chefs" }
 
 function PlazaBuilder.sizeName(size: number): string
