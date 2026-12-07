@@ -16,7 +16,7 @@ Assets.atlasCell = 128
 Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://120319045786140" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = "rbxassetid://113666857131776"
+Assets.previews = "rbxassetid://83992915488750"
 Assets.previewSize = { 255, 110 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },

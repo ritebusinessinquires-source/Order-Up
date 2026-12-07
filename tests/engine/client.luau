@@ -2012,6 +2012,33 @@ do
 	table.insert(out.steps, "gameplay perks ok")
 end
 
+-- Steady hands: a carrying chef's shoulders ignore the walk animation
+do
+	local Arms = require(Client.Controllers.Arms)
+	local body = Instance.new("Model")
+	local torso = Instance.new("Part")
+	torso.Name = "Torso"
+	torso.Parent = body
+	local swing = CFrame.Angles(0, 0, 0.6)
+	local joints = {}
+	for _, side in { "Right", "Left" } do
+		local joint = Instance.new("Motor6D")
+		joint.Name = side .. " Shoulder"
+		joint.Transform = swing
+		joint.Parent = torso
+		table.insert(joints, joint)
+	end
+	body:SetAttribute("Pose", "idle")
+	check("empty hands swing as they like", Arms.steady(body) == 0 and joints[1].Transform == swing)
+	body:SetAttribute("Pose", "carry")
+	check("carrying holds both shoulders", Arms.steady(body) == 2)
+	check(
+		"and takes the swing out",
+		joints[1].Transform == CFrame.identity and joints[2].Transform == CFrame.identity
+	)
+	body:Destroy()
+end
+
 out.failures = failures
 out.problems = problems
 out.sent = #Net.sent

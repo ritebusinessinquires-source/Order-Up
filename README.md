@@ -174,6 +174,13 @@ plate while the camera pushes in, with turning rays, a flash, a burst of sparkle
 dish's name and its points. It lasts 2.5 seconds, a newer dish replaces an older one,
 and it sits above the kitchen picker in the lobby and above the touch buttons on phones.
 
+### Steady hands
+
+A chef who is carrying something keeps their arms still while they walk: the walk
+animation would otherwise swing the arms, and the dish in them. The server marks the
+body's pose (`Pose` attribute, `Chefs.poseBody`) and every client clears the shoulder
+joints' animation each frame for carrying chefs (`src/client/Controllers/Arms.luau`).
+
 ### Difficulty and party size
 
 Each kitchen has a difficulty (Easy, Medium, Hard) shown as flames on its card: harder

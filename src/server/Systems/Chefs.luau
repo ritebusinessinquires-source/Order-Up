@@ -260,8 +260,8 @@ end
 -- so the torso's X axis is the right joint's +Z and the left joint's -Z: lifting both
 -- arms forward by `pitch` comes out as C0 * Rz(+pitch) on the right and C0 * Rz(-pitch)
 -- on the left, the familiar mirrored R6 pair, without writing the mirror out by hand.
--- Because the turn sits in front of Transform, the walk animation still swings the arms,
--- only around the lifted direction.
+-- Because the turn sits in front of Transform, the walk animation would still swing the
+-- arms around the lifted direction; clients hold them still while carrying (see Arms).
 --
 -- Sizes on R6 (root and torso centred 3 studs up, shoulders at y = 3.5, an arm reaching
 -- 1.5 studs below its shoulder): "carry" at 76 degrees puts the hands 1.46 studs ahead
@@ -315,6 +315,8 @@ end
 -- Animations play on top of this, so the walk cycle still reads.
 function Chefs.poseBody(character: Model, pose: Pose)
 	local angles = POSES[pose]
+	-- (clients read this to keep a carrying chef's arms from swinging: see Arms)
+	character:SetAttribute("Pose", pose)
 	for _, side in { "Right", "Left" } do
 		local joint = shoulderOf(character, side)
 		if joint then
