@@ -82,6 +82,7 @@ return table.freeze({
 
 	-- CollectionService tags the client uses to find kitchen objects as they replicate
 	TAG_STATION = "OrderUpStation",
+	TAG_DRIFT = "OrderUpDrift", -- scenery the clients keep moving (see World/Backdrops)
 	TAG_ITEM = "OrderUpItem",
 	TAG_PAD = "OrderUpQueue",
 })

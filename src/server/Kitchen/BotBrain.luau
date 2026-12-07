@@ -371,11 +371,10 @@ function BotBrain.new(sim, parsed, orders, chefs, cookFirst)
 					collect = collect or at
 				elseif item and at and isCooker(at.kind) then
 					cooking = cooking or at
-				elseif item then
-					handsNeeded = true -- on a board: to chop, or to carry to the stove
-				elseif def.plateState == "raw" then
+				elseif not item and def.plateState == "raw" then
 					collect = collect or crateFor(chef, ingredient)
 				else
+					-- on a board (to chop, or to carry to the stove), or not fetched yet
 					handsNeeded = true
 				end
 			end

@@ -10,6 +10,7 @@ local Config = require(Shared.Config)
 local Grid = require(Shared.Util.Grid)
 local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
+local Backdrops = require(script.Parent.Backdrops)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Stations = require(script.Parent.Stations)
@@ -276,9 +277,63 @@ local function buildFloor(model: Model, parsed: Grid.Parsed, theme: Palette.Them
 	floor.Parent = model
 end
 
-local function buildGround(model: Model, parsed: Grid.Parsed, theme: Palette.Theme)
+-- Ground that hugs the floor plan: a slab under every built cell and nothing anywhere
+-- else, so the sea (or the lava, or the stars) shows round every corner of the kitchen.
+local RIM = 1.5
+local function buildTightGround(ground: Model, parsed: Grid.Parsed, theme: Palette.Theme)
+	for z = 0, parsed.height - 1 do
+		local runStart: number? = nil
+		for x = 0, parsed.width do
+			local land = x < parsed.width
+				and not Grid.isVoid(parsed, x, z)
+				and not Grid.isChasmColumn(parsed, x)
+			if land and not runStart then
+				runStart = x
+			elseif not land and runStart then
+				local a = Grid.cellToWorld(parsed, runStart, z)
+				local b = Grid.cellToWorld(parsed, x - 1, z)
+				local length = b.X - a.X + CELL
+				local centre = (a + b) / 2
+				Kit.block(
+					ground,
+					V3(length + RIM * 2, 3.5, CELL + RIM * 2),
+					CFrame.new(centre + V3(0, -2.25, 0)),
+					theme.ground,
+					{ name = "Ground" }
+				)
+				Kit.block(
+					ground,
+					V3(length + RIM * 2 - 1, 7, CELL + RIM * 2 - 1),
+					CFrame.new(centre + V3(0, -7.5, 0)),
+					theme.groundEdge,
+					{ name = "Ground", shadow = false }
+				)
+				runStart = nil
+			end
+		end
+	end
+end
+
+local function buildGround(
+	model: Model,
+	parsed: Grid.Parsed,
+	level: Types.LevelDef,
+	theme: Palette.Theme
+)
 	local ground = Instance.new("Model")
 	ground.Name = "Ground"
+	if Backdrops.tight(level.theme) then
+		buildTightGround(ground, parsed, theme)
+		Kit.block(
+			ground,
+			V3(4000, 2, 4000),
+			CFrame.new(0, -90, 0),
+			theme.backdrop,
+			{ name = "Backdrop", shadow = false }
+		)
+		ground.Parent = model
+		return
+	end
 
 	local first = Grid.cellToWorld(parsed, 0, 0)
 	local last = Grid.cellToWorld(parsed, parsed.width - 1, parsed.height - 1)
@@ -415,8 +470,46 @@ local function buildScenery(
 		table.insert(rim, V3(outX, 0, -outZ + t * outZ * 2))
 	end
 
+	local tight = Backdrops.tight(level.theme)
+	local clearFar = Backdrops.clearFar(level.theme)
+	local pooled = Backdrops.pooled(level.theme, theme)
+
+	-- the open cells inside the outline of an island kitchen get something small to fill them
+	if not tight then
+		for z = 0, parsed.height - 1 do
+			for x = 0, parsed.width - 1 do
+				local open = Grid.charAt(parsed, x, z) == " " and not Grid.isChasmColumn(parsed, x)
+				if open and (x + z) % 2 == 0 then
+					table.insert(rim, Grid.cellToWorld(parsed, x, z) + V3(0, 0, 0.01))
+				end
+			end
+		end
+	end
+
 	for index, spot in rim do
-		if onLand(spot) then
+		local inside = math.abs(spot.X) < hx and math.abs(spot.Z) < hz
+		local skip = tight or (clearFar and spot.Z <= -outZ + 0.5)
+		if inside then
+			-- (low things only: a tree here would stand in front of the worktops)
+			if scene == "garden" then
+				bush(
+					scenery,
+					spot,
+					rng:NextNumber(0.7, 1),
+					theme.foliage:Lerp(rgb(255, 255, 255), 0.12)
+				)
+			elseif scene == "night" then
+				stool(scenery, spot, theme.accent)
+			else
+				rock(
+					scenery,
+					spot,
+					rng:NextNumber(0.6, 0.9),
+					theme.groundEdge,
+					rng:NextNumber(0, 360)
+				)
+			end
+		elseif not skip and onLand(spot) then
 			local jitter = V3(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
 			local pos = spot + jitter
 			local far = spot.Z < 0 -- the far side can hold tall things without hiding the kitchen
@@ -544,7 +637,7 @@ local function buildScenery(
 
 	-- things drifting in the open air around the island
 	-- (nothing drifts under a kitchen that sits in water)
-	for i = 1, if theme.water then 0 else 14 do
+	for i = 1, if pooled then 0 else 14 do
 		local angle = (i / 14) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
 		local radius = rng:NextNumber(hx + 34, hx + 110)
 		local pos =
@@ -602,6 +695,7 @@ local function buildScenery(
 		})
 	end
 
+	Backdrops.build(scenery, parsed, level, theme)
 	scenery.Parent = model
 end
 
@@ -786,7 +880,7 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	model:SetAttribute("Depth", parsed.height * CELL)
 
 	buildFloor(model, parsed, theme)
-	buildGround(model, parsed, theme)
+	buildGround(model, parsed, level, theme)
 	buildRails(model, parsed, theme)
 	buildScenery(model, parsed, level, theme)
 	buildWalls(model, parsed, theme)

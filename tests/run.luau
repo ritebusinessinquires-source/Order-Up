@@ -719,7 +719,7 @@ h.test("tilt: loose food slides downhill along the counters and stops at the end
 	-- the long counter in the middle of the deck
 	local row = {}
 	for _, s in sim.stations do
-		if s.kind == "counter" and s.z == 2 then
+		if s.kind == "counter" and s.z == 2 and s.x <= 10 then
 			table.insert(row, s)
 		end
 	end

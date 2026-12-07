@@ -173,6 +173,47 @@ plates with light strips, ice with cracks and frost, packed earth with worn patc
 far run of cabinets has a tiled splashback wall behind it, open where the pass is. The
 place uses Roblox's Future lighting and real materials (wood, slate, marble, metal, ice).
 
+### Shapes and settings
+
+No two kitchens share an outline, and each stands in a setting of its own
+(`src/server/World/Backdrops.luau`).
+
+| Kitchen | Shape | What goes on around it |
+| --- | --- | --- |
+| Sunny Side Diner | an L on a street corner | cars on the road behind, birds |
+| Two-Lane Drive-In | an H, a window on each wing | the big screen, cars queueing down both sides |
+| Blackout Bistro | a U round a courtyard | a lit skyline, fireworks, pigeons, a blimp |
+| Round-Trip Ramen | a ring: the belt runs round a pond | koi, lily pads, bamboo |
+| Spotless Canteen | two rooms set corner to corner | paper planes, balloons |
+| Swing-Door Saloon | two rooms, one set lower than the other | a train, tumbleweeds, vultures |
+| Peekaboo Pantry | a cross, a pantry in each arm | delivery vans, hot-air balloons |
+| Leaky Tap Taqueria | a pipe bend | standing in water: pipes that drip and steam, rubber ducks |
+| Wormhole Wok | a rounded rock and a small one | a ringed planet, asteroids, rockets, shooting stars |
+| Haunted Hash House | three bays along the back | ghosts, bats, dead trees |
+| Drawbridge Diner | keep and gatehouse | something swimming in the moat, banners |
+| Cactus Canyon Cantina | two mesas of different heights | vultures, tumbleweeds, a raft on the river below |
+| Shuffle Shack | a T-shaped pier | waves breaking on the piles, gulls, sailboats, the beach |
+| Lantern Noodle House | an eight-sided pavilion | on a canal: lantern boats, sky lanterns rising |
+| Glacier Grill | three rafts of ice joined in the middle | floes, penguins on an iceberg, snow |
+| Mount Sizzle | a ring round a crater | lava with bubbles, the volcano throwing rocks |
+| The Tipsy Trawler | a boat, bow to the right | waves crashing on the hull, gulls, fins, buoys, a lighthouse |
+| Raccoon Ridge Cookout | a horseshoe round the campfire | pines, the fire, fireflies |
+| Saucer Snack Bar | a saucer | saucers circling, one collecting a cow, a planet |
+| Moonbase Munchies | two pods and a corridor | craters, rovers, saucers, shooting stars |
+| Mothership Mess Hall | an arrowhead | an escort in formation, stray laser fire, a planet |
+| Graveyard Grub | a headstone | graves, hands coming up, a ghost, crows |
+| Creaky Crypt Cafe | a keyhole | green ooze, floating candles, coffins, bats |
+| Monster Mash Ballroom | a diamond | ghosts waltzing round the outside, candles, bats |
+
+Kitchens over water, lava or open space have ground that follows their outline
+(`Backdrops.tight`), so the setting shows round every corner and through every gap; the
+rest keep their island, with something small growing in the corners the outline leaves.
+
+Everything that moves is a small tagged model whose attributes say how (round a loop,
+along a line, bobbing on the spot). The server only builds them; each client moves its
+own copies (`src/client/Controllers/Backdrop.luau`), so they cost the network nothing,
+cannot be bumped into, and none comes over the worktops.
+
 ### The finishing flourish
 
 When a chef serves a dish that was ordered (or any dish while practising), the server
@@ -773,6 +814,7 @@ These run inside the saved place through Luau Execution, so save first.
 | Script | What it does |
 | --- | --- |
 | `tests/engine/world.luau` | Builds every kitchen, cooks and plates a dish through the real Sim + View, burns one (so a burner is alight and the extinguisher is out), checks nothing is left floating or unanchored. |
+| `tests/engine/backdrop.luau` | Builds every kitchen and checks its setting: something moves, not too much does, the client moves all of it and forgets it with the kitchen, none of it can be bumped into or drifts over a worktop. |
 | `tests/engine/carry.luau` | Gives one chef a stand-in R6 body, checks its size and that the carry and work poses aim the arms (on Roblox's R6 and on the hand-built spare), then checks carrying: the weld, grabbing an item mid-slide on a belt, losing and regaining the body, and rebuilding an item the engine destroyed. |
 | `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen, with each kitchen's twist running. |
@@ -790,7 +832,7 @@ do not cover spawning (that a joining player gets an R6 body in their own avatar
 the default animations, and gets a new one after dying), real input (which key is which), character physics (sliding on ice or a
 leaning deck, portals, the drawbridge), particles (flames and smoke are only checked to
 be switched on), DataStore saves, teleports, reserved servers, the MemoryStore party
-hand-off, friend checks, the boards' OrderedDataStores, the tip jar's prompt or how things look. They also cannot buy anything: Roblox's
+hand-off, friend checks, the boards' OrderedDataStores, the tip jar's prompt, how things look or how smoothly the scenery moves. They also cannot buy anything: Roblox's
 purchase prompt, its call to `ProcessReceipt`, its "pass bought" event, game pass
 ownership answers and live prices only exist on a real server with a real player. The
 tests hand the receipt handler made-up receipts and stand in for the ownership check.
