@@ -172,6 +172,76 @@
         "color": "#FFB648",
         "shade": "#D9822A"
       }
+    },
+    {
+      "key": "tip_10",
+      "name": "Small Tip",
+      "description": "A donation to the makers of Order Up! It gives you NOTHING in the game: no coins, no items, no advantage. Thank you!",
+      "price": 10,
+      "coins": 0,
+      "donation": true,
+      "art": {
+        "icon": "star_full",
+        "badge": "10",
+        "color": "#54CCA4",
+        "shade": "#28967C"
+      }
+    },
+    {
+      "key": "tip_50",
+      "name": "Kind Tip",
+      "description": "A donation to the makers of Order Up! It gives you NOTHING in the game: no coins, no items, no advantage. Thank you!",
+      "price": 50,
+      "coins": 0,
+      "donation": true,
+      "art": {
+        "icon": "star_full",
+        "badge": "50",
+        "color": "#5CACFF",
+        "shade": "#3474D6"
+      }
+    },
+    {
+      "key": "tip_100",
+      "name": "Big Tip",
+      "description": "A donation to the makers of Order Up! It gives you NOTHING in the game: no coins, no items, no advantage. Thank you!",
+      "price": 100,
+      "coins": 0,
+      "donation": true,
+      "art": {
+        "icon": "star_full",
+        "badge": "100",
+        "color": "#966EE8",
+        "shade": "#6A46BE"
+      }
+    },
+    {
+      "key": "tip_500",
+      "name": "Huge Tip",
+      "description": "A donation to the makers of Order Up! It gives you NOTHING in the game: no coins, no items, no advantage. Thank you!",
+      "price": 500,
+      "coins": 0,
+      "donation": true,
+      "art": {
+        "icon": "star_full",
+        "badge": "500",
+        "color": "#EE5248",
+        "shade": "#B8322C"
+      }
+    },
+    {
+      "key": "tip_1000",
+      "name": "Legendary Tip",
+      "description": "A donation to the makers of Order Up! It gives you NOTHING in the game: no coins, no items, no advantage. Thank you!",
+      "price": 1000,
+      "coins": 0,
+      "donation": true,
+      "art": {
+        "icon": "star_full",
+        "badge": "1000",
+        "color": "#FFC638",
+        "shade": "#E2941E"
+      }
     }
   ],
   "passes": [

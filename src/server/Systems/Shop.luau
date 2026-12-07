@@ -380,11 +380,14 @@ local function processReceipt(info: unknown): Enum.ProductPurchaseDecision
 		return notYet
 	end
 	local buyer, id = userId :: number, purchaseId :: string
+	local spent = if typeof(receipt.CurrencySpent) == "number"
+		then receipt.CurrencySpent :: number
+		else nil
 	-- Writes the purchase. Answers whether it is saved, and whether this was the write
 	-- that granted it (rather than a purchase this wallet already had).
 	local function grant(): (boolean, boolean)
 		local ok, outcome = Wallet.transact(buyer, function(wallet)
-			local fresh = Ledger.grant(wallet, id, product)
+			local fresh = Ledger.grant(wallet, id, product, spent)
 			if not Ledger.hasReceipt(wallet, id) then
 				return 0
 			end
@@ -395,7 +398,7 @@ local function processReceipt(info: unknown): Enum.ProductPurchaseDecision
 	local function thank()
 		local chef = chefs[buyer]
 		if chef then
-			notice(chef, "shop_thanks")
+			notice(chef, if product.donation then "donate_thanks" else "shop_thanks")
 		end
 	end
 	local saved, fresh = grant()

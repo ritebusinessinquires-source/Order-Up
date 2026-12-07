@@ -28,6 +28,7 @@ Data.Changed = changed
 local SCHEMA_VERSION = 1
 local AUTOSAVE_INTERVAL = 90
 local MAX_SCORE = 100000
+local MAX_WINS = 10000000
 
 local LOAD_RETRY_STEP = 20 -- a failed load is tried again after 20 s, 40 s, ... up to
 local LOAD_RETRY_MAX = 120
@@ -38,6 +39,8 @@ type Profile = {
 	dirty: boolean,
 	saving: boolean,
 	loaded: boolean, -- stored bests have been merged in (or there is no store to read)
+	wins: number, -- rounds won (a star or more), as last read or written
+	newWins: number, -- ...and those won since, not yet written
 }
 
 local profiles: { [Player]: Profile } = {}
@@ -133,6 +136,12 @@ end
 
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Best", HttpService:JSONEncode(profile.best))
+	local stars = 0
+	for _, entry in profile.best do
+		stars += entry.stars
+	end
+	player:SetAttribute("Stars", stars)
+	player:SetAttribute("Wins", profile.wins + profile.newWins)
 	changed:Fire(player)
 end
 
@@ -142,7 +151,14 @@ end
 
 local function load(player: Player)
 	local dataStore = store
-	local profile: Profile = { best = {}, dirty = false, saving = false, loaded = dataStore == nil }
+	local profile: Profile = {
+		best = {},
+		dirty = false,
+		saving = false,
+		loaded = dataStore == nil,
+		wins = 0,
+		newWins = 0,
+	}
 	profiles[player] = profile
 	publish(player, profile)
 	if not dataStore then
@@ -162,6 +178,10 @@ local function load(player: Player)
 		if ok then
 			if typeof(stored) == "table" then
 				merge(profile.best, sanitize((stored :: any).best))
+				local wins = (stored :: any).wins
+				if typeof(wins) == "number" and wins == wins then
+					profile.wins = math.clamp(math.floor(wins), 0, MAX_WINS)
+				end
 			end
 			profile.loaded = true
 			publish(player, profile)
@@ -187,17 +207,50 @@ local function save(key: string, profile: Profile)
 		profile.saving = true
 		profile.dirty = false
 		local snapshot = sanitize(profile.best)
+		-- wins are counted up: what is stored (another server may have added to it) plus
+		-- the ones won here since the last write
+		local won = profile.newWins
+		profile.newWins = 0
+		local total = profile.wins + won
 		local ok = withRetry(3, function()
 			return dataStore:UpdateAsync(key, function(old: unknown)
-				return { version = SCHEMA_VERSION, best = mergeForWrite(old, snapshot) }
+				local had = if typeof(old) == "table" then (old :: any).wins else nil
+				local base = if typeof(had) == "number" and had == had then math.floor(had) else 0
+				total = math.clamp(math.max(base, 0) + won, 0, MAX_WINS)
+				return {
+					version = SCHEMA_VERSION,
+					best = mergeForWrite(old, snapshot),
+					wins = total,
+				}
 			end)
 		end)
 		profile.saving = false
-		if not ok then
+		if ok then
+			profile.wins = total
+		else
+			profile.newWins += won
 			profile.dirty = true
 		end
 	end
 	busy -= 1
+end
+
+-- Rounds won, and stars held across every kitchen.
+function Data.totals(player: Player): (number, number)
+	local profile = profiles[player]
+	if not profile then
+		return 0, 0
+	end
+	local stars = 0
+	for _, entry in profile.best do
+		stars += entry.stars
+	end
+	return profile.wins + profile.newWins, stars
+end
+
+function Data.loaded(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.loaded and store ~= nil
 end
 
 function Data.best(player: Player, levelId: string): Best?
@@ -213,6 +266,13 @@ function Data.record(player: Player, levelId: string, score: number, stars: numb
 	end
 	local have = profile.best[levelId]
 	local newBest = not have or score > have.score
+	if stars >= 1 then
+		profile.newWins += 1 -- a win: the round ended with a star or more
+		profile.dirty = true
+		if not (newBest or (have and stars > have.stars)) then
+			publish(player, profile)
+		end
+	end
 	if newBest or (have and stars > have.stars) then
 		merge(profile.best, {
 			[levelId] = {

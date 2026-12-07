@@ -20,6 +20,7 @@ export type Product = {
 	price: number, -- Robux when this file was generated; clients ask Roblox for the live price
 	coins: number,
 	boosts: { [string]: number },
+	donation: boolean, -- a tip for the makers: grants nothing, counts on the donors board
 	icon: string,
 	badge: string,
 	color: Color3,
@@ -71,6 +72,7 @@ Store.boosts = table.freeze({
 	},
 } :: { Boost })
 
+-- What the coin shop sells.
 Store.products = table.freeze({
 	{
 		key = "coins_100",
@@ -79,6 +81,7 @@ Store.products = table.freeze({
 		price = 25,
 		coins = 100,
 		boosts = {},
+		donation = false,
 		icon = "coin",
 		badge = "100",
 		color = Color3.fromRGB(255, 198, 56),
@@ -91,6 +94,7 @@ Store.products = table.freeze({
 		price = 99,
 		coins = 500,
 		boosts = {},
+		donation = false,
 		icon = "coin",
 		badge = "500",
 		color = Color3.fromRGB(255, 198, 56),
@@ -103,6 +107,7 @@ Store.products = table.freeze({
 		price = 249,
 		coins = 1500,
 		boosts = {},
+		donation = false,
 		icon = "coin",
 		badge = "1,500",
 		color = Color3.fromRGB(255, 159, 67),
@@ -115,6 +120,7 @@ Store.products = table.freeze({
 		price = 699,
 		coins = 5000,
 		boosts = {},
+		donation = false,
 		icon = "coin",
 		badge = "5,000",
 		color = Color3.fromRGB(238, 82, 72),
@@ -127,6 +133,7 @@ Store.products = table.freeze({
 		price = 49,
 		coins = 0,
 		boosts = { time = 3 },
+		donation = false,
 		icon = "clock",
 		badge = "x3",
 		color = Color3.fromRGB(92, 172, 255),
@@ -139,6 +146,7 @@ Store.products = table.freeze({
 		price = 49,
 		coins = 0,
 		boosts = { patience = 3 },
+		donation = false,
 		icon = "bell",
 		badge = "x3",
 		color = Color3.fromRGB(84, 204, 164),
@@ -151,6 +159,7 @@ Store.products = table.freeze({
 		price = 49,
 		coins = 0,
 		boosts = { prep = 3 },
+		donation = false,
 		icon = "knife",
 		badge = "x3",
 		color = Color3.fromRGB(150, 110, 232),
@@ -163,6 +172,7 @@ Store.products = table.freeze({
 		price = 99,
 		coins = 0,
 		boosts = { time = 2, patience = 2, prep = 2 },
+		donation = false,
 		icon = "sparkle",
 		badge = "x6",
 		color = Color3.fromRGB(255, 143, 177),
@@ -175,6 +185,7 @@ Store.products = table.freeze({
 		price = 39,
 		coins = 0,
 		boosts = { spray = 5 },
+		donation = false,
 		icon = "spray",
 		badge = "x5",
 		color = Color3.fromRGB(111, 214, 242),
@@ -187,10 +198,80 @@ Store.products = table.freeze({
 		price = 39,
 		coins = 0,
 		boosts = { bell = 5 },
+		donation = false,
 		icon = "bell",
 		badge = "x5",
 		color = Color3.fromRGB(255, 182, 72),
 		shade = Color3.fromRGB(217, 130, 42),
+	},
+} :: { Product })
+
+-- Tips for the makers (the plaza's donation stand). They grant nothing at all.
+Store.donations = table.freeze({
+	{
+		key = "tip_10",
+		id = 3740985750,
+		name = "Small Tip",
+		price = 10,
+		coins = 0,
+		boosts = {},
+		donation = true,
+		icon = "star_full",
+		badge = "10",
+		color = Color3.fromRGB(84, 204, 164),
+		shade = Color3.fromRGB(40, 150, 124),
+	},
+	{
+		key = "tip_50",
+		id = 3740985755,
+		name = "Kind Tip",
+		price = 50,
+		coins = 0,
+		boosts = {},
+		donation = true,
+		icon = "star_full",
+		badge = "50",
+		color = Color3.fromRGB(92, 172, 255),
+		shade = Color3.fromRGB(52, 116, 214),
+	},
+	{
+		key = "tip_100",
+		id = 3740985763,
+		name = "Big Tip",
+		price = 100,
+		coins = 0,
+		boosts = {},
+		donation = true,
+		icon = "star_full",
+		badge = "100",
+		color = Color3.fromRGB(150, 110, 232),
+		shade = Color3.fromRGB(106, 70, 190),
+	},
+	{
+		key = "tip_500",
+		id = 3740985770,
+		name = "Huge Tip",
+		price = 500,
+		coins = 0,
+		boosts = {},
+		donation = true,
+		icon = "star_full",
+		badge = "500",
+		color = Color3.fromRGB(238, 82, 72),
+		shade = Color3.fromRGB(184, 50, 44),
+	},
+	{
+		key = "tip_1000",
+		id = 3740985777,
+		name = "Legendary Tip",
+		price = 1000,
+		coins = 0,
+		boosts = {},
+		donation = true,
+		icon = "star_full",
+		badge = "1000",
+		color = Color3.fromRGB(255, 198, 56),
+		shade = Color3.fromRGB(226, 148, 30),
 	},
 } :: { Product })
 
@@ -291,9 +372,11 @@ function Store.boost(id: string): Boost?
 end
 
 function Store.productById(id: number): Product?
-	for _, product in Store.products do
-		if product.id == id then
-			return product
+	for _, list in { Store.products, Store.donations } do
+		for _, product in list do
+			if product.id == id and id > 0 then
+				return product
+			end
 		end
 	end
 	return nil

@@ -134,6 +134,7 @@ local function publish(userId: number, profile: Profile)
 	holder:SetAttribute("Coins", profile.view.coins + unwritten(profile))
 	holder:SetAttribute("Boosts", HttpService:JSONEncode(profile.view.boosts))
 	holder:SetAttribute("WalletReady", profile.loaded)
+	holder:SetAttribute("Donated", profile.view.donated or 0)
 	Wallet.Changed:Fire(userId)
 end
 

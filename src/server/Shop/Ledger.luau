@@ -19,6 +19,7 @@ Ledger.MAX_BOOSTS = 9999
 Ledger.MAX_RECEIPTS = 100 -- purchase ids remembered per chef, newest kept
 Ledger.MAX_WRITES = 6 -- ids of the latest writes remembered per chef, newest kept
 Ledger.MAX_HATS = 64 -- hats one chef can own
+Ledger.MAX_DONATED = 100000000
 Ledger.MAX_DAY = 1000000 -- (UTC day numbers; far beyond any real date)
 Ledger.MAX_BUFFS = 64 -- gameplay perks one chef can own
 
@@ -33,6 +34,7 @@ export type Wallet = {
 	buffs: { string }, -- ids of the gameplay perks won on the spinner (shared Buffs)
 	equipped: { string }, -- ...and those switched on: owned, once each, at most Buffs.SLOTS
 	spinDay: number, -- UTC day of the last free spin (0 = never)
+	donated: number, -- Robux given at the donation stand, in all
 }
 
 -- One change to make to a stored wallet. `apply` is handed the wallet as it is stored
@@ -58,6 +60,7 @@ function Ledger.new(): Wallet
 		buffs = {},
 		equipped = {},
 		spinDay = 0,
+		donated = 0,
 	}
 end
 
@@ -150,6 +153,7 @@ function Ledger.read(stored: unknown): Wallet
 		end
 	end
 	wallet.spinDay = whole(doc.spin_day, Ledger.MAX_DAY)
+	wallet.donated = whole(doc.donated, Ledger.MAX_DONATED)
 	return wallet
 end
 
@@ -205,6 +209,10 @@ function Ledger.write(wallet: Wallet, stored: unknown): { [string]: any }
 	if spinDay and spinDay > 0 then
 		doc.spin_day = spinDay
 	end
+	local donated: number? = wallet.donated
+	if donated and donated > 0 then
+		doc.donated = donated
+	end
 	return doc
 end
 
@@ -226,9 +234,24 @@ end
 
 -- Grants a Robux purchase, once. Returns false if this very purchase was granted before
 -- (Roblox delivers a receipt again whenever it is not sure the last answer arrived).
-function Ledger.grant(wallet: Wallet, purchaseId: string, product: Store.Product): boolean
+-- A donation grants nothing: it only adds what was paid (`spent`, else the listed price)
+-- to the wallet's donated total. No other purchase touches that total.
+function Ledger.grant(
+	wallet: Wallet,
+	purchaseId: string,
+	product: Store.Product,
+	spent: number?
+): boolean
 	if Ledger.hasReceipt(wallet, purchaseId) then
 		return false
+	end
+	if product.donation then
+		local paid = if spent
+				and spent == spent
+				and spent > 0
+			then math.floor(spent)
+			else product.price
+		wallet.donated = math.clamp((wallet.donated or 0) + paid, 0, Ledger.MAX_DONATED)
 	end
 	Ledger.earn(wallet, product.coins)
 	for id, count in product.boosts do

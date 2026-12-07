@@ -51,6 +51,7 @@ lines = [
     "\tprice: number, -- Robux when this file was generated; clients ask Roblox for the live price",
     "\tcoins: number,",
     "\tboosts: { [string]: number },",
+    "\tdonation: boolean, -- a tip for the makers: grants nothing, counts on the donors board",
     "\ticon: string,",
     "\tbadge: string,",
     "\tcolor: Color3,",
@@ -86,8 +87,40 @@ for boost in catalogue["boosts"]:
         f"\t\tshade = {color(boost['shade'])},",
         "\t},",
     ]
-lines += ["} :: { Boost })", "", "Store.products = table.freeze({"]
-for product in catalogue["products"]:
+def product_rows(donation: bool) -> list[str]:
+    rows: list[str] = []
+    for product in catalogue["products"]:
+        if bool(product.get("donation")) != donation:
+            continue
+        art = product["art"]
+        rows += [
+            "\t{",
+            f"\t\tkey = {text(product['key'])},",
+            f"\t\tid = {ids['products'].get(product['key'], 0)},",
+            f"\t\tname = {text(product['name'])},",
+            f"\t\tprice = {product['price']},",
+            f"\t\tcoins = {product.get('coins', 0)},",
+            f"\t\tboosts = {grant(product.get('boosts', {}))},",
+            f"\t\tdonation = {'true' if donation else 'false'},",
+            f"\t\ticon = {text(art['icon'])},",
+            f"\t\tbadge = {text(art['badge'])},",
+            f"\t\tcolor = {color(art['color'])},",
+            f"\t\tshade = {color(art['shade'])},",
+            "\t},",
+        ]
+    return rows
+
+
+lines += ["} :: { Boost })", "", "-- What the coin shop sells.", "Store.products = table.freeze({"]
+lines += product_rows(False)
+lines += [
+    "} :: { Product })",
+    "",
+    "-- Tips for the makers (the plaza's donation stand). They grant nothing at all.",
+    "Store.donations = table.freeze({",
+]
+lines += product_rows(True)
+for product in []:
     art = product["art"]
     lines += [
         "\t{",
@@ -134,9 +167,11 @@ lines += [
     "end",
     "",
     "function Store.productById(id: number): Product?",
-    "\tfor _, product in Store.products do",
-    "\t\tif product.id == id then",
-    "\t\t\treturn product",
+    "\tfor _, list in { Store.products, Store.donations } do",
+    "\t\tfor _, product in list do",
+    "\t\t\tif product.id == id and id > 0 then",
+    "\t\t\t\treturn product",
+    "\t\t\tend",
     "\t\tend",
     "\tend",
     "\treturn nil",
