@@ -191,6 +191,35 @@ right-hand side: **Shop** (hats, daily and group rewards, how to play) and **Per
 (straight to the spinner and the equip slots). On a phone in a kitchen they move to the left side, clear of
 the action buttons.
 
+### Name tags, the two boards and the tip jar
+
+In the plaza every chef wears a name tag over their head: their display name, and under
+it the stars they have collected (the best score of every kitchen added up) and their
+wins (rounds finished with at least one star; counted from the day this was added, so
+everyone starts at 0). Tags come off in the kitchens. Roblox's own name tags are switched off everywhere, so
+this is the only one.
+
+Two boards stand at the back of the plaza, ten rows each:
+
+- **Top Chefs** - most stars collected.
+- **Top Donors** - most Robux tipped.
+
+Next to the donors' board is a **tip jar**. Walking up to it and pressing its prompt
+opens a window with five tips (R$ 10, 50, 100, 500, 1,000). A tip gives **nothing** in
+the game - no coins, no items, no boosts - and the window says so in a red banner above
+the buttons, as does each product's description on Roblox. Only tips count towards the
+donors' board: coin packs, boosts, charges and game passes never do. The catalogue marks
+a tip with `"donation": true` in `assets/store.json`; `Ledger.grant` adds what was paid
+(`CurrencySpent` from the receipt, else the listed price) to the wallet's `donated`
+total in the same write that records the receipt, so a receipt delivered twice counts
+once.
+
+`Systems/Boards` keeps the boards in two OrderedDataStores (`OrderUp_Top_stars_v1`,
+`OrderUp_Top_donated_v1`): it writes a chef's number when it changes (checked every
+30 s, and at once after a tip), and reads the top ten every 90 s, so a board can be a
+minute or two behind other servers. The kitchens (reserved servers) write too, but only
+the plaza draws. Names of chefs who are not in the server are looked up once and kept.
+
 ### Steady hands
 
 A chef who is carrying something keeps their arms still while they walk: the walk
@@ -545,11 +574,12 @@ src/server             init.server.luau - the only Script
                        Rig (the R6 body every chef spawns in), Hats (the hats chefs wear)
   Systems/             Round, Kitchen (remote handlers), Chefs, Data (best scores),
                        Wallet (coins and boosts), Shop (purchases, passes, boosts),
-                       Perks (hats, daily and one-time rewards), Party, Hub
+                       Perks (hats, daily and one-time rewards), Party, Hub,
+                       Boards (plaza leaderboards and name tags)
   Mode.luau            which kind of server this is: "hub" (plaza) or "party" (kitchen)
 src/client             init.client.luau - the only LocalScript
   Controllers/         World, Twist, Audio, Camera, Input, WorldFx, Plaza, Shop, Hud, Menus,
-                       Perks
+                       Perks, Donate (the tip window)
   UI/                  Sticker (UI kit), HudView, Ticket, HubView, LobbyView, ResultsView,
                        ShopView, TouchView, PerksView, TutorialView
 src/dev                helpers for tests and previews (ServerStorage, never sent to clients)
@@ -658,6 +688,7 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/perks.luau` | Hats, daily and one-time rewards with in-memory wallets: buying and wearing hats (bad ids, no coins, an outage), every hat built and checked to do more the rarer it is, daily claims across injected days (twice a day, a gap, a full week, the clock going backwards), the group reward with a stand-in for Roblox's answer (not a member, Roblox down, joined mid-session, claimed twice), the tutorial flag, and leaving and coming back. |
 | `tests/engine/wallet_store.luau` | The wallet against the **real** DataStore, on one throwaway key that it removes again: earning, spending, a receipt delivered twice, answers that get lost, leaving mid-write and coming straight back. |
 | `tests/engine/buffs.luau` | The perk spinner with in-memory wallets: free and paid spins, duplicates, restricted accounts, equipping and the two slots, and the freeze while a round is on. |
+| `tests/engine/boards.luau` | Builds the plaza and fills both boards from stand-ins for the OrderedDataStores: order, ten rows, a new tip slotting in, the five tips giving nothing, and the name tag going on in the plaza and off outside it. |
 | `tests/engine/hub.luau` | Builds the plaza and drives its queues with stand-in positions: walking onto tables, being held there until Leave queue, friends-only, early start, a launch that fails, and a launch that switches the server to a kitchen and back. |
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks plaza → queue → shop → kitchen picker → countdown → service → results → plaza, then carries a stack of dirty plates, lets a pot catch fire and puts it out, and walks up to the gadgets locked and owned, failing on any logged error. |
 
@@ -666,7 +697,7 @@ do not cover spawning (that a joining player gets an R6 body in their own avatar
 the default animations, and gets a new one after dying), real input (which key is which), character physics (sliding on ice or a
 leaning deck, portals, the drawbridge), particles (flames and smoke are only checked to
 be switched on), DataStore saves, teleports, reserved servers, the MemoryStore party
-hand-off, friend checks or how things look. They also cannot buy anything: Roblox's
+hand-off, friend checks, the boards' OrderedDataStores, the tip jar's prompt or how things look. They also cannot buy anything: Roblox's
 purchase prompt, its call to `ProcessReceipt`, its "pass bought" event, game pass
 ownership answers and live prices only exist on a real server with a real player. The
 tests hand the receipt handler made-up receipts and stand in for the ownership check.

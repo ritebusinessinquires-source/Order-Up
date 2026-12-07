@@ -319,10 +319,13 @@ function Boards.start()
 		end
 	end)
 	while true do
+		-- (no plaza yet, or a kitchen: look again soon, so a new plaza's boards fill quickly)
 		if plaza() then
 			Boards.refresh()
+			task.wait(REFRESH)
+		else
+			task.wait(TAG_STEP)
 		end
-		task.wait(REFRESH)
 	end
 end
 

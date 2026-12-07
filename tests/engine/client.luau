@@ -1860,8 +1860,10 @@ do
 	local window = Donate.view()
 	check("the tip window is built", window ~= nil)
 	check("and starts shut", not Donate.isOpen() and not window.card.Visible)
+	ShopClient.open("Coins")
 	Donate.open()
 	check("the tip jar opens it in the plaza", Donate.isOpen() and window.card.Visible)
+	check("and shuts the shop, so the two never overlap", not ShopClient.view().open)
 	check(
 		"it says a tip gives nothing",
 		string.find(window.warning.Text, "NOTHING", 1, true) ~= nil,

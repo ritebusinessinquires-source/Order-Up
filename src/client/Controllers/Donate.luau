@@ -54,6 +54,7 @@ function Donate.open()
 	if not window or State.phase() ~= "hub" then
 		return
 	end
+	Shop.close() -- (one window at a time; this one sits above the rest all the same)
 	if not window.open then
 		Audio.play("ui_open", 0.04)
 	end
@@ -72,7 +73,7 @@ function Donate.tip(key: string)
 end
 
 function Donate.init()
-	local root, scale = Sticker.screen(Local.screen("OrderUpDonate", 12), "Donate")
+	local root, scale = Sticker.screen(Local.screen("OrderUpDonate", 15), "Donate")
 	local card, face = Sticker.card(root, {
 		name = "Window",
 		size = UDim2.fromOffset(WIDTH, HEIGHT),
