@@ -173,6 +173,32 @@ plates with light strips, ice with cracks and frost, packed earth with worn patc
 far run of cabinets has a tiled splashback wall behind it, open where the pass is. The
 place uses Roblox's Future lighting and real materials (wood, slate, marble, metal, ice).
 
+### Dressing and light
+
+Every kitchen is dressed by `src/server/World/Decor.luau`, on top of whatever its
+theme builds:
+
+- **Floor**: drains on tile, plate and stone; rugs on boards; pebbles on dirt; drifts
+  of snow on ice; and a soft dark strip where every counter meets the floor.
+- **Back wall**: shelves of jars, rails of pans and ladles, and chalkboards, over
+  plain worktops only (nothing may hide a station), with a string of bulbs along the
+  top in the theme's colours.
+- **Corners nobody can reach**: a plant, jars, a crock of spoons or a bowl of fruit.
+- **Lamps**: warm point lights (cool in space) over the floor and along the bulbs.
+
+None of it can be walked into, picked up or clicked. The dressing is seeded from the
+map, so a kitchen looks the same every round.
+
+The sun and the fill light go through `Palette.lit(theme)`: a stronger sun over a
+darker fill than the theme's raw numbers, so shadows read and the lamps have
+something to do. Night and space kitchens keep more of their fill. A blackout puts
+the lamps out with the rest (`Twists.apply`) and brings both back as they were;
+`tests/engine/decor.luau` checks that, and that nothing stands on the floor.
+
+**Not seen in the engine:** the kitchen pictures are rendered outside Roblox, which
+shows where things are but not how the engine lights them. How bright the lamps are
+and how deep the shadows fall wants a look in the test experience.
+
 ### Shapes and settings
 
 No two kitchens share an outline, and each stands in a setting of its own

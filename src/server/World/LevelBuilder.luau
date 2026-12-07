@@ -11,6 +11,7 @@ local Grid = require(Shared.Util.Grid)
 local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
 local Backdrops = require(script.Parent.Backdrops)
+local Decor = require(script.Parent.Decor)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Stations = require(script.Parent.Stations)
@@ -835,20 +836,21 @@ end
 function LevelBuilder.applyLighting(theme: Palette.Theme)
 	local look = theme.lighting
 	Lighting.ClockTime = look.clockTime
-	Lighting.Brightness = look.brightness
-	Lighting.Ambient = look.ambient
-	Lighting.OutdoorAmbient = look.outdoorAmbient
+	local lit = Palette.lit(theme)
+	Lighting.Brightness = lit.brightness
+	Lighting.Ambient = lit.ambient
+	Lighting.OutdoorAmbient = lit.outdoorAmbient
 	Lighting.ColorShift_Top = look.colorShiftTop
 	Lighting.ExposureCompensation = look.exposure
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.55
-	Lighting.EnvironmentDiffuseScale = 0.4
-	Lighting.EnvironmentSpecularScale = 0.25
+	Lighting.ShadowSoftness = 0.35
+	Lighting.EnvironmentDiffuseScale = 0.55
+	Lighting.EnvironmentSpecularScale = 0.4
 	Lighting.FogEnd = 100000
 
 	local grade: ColorCorrectionEffect = effect("ColorCorrectionEffect", "OrderUpGrade")
 	grade.Saturation = look.saturation
-	grade.Contrast = look.contrast
+	grade.Contrast = look.contrast + 0.04
 	grade.TintColor = look.tint
 
 	local bloom: BloomEffect = effect("BloomEffect", "OrderUpBloom")
@@ -886,6 +888,7 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	buildWalls(model, parsed, theme)
 	buildPassSign(model, parsed, theme, 1)
 	buildPassSign(model, parsed, theme, 2)
+	Decor.build(model, parsed, theme)
 
 	local stationFolder = Instance.new("Folder")
 	stationFolder.Name = "Stations"

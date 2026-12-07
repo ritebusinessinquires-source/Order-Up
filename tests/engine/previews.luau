@@ -17,6 +17,10 @@ local PlazaBuilder = require(Server.World.PlazaBuilder)
 local SceneDump = require(ServerStorage.Dev.SceneDump)
 local Camera = require(Client.Controllers.Camera)
 
+-- The whole set is more than one session may return, so it comes in parts:
+-- tools/previews.py rewrites this line for each.
+local PART, PARTS = 1, 1
+
 local PREVIEW = Vector2.new(1024, 512)
 local out = { scenes = {}, cameras = {} }
 
@@ -27,11 +31,16 @@ local function shot(name, world, width, depth, backdrop, back)
 	out.cameras[name] = { cf.Position.X, cf.Position.Y, cf.Position.Z, look.X, look.Y, look.Z }
 end
 
-local plaza = PlazaBuilder.build(Workspace)
-shot("plaza", plaza.model, plaza.width, plaza.depth, Palette.theme("plaza").backdrop, 9)
-plaza.model:Destroy()
+if PART == 1 then
+	local plaza = PlazaBuilder.build(Workspace)
+	shot("plaza", plaza.model, plaza.width, plaza.depth, Palette.theme("plaza").backdrop, 9)
+	plaza.model:Destroy()
+end
 
-for _, level in Levels.list do
+for index, level in Levels.list do
+	if index % PARTS ~= PART - 1 then
+		continue
+	end
 	local built = LevelBuilder.build(level, Workspace)
 	shot(
 		level.id,

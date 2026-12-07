@@ -25,6 +25,7 @@ OUT = ROOT / "out" / "previews"
 RESULT = OUT / "scenes.json"
 SUPERSAMPLE = 2
 FOV = 32
+PARTS = 3
 
 
 def main() -> None:
@@ -32,14 +33,27 @@ def main() -> None:
     cell_w, cell_h = layout["cell"]
     OUT.mkdir(parents=True, exist_ok=True)
     if "--reuse" not in sys.argv:
-        subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(ROOT / "tests" / "engine" / "previews.luau"),
-             "--timeout", "240", "--out", str(RESULT)],
-            check=True,
-        )
+        source = (ROOT / "tests" / "engine" / "previews.luau").read_text()
+        marker = "local PART, PARTS = 1, 1"
+        if marker not in source:
+            raise SystemExit("previews.luau has lost its PART line")
+        merged = {"scenes": {}, "cameras": {}}
+        for part in range(1, PARTS + 1):  # one session may only return so much
+            script = OUT / f"part{part}.luau"
+            script.write_text(source.replace(marker, f"local PART, PARTS = {part}, {PARTS}"))
+            result = OUT / f"part{part}.json"
+            subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(script),
+                 "--timeout", "240", "--out", str(result)],
+                check=True,
+            )
+            data = json.loads(result.read_text())
+            while isinstance(data, (str, list)):  # the engine wraps what a script returns
+                data = json.loads(data) if isinstance(data, str) else data[0]
+            merged["scenes"].update(data["scenes"])
+            merged["cameras"].update(data["cameras"])
+        RESULT.write_text(json.dumps(merged))
     data = json.loads(RESULT.read_text())
-    while isinstance(data, (str, list)):  # the engine wraps what a script returns
-        data = json.loads(data) if isinstance(data, str) else data[0]
     sheet = Image.new("RGB", tuple(layout["size"]), (255, 247, 232))
     for name, (column, row) in layout["cells"].items():
         key = name

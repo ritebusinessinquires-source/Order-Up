@@ -979,6 +979,22 @@ function Palette.theme(id: Types.ThemeId): Theme
 	return THEMES[id] or THEMES.diner
 end
 
+-- What a theme's lighting comes to in the engine: a stronger sun over a darker fill, so
+-- shadows read and the kitchen's own lamps have something to do. Night kitchens keep
+-- more of their fill or they go black. Whatever sets Lighting goes through here.
+export type Lit = { brightness: number, ambient: Color3, outdoorAmbient: Color3 }
+
+function Palette.lit(theme: Theme): Lit
+	local look = theme.lighting
+	local night = theme.scene == "night" or theme.scene == "space"
+	local fill = if night then 0.9 else 0.78
+	return {
+		brightness = look.brightness * (if night then 1.15 else 1.3),
+		ambient = shade(look.ambient, fill - 1),
+		outdoorAmbient = shade(look.outdoorAmbient, (fill + 0.04) - 1),
+	}
+end
+
 function Palette.lerp(a: Color3, b: Color3, t: number): Color3
 	return a:Lerp(b, t)
 end

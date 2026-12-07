@@ -51,7 +51,7 @@ check("plaza is built", plaza ~= nil)
 check("no kitchen in the plaza", workspace:FindFirstChild("Kitchen") == nil)
 check(
 	"plaza lighting",
-	math.abs(Lighting.Brightness - Palette.theme("plaza").lighting.brightness) < 0.01,
+	math.abs(Lighting.Brightness - Palette.lit(Palette.theme("plaza")).brightness) < 0.01,
 	Lighting.Brightness
 )
 

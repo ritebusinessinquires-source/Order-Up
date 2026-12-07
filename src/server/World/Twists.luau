@@ -33,6 +33,7 @@ export type Rig = {
 	flareLights: { PointLight },
 	omens: { [BasePart]: number }, -- what shows up as a warning, and how solid it gets
 	arrows: { [BasePart]: CFrame }, -- belt arrows and the way they point going forwards
+	lamps: { [Light]: number }, -- the kitchen's own lamps and how bright they burn
 	tweens: { Tween },
 	state: Types.TwistState?,
 }
@@ -497,9 +498,15 @@ function Twists.build(
 		flareLights = {},
 		omens = {},
 		arrows = {},
+		lamps = {},
 		tweens = {},
 		state = nil,
 	}
+	for _, lamp in model:GetDescendants() do
+		if lamp:IsA("Light") and lamp.Name == "DecorLamp" then
+			rig.lamps[lamp] = lamp.Brightness
+		end
+	end
 	buildBridge(rig, model, parsed)
 	buildPortals(model, parsed)
 	buildDoors(rig, model, parsed)
@@ -633,6 +640,10 @@ function Twists.apply(rig: Rig, state: Types.TwistState, instant: boolean)
 	-- lights
 	if rig.level.twist and rig.level.twist.kind == "blackout" then
 		local look = rig.theme.lighting
+		local lit = Palette.lit(rig.theme)
+		for lamp, brightness in rig.lamps do
+			lamp.Brightness = if state.dark then 0 else brightness
+		end
 		local goal = if state.dark
 			then {
 				Brightness = 0.02,
@@ -641,9 +652,9 @@ function Twists.apply(rig: Rig, state: Types.TwistState, instant: boolean)
 				ExposureCompensation = -0.9,
 			}
 			else {
-				Brightness = look.brightness,
-				Ambient = look.ambient,
-				OutdoorAmbient = look.outdoorAmbient,
+				Brightness = lit.brightness,
+				Ambient = lit.ambient,
+				OutdoorAmbient = lit.outdoorAmbient,
 				ExposureCompensation = look.exposure,
 			}
 		if instant then
