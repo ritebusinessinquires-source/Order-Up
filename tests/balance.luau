@@ -36,7 +36,7 @@ local Sim = h.require(Kitchen.Sim)
 local OrderBook = h.require(Kitchen.OrderBook)
 
 local DT = 0.1
-local SEEDS = { 11, 2024, 77777 }
+local SEEDS = { 11, 2024, 77777, 31337, 9001 }
 
 -- pace: share of a straight-line walk actually covered; think: seconds before each action.
 local PROFILES = {
@@ -53,7 +53,10 @@ local function isCooker(kind)
 	return kind == "grill" or kind == "pot"
 end
 
-local function playRound(level, chefCount, profile, seed)
+local TRACE = process.env.TRACE ~= nil
+local TRACE_CLOCK
+
+local function playRound(level, chefCount, profile, seed, cookFirst)
 	local parsed = Grid.parse(level)
 	local book = OrderBook.new(level, chefCount, seed)
 	local stats = { fires = 0, wasted = 0 }
@@ -335,6 +338,16 @@ local function playRound(level, chefCount, profile, seed)
 			end
 		end
 
+		if not job and (not held or (held.kind == "plate" and not held.dirty)) then
+			for _, order in book.orders do
+				if not claimed(order.id) then
+					job = newJob(order)
+					chef.job = job
+					break
+				end
+			end
+		end
+
 		-- Things in hand that belong to no dish
 		if held and held.kind == "ingredient" and (held.state == "burnt" or not mine[held.id]) then
 			local bin = nearest(chef, function(station)
@@ -368,16 +381,7 @@ local function playRound(level, chefCount, profile, seed)
 			if held then
 				return nil
 			end
-			for _, order in book.orders do
-				if not claimed(order.id) then
-					job = newJob(order)
-					chef.job = job
-					break
-				end
-			end
-			if not job then
-				return chores(chef, mine)
-			end
+			return chores(chef, mine)
 		end
 
 		-- Where the dish has got to
@@ -411,15 +415,17 @@ local function playRound(level, chefCount, profile, seed)
 			if spot and held.state == def.plateState then
 				return { station = spot, act = "grab" }
 			end
-			local bin = nearest(chef, function(station)
-				return station.kind == "trash"
-			end)
-			job.parts[held.ingredient].item = nil
-			return bin and { station = bin, act = "grab" }
+			-- ready, and no plate to put it on yet: it waits on a counter
+			if sim.state.lids then
+				return nil
+			end
+			local rest = nearest(chef, freeOf("counter"))
+			return rest and { station = rest, act = "grab" }
 		end
 
 		-- What could go on the plate right now, and what still needs hands
 		local collect, handsNeeded, cooking, all = nil, false, nil, true
+		local done = nil -- a stove with this dish's food cooked on it: that comes first
 		for ingredient, part in job.parts do
 			local def = Items.get(ingredient)
 			if part.status ~= "plated" then
@@ -427,6 +433,9 @@ local function playRound(level, chefCount, profile, seed)
 				local item = part.item and sim.items[part.item]
 				local at = stationOf(item)
 				if item and at and item.state == def.plateState then
+					if isCooker(at.kind) then
+						done = done or at
+					end
 					collect = collect or at
 				elseif item and at and isCooker(at.kind) then
 					cooking = cooking or at
@@ -444,8 +453,8 @@ local function playRound(level, chefCount, profile, seed)
 			if all then
 				local pass = openPass(chef)
 				return pass and { station = pass, act = "grab", serve = true }
-			elseif collect then
-				return { station = collect, act = "grab" }
+			elseif done or collect then
+				return { station = done or collect, act = "grab" }
 			elseif handsNeeded then
 				if sim.state.lids then
 					return nil
@@ -475,6 +484,14 @@ local function playRound(level, chefCount, profile, seed)
 				end
 			end
 		end
+		if done then
+			local spot = stationOf(plate)
+			if spot and not (spot.kind == "counter" and sim.state.lids) then
+				return { station = spot, act = "grab" }
+			elseif done.burn > 0 then
+				return { station = done, act = "grab" } -- no plate to hand: just save it
+			end
+		end
 		local function start(wantCook)
 			for ingredient, part in job.parts do
 				local def = Items.get(ingredient)
@@ -497,7 +514,11 @@ local function playRound(level, chefCount, profile, seed)
 			end
 			return nil
 		end
-		local intent = start(true)
+		-- Either the cooking is started first and the chopping done while it cooks, or the
+		-- other way about (where the boards are a long walk from the stoves, food put on
+		-- first is burnt by the time the chef gets back). Each kitchen is played both ways
+		-- and the better one kept: a player learns which suits a kitchen.
+		local intent = if cookFirst then start(true) else nil
 		if intent then
 			return intent
 		end
@@ -524,10 +545,18 @@ local function playRound(level, chefCount, profile, seed)
 			return intent
 		end
 		local spot = stationOf(plate)
-		if spot and (collect or (cooking and not handsNeeded)) then
-			if not (spot.kind == "counter" and sim.state.lids) then
+		local shut = spot ~= nil and spot.kind == "counter" and sim.state.lids
+		if not cookFirst then
+			if spot and collect and not shut then
 				return { station = spot, act = "grab" }
 			end
+			intent = start(true)
+			if intent then
+				return intent
+			end
+		end
+		if spot and not shut and (collect or (cooking and not handsNeeded)) then
+			return { station = spot, act = "grab" }
 		end
 		return chores(chef, mine)
 	end
@@ -578,12 +607,29 @@ local function playRound(level, chefCount, profile, seed)
 		end
 		chef.key = ""
 		local ok
+		if TRACE then
+			local held = player.held
+			print(
+				string.format(
+					"%6.1f chef%d %s %s#%d held=%s",
+					TRACE_CLOCK(),
+					chef.id,
+					intent.act,
+					station.kind,
+					station.id,
+					held and (held.kind .. ":" .. held.ingredient .. ":" .. held.state) or "-"
+				)
+			)
+		end
 		if intent.act == "use" then
 			ok = sim:use(chef.id, station.id)
 		else
 			ok = sim:grab(chef.id, station.id)
 		end
 		if not ok then
+			if TRACE then
+				print("        refused")
+			end
 			chef.wait = 0.5
 		elseif intent.took and player.held then
 			intent.took(player.held)
@@ -593,6 +639,9 @@ local function playRound(level, chefCount, profile, seed)
 	end
 
 	local clock = 0
+	TRACE_CLOCK = function()
+		return clock
+	end
 	while clock < level.duration do
 		book:step(DT)
 		sim:step(DT)
@@ -608,6 +657,8 @@ local function playRound(level, chefCount, profile, seed)
 		stars = Levels.starsFor(thresholds, book.score),
 		served = book.served,
 		missed = book.missed,
+		spawned = book.spawned,
+		streak = book.bestStreak,
 		fires = stats.fires,
 		wasted = stats.wasted,
 		thresholds = thresholds,
@@ -626,14 +677,27 @@ for _, level in Levels.list do
 	if next(wanted) == nil or wanted[level.id] then
 		for chefCount = 1, Config.MAX_PLAYERS do
 			for _, profile in PROFILES do
-				local total =
-					{ score = 0, stars = 0, served = 0, missed = 0, fires = 0, wasted = 0 }
-				local thresholds
-				for _, seed in SEEDS do
-					local round = playRound(level, chefCount, profile, seed)
-					thresholds = round.thresholds
-					for key in total do
-						total[key] += round[key] / #SEEDS
+				local total, thresholds
+				for _, cookFirst in { true, false } do
+					local sum = {
+						score = 0,
+						stars = 0,
+						served = 0,
+						missed = 0,
+						fires = 0,
+						wasted = 0,
+						spawned = 0,
+						streak = 0,
+					}
+					for _, seed in SEEDS do
+						local round = playRound(level, chefCount, profile, seed, cookFirst)
+						thresholds = round.thresholds
+						for key in sum do
+							sum[key] += round[key] / #SEEDS
+						end
+					end
+					if not total or sum.score > total.score then
+						total = sum
 					end
 				end
 				table.insert(results, {
@@ -649,6 +713,8 @@ for _, level in Levels.list do
 					missed = math.floor(total.missed * 10 + 0.5) / 10,
 					fires = math.floor(total.fires * 10 + 0.5) / 10,
 					wasted = math.floor(total.wasted * 10 + 0.5) / 10,
+					spawned = math.floor(total.spawned * 10 + 0.5) / 10,
+					streak = math.floor(total.streak * 10 + 0.5) / 10,
 					thresholds = thresholds,
 				})
 			end
@@ -661,8 +727,8 @@ if not fs.isDir("out") then
 end
 fs.writeFile("out/balance.json", serde.encode("json", results))
 
--- One row per kitchen and skill: stars (and score as a share of the three-star target)
--- for one, two, three and four chefs.
+-- One row per kitchen and skill, a cell per party size: stars, score as a share of the
+-- three-star target, and tickets that ran out.
 print(
 	string.format(
 		"%-18s %-4s %-9s %-8s | %-12s %-12s %-12s %-12s",
@@ -676,11 +742,20 @@ print(
 		"4 chefs"
 	)
 )
-local row = {}
+local cells = {}
 for _, result in results do
-	row[result.chefs] =
-		string.format("%.1f* %3d%%", result.stars, 100 * result.score / result.thresholds[3])
-	if result.chefs == Config.MAX_PLAYERS then
+	local key = result.level .. "/" .. result.skill
+	cells[key] = cells[key] or {}
+	cells[key][result.chefs] = string.format(
+		"%.1f* %3d%% -%d",
+		result.stars,
+		100 * result.score / result.thresholds[3],
+		math.floor(result.missed + 0.5)
+	)
+end
+for _, result in results do
+	if result.chefs == 1 then
+		local row = cells[result.level .. "/" .. result.skill]
 		print(
 			string.format(
 				"%-18s %-4d %-9s %-8s | %-12s %-12s %-12s %-12s",

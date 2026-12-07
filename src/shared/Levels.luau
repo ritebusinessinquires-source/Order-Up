@@ -86,7 +86,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
 		orderInterval = 17,
 		maxOrders = 5,
-		stars = { 80, 180, 300 },
+		stars = { 90, 250, 415 },
 		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
 		map = {
 			"#bp##PP##lt##",
@@ -113,7 +113,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 75, 175, 295 },
+		stars = { 60, 165, 275 },
 		crates = { o = "tortilla", t = "tomato", x = "steak", c = "cheese", p = "pepper" },
 		twist = {
 			kind = "windows",
@@ -147,7 +147,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 200, 335 },
+		stars = { 80, 215, 355 },
 		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
 		twist = {
 			kind = "blackout",
@@ -181,7 +181,7 @@ local LIST: { LevelDef } = {
 		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 90, 200, 330 },
+		stars = { 50, 135, 225 },
 		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
 		twist = {
 			kind = "reverse",
@@ -215,7 +215,7 @@ local LIST: { LevelDef } = {
 		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 85, 200, 335 },
+		stars = { 60, 160, 265 },
 		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
 		twist = {
 			kind = "lids",
@@ -249,7 +249,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 85, 205, 340 },
+		stars = { 75, 210, 345 },
 		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
 		twist = {
 			kind = "gates",
@@ -284,7 +284,7 @@ local LIST: { LevelDef } = {
 		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 70, 165, 280 },
+		stars = { 35, 100, 170 },
 		crates = { n = "noodles", s = "scallion", m = "mushroom", e = "egg" },
 		-- (crates take turns in the order they appear on the map: the left wall's are
 		-- the first set, the right wall's the second)
@@ -320,7 +320,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 75, 170, 290 },
+		stars = { 75, 195, 335 },
 		crates = { o = "tortilla", x = "steak", c = "cheese", p = "pepper" },
 		twist = {
 			kind = "pressure",
@@ -354,7 +354,7 @@ local LIST: { LevelDef } = {
 		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 190, 315 },
+		stars = { 65, 170, 285 },
 		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
 		twist = {
 			kind = "portal",
@@ -387,7 +387,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 195, 325 },
+		stars = { 80, 225, 370 },
 		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
 		twist = {
 			kind = "haunt",
@@ -421,7 +421,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 85, 205, 340 },
+		stars = { 75, 210, 350 },
 		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
 		twist = {
 			kind = "bridge",
@@ -455,7 +455,7 @@ local LIST: { LevelDef } = {
 		recipes = { "taco_street", "taco_melt", "taco_fiesta", "taco_supreme" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 90, 210, 350 },
+		stars = { 55, 145, 240 },
 		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
 		map = {
 			"#otcpx#~~~#GG#PP#",
@@ -483,7 +483,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 70, 165, 280 },
+		stars = { 65, 175, 300 },
 		crates = { b = "bun", p = "patty", t = "tomato", l = "lettuce" },
 		twist = {
 			kind = "shuffle",
@@ -517,7 +517,7 @@ local LIST: { LevelDef } = {
 		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 90, 200, 330 },
+		stars = { 45, 120, 200 },
 		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
 		map = {
 			"#nmse###OO#PP##",
@@ -544,7 +544,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 80, 185, 310 },
+		stars = { 75, 200, 330 },
 		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
 		twist = {
 			kind = "ice",
@@ -577,7 +577,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 195, 325 },
+		stars = { 70, 195, 325 },
 		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
 		twist = {
 			kind = "flare",
@@ -611,7 +611,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 85, 200, 330 },
+		stars = { 90, 245, 405 },
 		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
 		twist = {
 			kind = "tilt",
@@ -645,7 +645,7 @@ local LIST: { LevelDef } = {
 		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 85, 200, 330 },
+		stars = { 55, 145, 240 },
 		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
 		twist = {
 			kind = "raid",
@@ -680,7 +680,7 @@ local LIST: { LevelDef } = {
 		recipes = { "alien_snack", "alien_glow", "alien_goo" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 75, 175, 295 },
+		stars = { 70, 185, 315 },
 		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
 		map = {
 			"#uwfg#KK#GO#PP#",
@@ -707,7 +707,7 @@ local LIST: { LevelDef } = {
 		recipes = { "alien_snack", "alien_glow", "alien_goo", "alien_galaxy" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 195, 325 },
+		stars = { 50, 140, 235 },
 		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
 		twist = {
 			kind = "ice",
@@ -740,7 +740,7 @@ local LIST: { LevelDef } = {
 		recipes = { "alien_snack", "alien_glow", "alien_goo", "alien_galaxy" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 90, 210, 350 },
+		stars = { 100, 275, 460 },
 		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
 		twist = {
 			kind = "flare",
@@ -775,7 +775,7 @@ local LIST: { LevelDef } = {
 		recipes = { "zombie_stare", "zombie_brain", "zombie_boo" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 75, 175, 295 },
+		stars = { 50, 135, 230 },
 		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
 		map = {
 			"#web##OO#G#PP##",
@@ -802,7 +802,7 @@ local LIST: { LevelDef } = {
 		recipes = { "zombie_stare", "zombie_brain", "zombie_boo", "zombie_mash" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 85, 200, 335 },
+		stars = { 65, 175, 290 },
 		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
 		twist = {
 			kind = "blackout",
@@ -836,7 +836,7 @@ local LIST: { LevelDef } = {
 		recipes = { "zombie_stare", "zombie_brain", "zombie_boo", "zombie_mash" },
 		orderInterval = 19,
 		maxOrders = 5,
-		stars = { 90, 210, 350 },
+		stars = { 80, 220, 370 },
 		crates = { w = "worms", e = "eyeball", b = "brainflower", h = "ghostpepper" },
 		twist = {
 			kind = "haunt",

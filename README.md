@@ -257,6 +257,29 @@ tip multiplier, so three stars for four takes tips as well as throughput. These 
 `EXTRA_PLATES_BY_CHEFS`) are estimates that have not been playtested with four people.
 Every kitchen has four starting places.
 
+### Checking the balance
+
+`lune run tests/balance` (about four minutes; add kitchen ids to play only those) plays
+whole rounds of every kitchen through the real rules with stand-in chefs: parties of one
+to four, at four levels of skill (a longer pause before each action and a slower walk the
+less skilled), five different runs of orders each. It prints stars, score as a share of
+the three-star target and tickets lost, and writes `out/balance.json`. The header of the
+script lists what the stand-ins do and what they leave out (bumping into each other,
+sliding, belts, gadgets, boosts, perks, and any teamwork beyond "one dish each").
+
+The star targets and `STAR_SCALE_BY_CHEFS` were set from it:
+
+- A kitchen's three-star target is what the "skilled" stand-in scores alone there, times
+  0.8 in an easy kitchen, 0.92 in a medium one and 1.05 in a hard one; two stars is about
+  60% of that and one star 22% (a new player has to be able to earn the star that opens
+  the next kitchen).
+- A party of the same skill scores about 1.8, 2.1 and 2.3 times a solo chef, not 2, 3
+  and 4: the boards, stoves and plates are shared. The targets scale by 1.75, 2.2 and 2.6.
+
+With those, the stand-ins average about 0.8 / 1.6 / 2.6 / 2.9 stars alone (new / casual /
+skilled / expert) and 0.4 / 1.3 / 2.4 / 2.9 as four. These are stand-ins, not people:
+the numbers want checking against real rounds.
+
 ### Coins, boosts and the shop
 
 Every chef who started a round is paid when it ends: `floor(score / 8) + 10 per star`

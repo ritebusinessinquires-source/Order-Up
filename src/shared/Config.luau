@@ -47,9 +47,11 @@ return table.freeze({
 	TIP_FRACTION = 0.35, -- most a quick dish tips, as a fraction of its price...
 	TIP_MULTIPLIER_MAX = 4, -- ...times up to this, for serving tickets in the order they came
 	EXPIRE_PENALTY = 10,
-	-- Star targets against a solo chef's (index = chefs). They outgrow the custom: a full
-	-- party serves nearly every ticket and keeps its tip multiplier, so it has to.
-	STAR_SCALE_BY_CHEFS = table.freeze({ 1, 1.6, 2.2, 3.1 }),
+	-- Star targets against a solo chef's (index = chefs). They follow what a party of the
+	-- same skill scores in tests/balance: about 1.8, 2.1 and 2.3 times a solo chef (the
+	-- boards, stoves and plates are shared, so four chefs are far from four times one),
+	-- with a little on top for three and four, who can do better than that by teamwork.
+	STAR_SCALE_BY_CHEFS = table.freeze({ 1, 1.75, 2.2, 2.6 }),
 
 	-- Plaza queues
 	QUEUE_SIZES = table.freeze({ 1, 1, 2, 2, 3, 3, 4, 4 }), -- one walk-in queue per entry

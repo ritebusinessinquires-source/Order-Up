@@ -1289,17 +1289,29 @@ end)
 h.test("star thresholds scale with chef count", function()
 	local level = Levels.get("diner")
 	local solo = Levels.thresholds(level, 1)
-	local duo = Levels.thresholds(level, 2)
-	h.eq(solo[3], 300, "solo three stars")
-	h.eq(duo[3], 480, "duo three stars")
-	local trio = Levels.thresholds(level, 3)
-	local squad = Levels.thresholds(level, 4)
-	h.eq(trio[3], 660, "trio three stars")
-	h.eq(squad[3], 930, "a squad's three stars")
-	h.truthy(squad[3] - trio[3] > trio[3] - duo[3], "the fourth chef raises the bar most")
+	h.eq(solo[3], level.stars[3], "a solo chef's targets are the kitchen's own")
+	local last = solo
+	for chefs = 2, Config.MAX_PLAYERS do
+		local party = Levels.thresholds(level, chefs)
+		local scale = Config.STAR_SCALE_BY_CHEFS[chefs]
+		for star = 1, 3 do
+			h.truthy(party[star] > last[star], chefs .. " chefs need more than " .. (chefs - 1))
+			h.truthy(party[star] % 5 == 0, "a round number")
+			h.truthy(math.abs(party[star] - level.stars[star] * scale) <= 2.5, "by the scale")
+		end
+		-- sharing boards, stoves and plates, a party never does as well as that many
+		-- solo chefs: the targets must not ask it to (see tests/balance)
+		h.truthy(scale < chefs, chefs .. " chefs are asked for less than " .. chefs .. " times one")
+		last = party
+	end
 	h.eq(#Levels.thresholds(level, 9), 3, "a silly count is clamped")
-	h.eq(Levels.starsFor(solo, 79), 0, "no stars")
-	h.eq(Levels.starsFor(solo, 180), 2, "two stars")
+	h.eq(Levels.starsFor(solo, solo[1] - 1), 0, "no stars")
+	h.eq(Levels.starsFor(solo, solo[2]), 2, "two stars")
+	for _, each in Levels.list do
+		local stars = each.stars
+		h.truthy(stars[1] < stars[2] and stars[2] < stars[3], each.id .. ": targets climb")
+		h.truthy(stars[1] >= 35, each.id .. ": a star takes at least a dish")
+	end
 end)
 
 h.test("kitchens are rated and rounds scale with the party", function()
