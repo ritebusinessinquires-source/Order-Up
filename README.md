@@ -703,6 +703,50 @@ The unit tests load the modules out of the built place, so the test harness runs
 
 For live editing, run `rojo serve` and connect from the Rojo plugin in Studio.
 
+## Test first, then live
+
+There are two experiences: a **test** one (universe 10782085193, place 73301269232415)
+and the **live**, public one (universe 10781547546, place 133822529285162). Every
+`tools/oc.py` command, and so every engine test and screenshot run, goes to the test one
+unless told otherwise:
+
+```bash
+python3 tools/oc.py save --publish
+```
+
+```bash
+python3 tools/oc.py --target live save --publish
+```
+
+The first publishes to the test experience; the second, to the public game, is only run
+once a change has been tried in the test one. Each experience has its own saved data, and
+the products and game passes belong to the live one, so purchases cannot be tried in the
+test experience.
+
+### The admin menu and the bots (test experience only)
+
+In the test experience a small red **Admin** button sits on the left of the screen. Its
+card has **Add bots**: None, 1, 2, 3 or 6. F8 hides the button and the card, and brings
+them back, so they are not in a recording. The server only announces the menu
+(`Workspace.OrderUpAdmin`) and only accepts the request (`AdminBots`) when
+`game.GameId` is the test universe (or in Studio); in the public game the button never
+shows and the request is refused (`Systems/Bots`, `Controllers/Admin`).
+
+Bots are stand-in chefs with made-up names, dressed in free clothes and hair made by
+Roblox itself (nobody's real avatar is copied), under the same chef's hat as everyone.
+
+- **In the plaza** they stroll about, with name tags like the players'.
+- **In a kitchen** they fill the free places (four chefs in all, so three with one
+  player) and cook: they walk the floor, chop, cook, plate, serve, wash up and put out
+  fires through the same rules as players, using the head the balance check uses
+  (`Kitchen/BotBrain`). They count towards the party, so orders and star targets are
+  those of a party that size.
+- Bots belong to one server. A table that leaves the plaza goes to a new server, so add
+  them again in the kitchen (before pressing Start, so the round is sized for them).
+
+They do not slide on ice or a leaning deck, use belts, gadgets or the quick chat, or
+queue at the plaza's tables.
+
 ## Open Cloud helper
 
 `tools/oc.py` talks to Roblox Open Cloud. It reads `ROBLOX_API_KEY` from the environment

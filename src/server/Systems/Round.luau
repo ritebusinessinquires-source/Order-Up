@@ -90,6 +90,13 @@ local function serviceTime(): number
 end
 
 -- User ids of the chefs in the kitchen, leader first.
+local extraChefs = 0 -- stand-in chefs cooking alongside (the test experience's bots)
+
+-- How big a party the round is tuned for.
+local function partySize(): number
+	return math.clamp(Chefs.count() + extraChefs, 1, Config.MAX_PLAYERS)
+end
+
 local function chefIds(): { number }
 	local ids: { number } = {}
 	for _, player in Party.order() do
@@ -290,7 +297,7 @@ local function beginRound(nextLevel: Types.LevelDef)
 	setPhase("countdown")
 	perks = Buffs.party(chefIds()) -- (so the clock on show already counts a time perk)
 	endsAt = now() + Config.COUNTDOWN
-	thresholds = Levels.thresholds(level, math.max(1, Chefs.count()))
+	thresholds = Levels.thresholds(level, partySize())
 	publish()
 	publishOrders()
 
@@ -303,7 +310,7 @@ local function beginRound(nextLevel: Types.LevelDef)
 end
 
 local function startService()
-	local count = math.max(1, Chefs.count())
+	local count = partySize()
 	local open = OrderBook.new(level, count, os.time() + level.index * 7919)
 	if has("patience") then
 		open:stretchPatience(Config.BOOST_PATIENCE)
@@ -453,6 +460,17 @@ local function step(dt: number)
 end
 
 -- Gadgets ----------------------------------------------------------------------------
+
+-- Stand-in chefs count towards the party the next round is tuned for.
+function Round.setExtraChefs(count: number)
+	extraChefs = math.clamp(math.floor(count), 0, Config.MAX_PLAYERS)
+end
+
+-- The tickets open right now, oldest first (none outside a round).
+function Round.openOrders(): { OrderBook.Order }
+	local open = book
+	return if open and phase == "playing" then open.orders else {}
+end
 
 function Round.playing(): boolean
 	return phase == "playing" and book ~= nil

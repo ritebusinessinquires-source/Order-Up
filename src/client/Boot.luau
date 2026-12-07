@@ -22,6 +22,7 @@ local ORDER = {
 	"Arms",
 	"Donate",
 	"Like",
+	"Admin",
 	"Waiting",
 	"Perks",
 	"PerkBar",

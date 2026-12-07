@@ -41,6 +41,9 @@ local active = false
 local paces: { [number]: number } = {} -- user id -> that chef's own prep speed, when not 1
 local rates: { [number]: Sim.Rates } = {} -- user id -> what that chef's equipped perks do
 
+-- Bodies of chefs who are not players (the test experience's stand-ins), by their id.
+local bodies: { [number]: Model } = {}
+
 local PORTAL_RADIUS = 1.5 -- studs from the middle of a pad
 -- Chefs who have just come out of a portal must step off the pad before any portal
 -- takes them again, or a two-way pair would bounce them back and forth.
@@ -246,6 +249,15 @@ function Kitchen.place(player: Player)
 	end
 end
 
+-- A stand-in chef's body, so what it carries rides in its hands (nil: it has gone).
+function Kitchen.setBody(id: number, body: Model?)
+	bodies[id] = body :: Model
+	local loaded = current
+	if loaded and body then
+		loaded.view:reattach(id)
+	end
+end
+
 function Kitchen.level(): Types.LevelDef?
 	return if current then current.level else nil
 end
@@ -353,7 +365,7 @@ function Kitchen.load(level: Types.LevelDef)
 	local view = View.new(built, level, {
 		getCharacter = function(playerId)
 			local player = Players:GetPlayerByUserId(playerId)
-			return if player then player.Character else nil
+			return if player then player.Character else bodies[playerId]
 		end,
 		setPlayerState = function(playerId, held, using)
 			local player = Players:GetPlayerByUserId(playerId)
@@ -364,6 +376,9 @@ function Kitchen.load(level: Types.LevelDef)
 					player,
 					if held ~= "" then "carry" elseif using ~= 0 then "work" else "idle"
 				)
+			elseif bodies[playerId] then
+				local pose = if held ~= "" then "carry" elseif using ~= 0 then "work" else "idle"
+				Chefs.poseBody(bodies[playerId], pose :: any)
 			end
 		end,
 		fx = function(name, stationId, playerId)

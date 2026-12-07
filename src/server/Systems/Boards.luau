@@ -232,7 +232,15 @@ end
 -- numbers up to date.
 function Boards.tag(player: Player)
 	local character = player.Character
-	local head = character and character:FindFirstChild("Head")
+	if character then
+		local wins, stars = Data.totals(player)
+		Boards.tagBody(character, player.DisplayName, stars, wins)
+	end
+end
+
+-- The same for any body (a stand-in chef has one too).
+function Boards.tagBody(character: Model, title: string, stars: number, wins: number)
+	local head = character:FindFirstChild("Head")
 	if not head or not head:IsA("BasePart") then
 		return
 	end
@@ -256,11 +264,10 @@ function Boards.tag(player: Player)
 		made.Parent = head
 		tag = made
 	end
-	local wins, stars = Data.totals(player)
 	local name = tag:FindFirstChild("Name")
 	local stats = tag:FindFirstChild("Stats")
 	if name and name:IsA("TextLabel") then
-		name.Text = player.DisplayName
+		name.Text = title
 	end
 	if stats and stats:IsA("TextLabel") then
 		stats.Text = string.format("⭐ %s   🏆 %s", amount(stars), amount(wins))

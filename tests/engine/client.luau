@@ -281,6 +281,7 @@ local function snapshot(name, extras, sceneOf)
 		or name == "music"
 		or name == "waiting"
 		or name == "donate"
+		or name == "admin"
 	local core = table.find({
 		"hub",
 		"hub_queue",
@@ -1914,6 +1915,34 @@ do
 	Donate.close()
 	check("and it shuts", not Donate.isOpen() and not window.card.Visible)
 	table.insert(out.steps, "donate ok")
+end
+
+-- The admin menu: only where the server says there is one
+do
+	local Admin = require(Client.Controllers.Admin)
+	local menu = Admin.view()
+	check("no admin button in the public game", not menu.button.root.Visible)
+	Admin.setBots(3)
+	check("and asking does nothing there", #Admin.sent == 0, #Admin.sent)
+	workspace:SetAttribute("OrderUpAdmin", true)
+	check("the test experience shows the button", menu.button.root.Visible)
+	check("the card starts shut", not menu.card.Visible)
+	Admin.toggle()
+	check("and opens", menu.card.Visible)
+	Admin.setBots(3)
+	check(
+		"three bots are asked for",
+		Admin.sent[#Admin.sent] == 3 and menu.status.Text == "3 bots asked for."
+	)
+	snapshot("admin", nil, "hub")
+	Admin.hide(true)
+	check("F8 hides it all", not menu.button.root.Visible and not menu.card.Visible)
+	Admin.hide(false)
+	Admin.toggle()
+	Admin.setBots(0)
+	workspace:SetAttribute("OrderUpAdmin", nil)
+	check("gone again with the flag", not menu.button.root.Visible)
+	table.insert(out.steps, "admin ok")
 end
 
 -- Perks: the hat button, the tutorial offer, the window's pages and the group check

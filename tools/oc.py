@@ -22,8 +22,23 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UNIVERSE_ID = os.environ.get("ORDERUP_UNIVERSE_ID", "10781547546")
-PLACE_ID = os.environ.get("ORDERUP_PLACE_ID", "133822529285162")
+# Two experiences: "test" (where changes go first) and "live" (the public game). The test
+# one is the default, so nothing reaches players by accident: pass --target live, or set
+# ORDERUP_TARGET=live, to save, publish or run against the public game.
+TARGETS = {
+    "test": ("10782085193", "73301269232415"),
+    "live": ("10781547546", "133822529285162"),
+}
+TARGET = os.environ.get("ORDERUP_TARGET", "test")
+for _i, _arg in enumerate(sys.argv):
+    if _arg == "--target" and _i + 1 < len(sys.argv):
+        TARGET = sys.argv[_i + 1]
+        del sys.argv[_i : _i + 2]
+        break
+if TARGET not in TARGETS:
+    raise SystemExit(f"unknown target {TARGET!r}: use test or live")
+UNIVERSE_ID = os.environ.get("ORDERUP_UNIVERSE_ID", TARGETS[TARGET][0])
+PLACE_ID = os.environ.get("ORDERUP_PLACE_ID", TARGETS[TARGET][1])
 GROUP_ID = os.environ.get("ORDERUP_GROUP_ID", "1104976471")
 API = "https://apis.roblox.com"
 BUILD = ROOT / "build" / "OrderUp.rbxl"

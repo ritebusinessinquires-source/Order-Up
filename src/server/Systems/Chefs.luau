@@ -110,15 +110,13 @@ local function sparkle(hat: BasePart)
 	emitter.Parent = hat
 end
 
-local function dress(player: Player, character: Model)
+local function dressBody(character: Model, color: Color3, hatId: any, vip: boolean)
 	local head = character:FindFirstChild("Head")
 	local hrp = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not (head and head:IsA("BasePart") and hrp and hrp:IsA("BasePart") and humanoid) then
 		return
 	end
-	local color = Chefs.colorOf(player)
-
 	-- Real hats would poke through the toque; hair and everything else stays.
 	for _, child in character:GetChildren() do
 		if child:IsA("Accessory") and child.AccessoryType == Enum.AccessoryType.Hat then
@@ -137,10 +135,9 @@ local function dress(player: Player, character: Model)
 		crown *= headMesh.Scale.Y
 	end
 	local top = head.CFrame * CFrame.new(0, crown, 0)
-	local vip = player:GetAttribute("Vip") == true
 	-- The hat they have on (the `Hat` attribute follows their wallet: see Systems/Perks).
 	-- A VIP's plain toque is golden, and whatever a VIP wears sparkles.
-	local hat = Hats.build(outfit, top, player:GetAttribute("Hat"), vip)
+	local hat = Hats.build(outfit, top, hatId, vip)
 	if vip then
 		sparkle(hat[1])
 	end
@@ -171,6 +168,16 @@ local function dress(player: Player, character: Model)
 	weldTo(hrp, ring)
 
 	outfit.Parent = character
+end
+
+local function dress(player: Player, character: Model)
+	local vip = player:GetAttribute("Vip") == true
+	dressBody(character, Chefs.colorOf(player), player:GetAttribute("Hat"), vip)
+end
+
+-- The chef's hat, band and floor ring on a body that belongs to no player (a stand-in).
+function Chefs.dressBody(character: Model, color: Color3, hatId: string?)
+	dressBody(character, color, hatId, false)
 end
 
 local spawnChef: (player: Player) -> ()

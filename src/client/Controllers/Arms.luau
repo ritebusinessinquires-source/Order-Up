@@ -5,6 +5,7 @@
 -- joint's Transform just before Stepped fires, and Transform is not replicated, so every
 -- client clears it here, each frame, on the shoulders of every chef who is carrying.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -50,6 +51,12 @@ function Arms.start()
 			local character = player.Character
 			if character then
 				Arms.steady(character)
+			end
+		end
+		-- (stand-in chefs in the test experience)
+		for _, body in CollectionService:GetTagged("OrderUpBot") do
+			if body:IsA("Model") then
+				Arms.steady(body)
 			end
 		end
 	end)

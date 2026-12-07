@@ -24,6 +24,7 @@ local ORDER = {
 	"Gadgets",
 	"Hub",
 	"Boards",
+	"Bots",
 }
 
 local loaded: { { name: string, system: any } } = {}
