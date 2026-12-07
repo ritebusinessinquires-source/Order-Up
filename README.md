@@ -188,7 +188,8 @@ the picker shows a padlock and "? ? ?": no name, no twist, no picture, no flames
 The plaza uses Roblox's ordinary follow camera (turn and zoom as usual); kitchens keep
 the fixed, tilted view. In the plaza and the kitchen lobby two large buttons sit on the
 right-hand side: **Shop** (hats, daily and group rewards, how to play) and **Perks**
-(straight to the spinner and the equip slots).
+(straight to the spinner and the equip slots). On a phone in a kitchen they move to the left side, clear of
+the action buttons.
 
 ### Steady hands
 

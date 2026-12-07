@@ -651,7 +651,7 @@ function Perks.init()
 		local made = Sticker.button(corner, {
 			name = name,
 			size = UDim2.fromOffset(SIDE_WIDTH, SIDE_HEIGHT),
-			position = UDim2.new(1, -16, 0.5, y),
+			position = UDim2.new(1, -16, 0.34, y),
 			anchor = Vector2.new(1, 0.5),
 			color = color,
 			radius = 18,
@@ -703,6 +703,14 @@ function Perks.init()
 	local function showOpener()
 		opener.root.Visible = idle()
 		perkOpener.root.Visible = idle()
+		-- (in a kitchen a phone's action buttons own the right-hand side: over to the left)
+		local left = Input.device() == "touch" and State.phase() ~= "hub"
+		for _, side in { opener, perkOpener } do
+			local at = side.root.Position
+			side.root.AnchorPoint = Vector2.new(if left then 0 else 1, 0.5)
+			side.root.Position =
+				UDim2.new(if left then 0 else 1, if left then 16 else -16, at.Y.Scale, at.Y.Offset)
+		end
 		dot.Visible = Perks.hasNews()
 	end
 	Perks.NewsChanged:Connect(showOpener)
@@ -711,6 +719,7 @@ function Perks.init()
 			showOpener()
 		end
 	end)
+	Input.DeviceChanged:Connect(showOpener)
 	showOpener()
 
 	Local.onViewport(function(viewport)

@@ -228,7 +228,7 @@ function Menus.init()
 	State.Changed:Connect(function(name)
 		if name == "Phase" or name == "Results" then
 			refreshPhase()
-		elseif name == "LevelId" or name == "Packs" then
+		elseif name == "LevelId" or name == "Packs" or name == "Open" then
 			refreshLobby()
 		elseif name == "Party" or name == "Leader" then
 			refreshLobby()
