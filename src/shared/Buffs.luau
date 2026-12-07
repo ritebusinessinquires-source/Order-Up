@@ -141,7 +141,7 @@ Buffs.list = table.freeze({
 		kind = "coins",
 		amount = 1.1,
 		party = false,
-		text = "You take home 10% more coins from every round.",
+		text = "You earn 10% more coins from every round.",
 	}),
 	table.freeze({
 		id = "simmer",
@@ -151,7 +151,7 @@ Buffs.list = table.freeze({
 		kind = "burn",
 		amount = 1.15,
 		party = true,
-		text = "Party: cooked food takes 15% longer to burn.",
+		text = "Party: food takes 15% longer to burn.",
 	}),
 	table.freeze({
 		id = "regulars",
@@ -271,7 +271,7 @@ end
 Buffs.NOTICES = table.freeze({
 	perk_spin_poor = "Not enough coins for a spin",
 	perk_spin_wait = "Free spin used - come back tomorrow",
-	perk_spin_blocked = "Coin spins are not available for your account - the free daily spin still is",
+	perk_spin_blocked = "Coin spins aren't available for your account - the free spin is",
 	perk_spin_all = "You own every perk - nothing left to win",
 	perk_spin_failed = "That spin didn't save - nothing was charged",
 	perk_equip_on = "Perk equipped!",

@@ -1,9 +1,14 @@
 --!strict
--- Hats, the daily reward, the group reward and the tutorial, on the client: one window
--- (UI/PerksView) and the tutorial cards (UI/TutorialView). Nothing is granted here. This
--- controller asks (BuyHat, WearHat, ClaimDaily, VerifyGroup, TutorialDone), and shows
--- what the server publishes on the player (Hats, Hat, DailyDay, DailyStreak, Flags) and
--- answers through the `Notice` remote.
+-- Hats, gameplay perks, the daily reward, the group reward and the tutorial, on the
+-- client: one window (UI/PerksView, titled "Shop") and the tutorial cards
+-- (UI/TutorialView). Nothing is granted here. This controller asks (BuyHat, WearHat,
+-- ClaimDaily, VerifyGroup, TutorialDone, Spin, EquipPerk), and shows what the server
+-- publishes on the player (Hats, Hat, DailyDay, DailyStreak, Flags, PerksOwned, PerksOn,
+-- SpinDay, PaidSpins) and answers through the `Notice` and `Spun` remotes.
+--
+-- Gameplay perks (Shared/Buffs) are won on the spinner in the window's Perks tab -
+-- Perks.open("Perks") - and equipped there; Controllers/PerkBar shows the equipped ones
+-- during a round. Where a spin lands is the server's answer: the reel only plays it back.
 --
 -- For the HUD:  Perks.open(tab?) / Perks.toggle() / Perks.close(),  Perks.hasNews() for
 -- a badge (a daily reward is waiting, or the group reward has not been collected), and
@@ -17,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Buffs = require(Shared.Buffs)
 local Catalog = require(Shared.Perks)
 local Net = require(Shared.Net)
 local Palette = require(Shared.Palette)
@@ -26,6 +32,7 @@ local UI = Palette.ui
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
+local BuffsView = require(script.Parent.Parent.UI.BuffsView)
 local PerksView = require(script.Parent.Parent.UI.PerksView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local TutorialView = require(script.Parent.Parent.UI.TutorialView)
@@ -52,13 +59,15 @@ local GOOD: { [string]: boolean } = {
 	perk_daily = true,
 	perk_group_ok = true,
 	perk_tutorial = true,
+	perk_equip_on = true,
+	perk_equip_off = true,
 }
 
 local view: PerksView.View? = nil
 local cards: TutorialView.View? = nil
 local button: Sticker.Button? = nil
 
-local pending: string? = nil -- "hat:<id>" | "daily" | "group"
+local pending: string? = nil -- "hat:<id>" | "daily" | "group" | "spin" | "perk:<id>"
 local pendingToken = 0
 local groupStatus = ""
 local groupGood = false
@@ -142,6 +151,31 @@ function Perks.flags(): { [string]: boolean }
 	return out
 end
 
+-- Gameplay perks this player has won on the spinner: perk id -> true.
+function Perks.perksOwned(): { [string]: boolean }
+	local out: { [string]: boolean } = {}
+	local list = json("PerksOwned")
+	if typeof(list) == "table" then
+		for _, id in list :: { unknown } do
+			if typeof(id) == "string" then
+				out[id] = true
+			end
+		end
+	end
+	return out
+end
+
+-- The gameplay perks this player has equipped (at most Buffs.SLOTS, catalogue ids only).
+function Perks.equipped(): { string }
+	return Buffs.clean(json("PerksOn"))
+end
+
+-- Does the server let this player buy spins with coins? (Roblox's policy for their
+-- account decides; the server asks. Until it has answered, no.)
+function Perks.paidSpins(): boolean
+	return Local.attributes():GetAttribute("PaidSpins") == true
+end
+
 -- Has the server published this player's perks, from their stored wallet?
 local function ready(): boolean
 	return State.walletReady() and typeof(Local.attributes():GetAttribute("Flags")) == "string"
@@ -155,6 +189,13 @@ end
 -- Is today's daily reward still to be claimed?
 function Perks.dailyReady(): boolean
 	return ready() and number("DailyDay") < today()
+end
+
+-- Is today's free spin of the perk spinner still to be used?
+function Perks.freeSpinReady(): boolean
+	return ready()
+		and typeof(Local.attributes():GetAttribute("SpinDay")) == "number"
+		and number("SpinDay") < today()
 end
 
 -- Is there something to collect in the window? (For a badge on its button.)
@@ -178,6 +219,10 @@ local function refresh()
 			pending = pending,
 			groupStatus = groupStatus,
 			groupGood = groupGood,
+			perksOwned = Perks.perksOwned(),
+			perksOn = Perks.equipped(),
+			freeSpin = Perks.freeSpinReady(),
+			paidSpins = Perks.paidSpins(),
 		})
 	end
 	local now = Perks.hasNews()
@@ -211,7 +256,8 @@ function Perks.close()
 	end
 end
 
--- Opens the window, on `tab` ("Hats" | "Daily" | "Group" | "Help") if one is given.
+-- Opens the window, on `tab` ("Hats" | "Perks" | "Daily" | "Group" | "Help") if one is
+-- given.
 function Perks.open(tab: PerksView.Tab?)
 	local window = view
 	local deck = cards
@@ -240,6 +286,11 @@ end
 
 local function settle()
 	if pending then
+		-- a spin that was refused, or never answered: the reel goes back to rest
+		local window = view
+		if pending == "spin" and window then
+			BuffsView.stopSpin(window.buffs)
+		end
 		pending = nil
 		refresh()
 	end
@@ -280,6 +331,74 @@ local function claimDaily()
 	if Perks.dailyReady() then
 		ask("daily", "ClaimDaily")
 	end
+end
+
+-- Gameplay perks ---------------------------------------------------------------------------
+
+-- Asks for one spin: the free one of the day, or one paid for with coins. The server
+-- decides whether it happens and where it lands; the reel turns until it answers.
+local function spin(free: boolean)
+	local window = view
+	if not window or pending or window.buffs.spinning or not ready() then
+		return
+	end
+	if free then
+		if not Perks.freeSpinReady() then
+			return
+		end
+	elseif not Perks.paidSpins() or State.coins() < Buffs.SPIN_COST then
+		return
+	end
+	ask("spin", "Spin", free)
+	if pending == "spin" then
+		BuffsView.startSpin(window.buffs)
+		Audio.play("ui_toggle", 0.04)
+		refresh()
+	end
+end
+
+-- The server's answer to a spin: which perk, whether it was owned already (and the coins
+-- paid back for that), and whether it was the free spin.
+local function onSpun(buffId: unknown, duplicate: unknown, refund: unknown, _free: unknown)
+	local window = view
+	local buff = if typeof(buffId) == "string" then Buffs.get(buffId :: string) else nil
+	if not window or not buff then
+		settle()
+		return
+	end
+	local again = duplicate == true
+	local back = if typeof(refund) == "number" and refund == refund then math.floor(refund) else 0
+	local text = if again
+		then string.format("Already yours: +%d coins back", back)
+		else "New perk! Equip it on the right."
+	pendingToken += 1 -- (answered: the timeout no longer applies)
+	pending = "spin" -- (the buttons stay still until the reel has stopped)
+	BuffsView.land(window.buffs, buff, text, not again, Local.isTest(), function()
+		pending = nil
+		refresh()
+		Audio.play(if again then "coin" else "purchase", 0.03)
+		PerksView.showToast(
+			window,
+			if again
+				then string.format("%s again  +%d coins", buff.name, back)
+				else string.format("You won %s!", buff.name),
+			true
+		)
+	end)
+	refresh()
+end
+
+local function equipPerk(buffId: string, on: boolean)
+	local buff = Buffs.get(buffId)
+	if not buff or not Perks.perksOwned()[buffId] then
+		return
+	end
+	local equipped = Perks.equipped()
+	local isOn = table.find(equipped, buffId) ~= nil
+	if isOn == on or (on and #equipped >= Buffs.SLOTS) then
+		return
+	end
+	ask("perk:" .. buffId, "EquipPerk", buffId, on)
 end
 
 -- Asks the server to check the group. (The server asks Roblox itself: nothing this
@@ -456,7 +575,7 @@ local function onNotice(code: unknown, text: unknown, coins: unknown)
 	local name = code :: string
 	local message = if typeof(text) == "string" and text ~= ""
 		then string.sub(text :: string, 1, 80)
-		else Catalog.NOTICES[name] or ""
+		else Catalog.NOTICES[name] or Buffs.NOTICES[name] or ""
 	local good = GOOD[name] == true
 	local amount = if typeof(coins) == "number" and coins == coins then math.floor(coins) else 0
 	if string.sub(name, 1, 11) == "perk_group_" then
@@ -495,6 +614,8 @@ function Perks.init()
 		onJoinGroup = joinGroup,
 		onVerifyGroup = verifyGroup,
 		onTutorial = Perks.tutorial,
+		onSpin = spin,
+		onEquipPerk = equipPerk,
 	})
 	view = window
 	local deck = TutorialView.build(Local.screen("OrderUpTutorial", 14), {
@@ -562,7 +683,18 @@ function Perks.init()
 	end)
 
 	local attributes = Local.attributes()
-	for _, name in { "Hats", "Hat", "DailyDay", "DailyStreak", "Flags" } do
+	local published = {
+		"Hats",
+		"Hat",
+		"DailyDay",
+		"DailyStreak",
+		"Flags",
+		"PerksOwned",
+		"PerksOn",
+		"SpinDay",
+		"PaidSpins",
+	}
+	for _, name in published do
 		attributes:GetAttributeChangedSignal(name):Connect(function()
 			refresh()
 			maybeOffer()
@@ -587,6 +719,7 @@ function Perks.init()
 		end
 	end)
 	Net.on("Notice", onNotice)
+	Net.on("Spun", onSpun)
 end
 
 function Perks.start()
@@ -678,6 +811,9 @@ function Perks._debug()
 		claimDaily = claimDaily,
 		verifyGroup = verifyGroup,
 		joinGroup = joinGroup,
+		spin = spin,
+		onSpun = onSpun,
+		equipPerk = equipPerk,
 		nextStep = nextStep,
 		previousStep = previousStep,
 		closeTutorial = closeTutorial,

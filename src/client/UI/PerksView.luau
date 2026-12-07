@@ -1,7 +1,8 @@
 --!strict
--- The Perks window: four pages behind tabs. Hats (the hat shop: buy with coins, wear),
--- Daily (a seven-day run of coin rewards), Group (join the group, press Verify) and
--- How to play (reopens the tutorial). Pure UI: what is owned, what day it is and what
+-- The Shop window: five pages behind tabs. Hats (the hat shop: buy with coins, wear),
+-- Perks (the perk spinner and the perks to equip - drawn by UI/BuffsView), Daily (a
+-- seven-day run of coin rewards), Group (join the group, press Verify) and How to play
+-- (reopens the tutorial). Pure UI: what is owned, what day it is and what
 -- the server last said are handed in, and every press goes out through a callback.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared.Assets)
 local Palette = require(Shared.Palette)
 local Perks = require(Shared.Perks)
+local BuffsView = require(script.Parent.BuffsView)
 local Sticker = require(script.Parent.Sticker)
 
 local PerksView = {}
@@ -20,16 +22,18 @@ PerksView.WIDTH = 900
 PerksView.HEIGHT = 566
 
 local PAGE_WIDTH = 860
-local TABS = { "Hats", "Daily", "Group", "Help" }
+local TABS = { "Hats", "Perks", "Daily", "Group", "Help" }
 local TAB_TITLES: { [string]: string } = {
 	Hats = "Hats",
+	Perks = "Perks",
 	Daily = "Daily",
 	Group = "Group",
 	Help = "How to play",
 }
-local TAB_WIDTHS: { [string]: number } = { Hats = 92, Daily = 92, Group = 92, Help = 146 }
+local TAB_WIDTHS: { [string]: number } =
+	{ Hats = 84, Perks = 88, Daily = 84, Group = 88, Help = 136 }
 
-export type Tab = "Hats" | "Daily" | "Group" | "Help"
+export type Tab = "Hats" | "Perks" | "Daily" | "Group" | "Help"
 
 export type HatCard = { buy: Sticker.Button, root: Frame, face: Frame }
 export type DayTile = { root: Frame, face: Frame, state: TextLabel, check: ImageLabel }
@@ -45,6 +49,7 @@ export type View = {
 	dots: { [string]: Frame },
 	pages: { [string]: Frame },
 	hats: { [string]: HatCard },
+	buffs: BuffsView.View, -- the Perks page
 	days: { DayTile },
 	streak: TextLabel,
 	claim: Sticker.Button,
@@ -69,6 +74,8 @@ export type Callbacks = {
 	onJoinGroup: () -> (),
 	onVerifyGroup: () -> (),
 	onTutorial: () -> (),
+	onSpin: (free: boolean) -> (),
+	onEquipPerk: (buffId: string, on: boolean) -> (),
 }
 
 export type Model = {
@@ -84,6 +91,10 @@ export type Model = {
 	pending: string?, -- what is on its way to the server: "hat:<id>" | "daily" | "group"
 	groupStatus: string, -- the last thing said about the group ("" = nothing yet)
 	groupGood: boolean,
+	perksOwned: { [string]: boolean }, -- gameplay perk id -> won on the spinner
+	perksOn: { string }, -- gameplay perk ids equipped
+	freeSpin: boolean, -- today's free spin has not been used
+	paidSpins: boolean, -- the server lets this player buy spins with coins
 }
 
 -- 12500 -> "12,500"
@@ -479,8 +490,8 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 
 	Sticker.text(face, {
 		name = "Title",
-		text = "Perks",
-		size = UDim2.fromOffset(110, 44),
+		text = "Shop",
+		size = UDim2.fromOffset(92, 44),
 		position = UDim2.fromOffset(24, 12),
 		textSize = 32,
 		font = Sticker.TITLE,
@@ -491,7 +502,7 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	local view: View
 	local tabs: { [string]: Sticker.Button } = {}
 	local dots: { [string]: Frame } = {}
-	local x = 136
+	local x = 120
 	for _, name in TABS do
 		local width = TAB_WIDTHS[name]
 		local button = Sticker.button(face, {
@@ -572,6 +583,12 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	for index, hat in Perks.hats do
 		hats[hat.id] = hatCard(hatPage, hat, index, callbacks)
 	end
+
+	-- Perks --------------------------------------------------------------------------------
+	local buffPage =
+		page(face, "Perks", "Spin to win perks, then equip up to two. They work in every round.")
+	local buffs =
+		BuffsView.build(buffPage, { onSpin = callbacks.onSpin, onEquip = callbacks.onEquipPerk })
 
 	-- Daily --------------------------------------------------------------------------------
 	local dailyPage = page(
@@ -865,8 +882,15 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 		balance = balance,
 		tabs = tabs,
 		dots = dots,
-		pages = { Hats = hatPage, Daily = dailyPage, Group = groupPage, Help = helpPage },
+		pages = {
+			Hats = hatPage,
+			Perks = buffPage,
+			Daily = dailyPage,
+			Group = groupPage,
+			Help = helpPage,
+		},
 		hats = hats,
+		buffs = buffs,
 		days = days,
 		streak = streak,
 		claim = claim,
@@ -940,6 +964,19 @@ function PerksView.update(view: View, model: Model)
 			button.root:SetAttribute("Does", "buy")
 		end
 	end
+
+	-- Perks
+	BuffsView.update(view.buffs, {
+		ready = model.ready,
+		coins = model.coins,
+		owned = model.perksOwned,
+		equipped = model.perksOn,
+		freeReady = model.freeSpin,
+		untilTomorrow = model.untilTomorrow,
+		paidSpins = model.paidSpins,
+		pending = model.pending,
+	})
+	view.dots.Perks.Visible = model.ready and model.freeSpin
 
 	-- Daily
 	local ready, streak = PerksView.daily(model)

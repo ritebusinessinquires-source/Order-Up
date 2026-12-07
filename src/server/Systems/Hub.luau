@@ -29,6 +29,8 @@ export type Deps = {
 	friends: (userId: number, otherId: number) -> boolean, -- may yield
 	notify: (userId: number, code: string) -> (),
 	launch: (launch: QueueBook.Launch) -> boolean, -- may yield; true = the party is leaving
+	-- roots a queued chef to their table (at `spot`), or lets them walk again
+	hold: (userId: number, held: boolean, spot: Vector3?) -> (),
 }
 
 local LEAVE_SLACK = 0.9 -- studs past the pad edge before a chef counts as gone
@@ -42,6 +44,7 @@ local book: QueueBook.QueueBook? = nil
 local deps: Deps
 
 local told: { [number]: string } = {} -- last notice per chef, so each is said once
+local held: { [number]: boolean } = {} -- chefs rooted to a table
 local sentAway: { [number]: number } = {} -- pad a chef must step off before rejoining it
 local friendCache: { [string]: { value: boolean, at: number, life: number, a: number, b: number } } =
 	{}
@@ -236,6 +239,48 @@ local function padAt(plaza: PlazaBuilder.Built, pos: Vector3, slack: number): nu
 	return nil
 end
 
+-- A queued chef stays on their table until they press "Leave queue" (or the table
+-- leaves): each member is stood on their own spot of the plate and cannot walk.
+local function seat(pad: QueueBook.Pad)
+	local plaza = built
+	if not plaza then
+		return
+	end
+	for _, view in plaza.pads do
+		if view.id == pad.id then
+			local count = #pad.members
+			for index, member in pad.members do
+				local spot = view.position
+				if count > 1 then
+					local angle = (index - 1) / count * math.pi * 2
+					local reach = view.radius * 0.45
+					spot += Vector3.new(math.sin(angle) * reach, 0, math.cos(angle) * reach)
+				end
+				held[member] = true
+				deps.hold(member, true, spot)
+			end
+		end
+	end
+end
+
+-- Takes a chef out of their queue and lets them walk. They have to step off the table
+-- before it will take them again.
+local function release(userId: number, notice: string?)
+	local queues = book
+	local pad = queues and queues:padOf(userId)
+	if not queues or not pad or pad.state == "launching" then
+		return
+	end
+	queues:leave(userId)
+	sentAway[userId] = pad.id
+	held[userId] = nil
+	deps.hold(userId, false, nil)
+	publishPad(pad)
+	if notice then
+		deps.notify(userId, notice)
+	end
+end
+
 local function tryJoin(queues: QueueBook.QueueBook, userId: number, pad: QueueBook.Pad, t: number)
 	local leader = pad.members[1]
 	local isFriend = true
@@ -249,6 +294,7 @@ local function tryJoin(queues: QueueBook.QueueBook, userId: number, pad: QueueBo
 	local result = queues:join(pad.id, userId, t, isFriend)
 	if result == "ok" then
 		told[userId] = nil
+		seat(pad)
 		publishPad(pad)
 		deps.notify(userId, "queue_joined")
 	elseif result == "full" or result == "friends" or result == "busy" then
@@ -265,6 +311,14 @@ local function scan()
 	local t = now()
 	local positions = deps.positions()
 
+	-- whoever is no longer queued, however that came about, may walk again
+	for userId in table.clone(held) do
+		if not queues.byUser[userId] then
+			held[userId] = nil
+			deps.hold(userId, false, nil)
+		end
+	end
+
 	-- chefs who walked off their pad, or left the game
 	for userId, padId in table.clone(queues.byUser) do
 		local pad = queues.pads[padId]
@@ -274,9 +328,11 @@ local function scan()
 				queues:leave(userId)
 				publishPad(pad)
 			end
-		elseif not pos or padAt(plaza, pos, LEAVE_SLACK) ~= padId then
+		elseif not pos then
 			queues:leave(userId)
 			publishPad(pad)
+		elseif padAt(plaza, pos, LEAVE_SLACK) ~= padId then
+			seat(pad) -- knocked off somehow: back onto the plate (only the button leaves)
 		end
 	end
 
@@ -343,6 +399,8 @@ local function requestLock(userId: number, value: boolean)
 		end)
 		for _, member in removed do
 			sentAway[member] = pad.id
+			held[member] = nil
+			deps.hold(member, false, nil)
 			deps.notify(member, "queue_friends")
 		end
 		publishPad(pad)
@@ -433,7 +491,27 @@ function Hub.init()
 			end
 		end,
 		launch = teleportParty,
+		hold = function(userId, on, spot)
+			local player = Players:GetPlayerByUserId(userId)
+			local character = player and player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			if not character or not humanoid or not hrp or not hrp:IsA("BasePart") then
+				return
+			end
+			humanoid.WalkSpeed = if on then 0 else Config.WALK_SPEED
+			if on and spot then
+				local at = Vector3.new(spot.X, hrp.Position.Y, spot.Z)
+				if (hrp.Position - at).Magnitude > 1 then
+					character:PivotTo(CFrame.new(at) * hrp.CFrame.Rotation)
+				end
+			end
+		end,
 	}
+
+	Net.handle("QueueLeave", 2, 2, function(player)
+		release(player.UserId, "queue_left")
+	end)
 
 	Net.handle("QueueLock", 2, 3, function(player, value)
 		if typeof(value) == "boolean" then
@@ -531,6 +609,7 @@ function Hub._debug()
 		close = close,
 		requestLock = requestLock,
 		requestStart = requestStart,
+		release = release,
 	}
 end
 

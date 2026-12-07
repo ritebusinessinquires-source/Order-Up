@@ -64,6 +64,7 @@ local PAD_LEADER_HINTS: { [string]: { HudView.Hint } } = {
 	hub = {
 		{ key = "Y", text = "Start now" },
 		{ key = "X", text = "Friends only" },
+		{ key = "B", text = "Leave queue" },
 	},
 	lobby = {
 		{ key = "Y", text = "Start" },

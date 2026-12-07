@@ -21,6 +21,7 @@ local ORDER = {
 	"QuickChat",
 	"Waiting",
 	"Perks",
+	"PerkBar",
 }
 
 local Boot = {}

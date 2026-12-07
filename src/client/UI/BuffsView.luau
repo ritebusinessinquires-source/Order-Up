@@ -581,7 +581,7 @@ end
 -- The little card shown during a round ---------------------------------------------------
 
 BuffsView.ROW_HEIGHT = 50
-BuffsView.CARD_WIDTH = 330
+BuffsView.CARD_WIDTH = 380
 
 -- Fills `face` (the face of a card BuffsView.CARD_WIDTH wide) with one row per equipped
 -- perk - icon, name, what it does - under a title, replacing whatever rows were there.

@@ -39,7 +39,7 @@ export type View = {
 	status: TextLabel,
 	lock: Sticker.Button,
 	start: Sticker.Button,
-	hint: TextLabel,
+	leave: Sticker.Button,
 	lockChip: Frame,
 	toast: Frame,
 	toastText: TextLabel,
@@ -51,6 +51,7 @@ export type View = {
 export type Callbacks = {
 	onLock: () -> (),
 	onStart: () -> (),
+	onLeave: () -> (),
 }
 
 export type Member = { name: string, color: Color3, leader: boolean, me: boolean }
@@ -211,15 +212,18 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 	for index = 1, MAX_ROWS do
 		rows[index] = memberRow(list, index)
 	end
-	local hint = Sticker.text(face, {
-		name = "Hint",
-		text = "Walk off the table to leave the queue",
-		size = UDim2.fromOffset(280, 22),
-		position = UDim2.fromOffset(18, 166),
-		textSize = 14,
-		textColor = UI.inkSoft,
-		xAlign = Enum.TextXAlignment.Left,
-		z = 3,
+	-- a queued chef stays put on the table: this is the way off it
+	local leave = Sticker.button(face, {
+		name = "Leave",
+		size = UDim2.fromOffset(170, 34),
+		position = UDim2.fromOffset(18, 164),
+		color = UI.tomato,
+		text = "Leave queue",
+		textSize = 17,
+		textColor = UI.white,
+		radius = 11,
+		depth = 4,
+		onActivated = callbacks.onLeave,
 	})
 
 	local status = Sticker.text(face, {
@@ -298,7 +302,7 @@ function HubView.build(parent: Instance?, callbacks: Callbacks): View
 		status = status,
 		lock = lock,
 		start = start,
-		hint = hint,
+		leave = leave,
 		lockChip = lockChip,
 		toast = toast,
 		toastText = toastText,
@@ -365,6 +369,7 @@ function HubView.update(view: View, model: Model)
 	view.start.root.Visible = model.leading and group
 	view.start.setEnabled(open)
 	view.start.setText(if open then "Start now" else "Starting...")
+	view.leave.setEnabled(model.state ~= "launching")
 end
 
 -- Slides the queue panel in from below (and hides the welcome hint), or back out.

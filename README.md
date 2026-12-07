@@ -113,7 +113,8 @@ the clock says what the twist is doing right now and counts down to the next cha
 ### The plaza and queues
 
 The plaza has six tables: two Solo, two Duo and two Trio. Step onto one to join its
-queue, step off to leave it. The first chef onto a table is the **party leader** (if
+queue. A queued chef is stood on the table and stays there until they press **Leave
+queue** (B on a pad) or the table leaves. The first chef onto a table is the **party leader** (if
 they leave, the next chef in takes over). The leader can turn on **Friends only**, which
 keeps out - and moves on - anyone who is not their Roblox friend, and can press
 **Start now** to go with fewer chefs than the table seats. A full table counts down and

@@ -2380,4 +2380,422 @@ h.test("Next walks the kitchens in order and skips locked packs", function()
 	h.eq(Levels.after(Levels.get("zombie_ballroom"), { pack_zombie = true }).id, "diner", "wraps")
 end)
 
+print("gameplay perks")
+do
+	local Buffs = h.require(Shared.Buffs)
+	local Assets = h.require(Shared.Assets)
+
+	h.test("the perk catalogue: modest boosts, real icons, odds that add up", function()
+		local total = 0
+		for _, rarity in Buffs.rarities do
+			local odds = Buffs.ODDS[rarity]
+			h.truthy(odds and odds > 0 and odds == math.floor(odds), rarity .. " has whole odds")
+			h.truthy(#Buffs.ofRarity(rarity) > 0, rarity .. " has a perk to land on")
+			total += odds
+		end
+		h.eq(total, 100, "the odds add up to 100%")
+		h.truthy(#Buffs.list >= 8 and #Buffs.list <= 10, "eight to ten perks")
+		local ids, kinds = {}, {}
+		for _, buff in Buffs.list do
+			h.eq(ids[buff.id], nil, buff.id .. " is listed once")
+			ids[buff.id] = true
+			h.eq(kinds[buff.kind], nil, buff.id .. " boosts something no other perk does")
+			kinds[buff.kind] = true
+			h.truthy(Assets.icons[buff.icon], buff.id .. " has an icon on the sheet")
+			h.truthy(#buff.id <= 32 and #buff.name > 0 and #buff.text > 0, buff.id .. " reads")
+			h.truthy(Buffs.ODDS[buff.rarity], buff.id .. " has a rarity with odds")
+			if buff.kind == "time" then
+				h.truthy(buff.amount > 0 and buff.amount <= 15, buff.id .. " adds a few seconds")
+			else
+				h.truthy(buff.amount > 1 and buff.amount <= 1.2, buff.id .. " is 20% at most")
+			end
+			h.eq(
+				buff.party,
+				buff.kind == "burn" or buff.kind == "patience" or buff.kind == "time",
+				buff.id .. " says whether it is for the party"
+			)
+			h.eq(Buffs.get(buff.id), buff, "found by id")
+		end
+		h.eq(Buffs.get("no-such-perk"), nil, "an unknown id")
+		h.truthy(Buffs.SPIN_COST > 0, "a spin costs coins")
+		h.truthy(
+			Buffs.DUPLICATE_REFUND > 0 and Buffs.DUPLICATE_REFUND < Buffs.SPIN_COST,
+			"a duplicate pays part of it back"
+		)
+		for code, text in Buffs.NOTICES do
+			h.truthy(string.sub(code, 1, 5) == "perk_", code .. " is a perk notice")
+			h.truthy(#text > 0 and #text <= 80, code .. " fits the toast")
+		end
+	end)
+
+	h.test("a spin lands on each rarity exactly as often as the odds say", function()
+		local steps = 1000
+		local seen, each = {}, {}
+		for i = 0, steps - 1 do
+			local buff = Buffs.pick(i / steps, (i * 7 % steps) / steps)
+			seen[buff.rarity] = (seen[buff.rarity] or 0) + 1
+			each[buff.id] = (each[buff.id] or 0) + 1
+		end
+		for _, rarity in Buffs.rarities do
+			h.eq(seen[rarity], Buffs.ODDS[rarity] * steps / 100, rarity)
+		end
+		for _, buff in Buffs.list do
+			h.truthy((each[buff.id] or 0) > 0, buff.id .. " can be won")
+		end
+		-- inside a rarity every perk has the same share
+		local commons = Buffs.ofRarity("Common")
+		local counts = {}
+		for i = 0, 299 do
+			local buff = Buffs.pick(0, i / 300)
+			counts[buff.id] = (counts[buff.id] or 0) + 1
+		end
+		for _, buff in commons do
+			h.eq(counts[buff.id], 300 / #commons, buff.id .. " has an equal share")
+		end
+		-- the ends of the range, and rolls no generator should make
+		h.eq(Buffs.pick(0, 0).rarity, "Common", "the lowest roll")
+		h.eq(Buffs.pick(0.999999, 0.999999).rarity, "Legendary", "the highest")
+		h.eq(Buffs.pick(1, 1).rarity, "Legendary", "a roll of exactly one")
+		h.eq(Buffs.pick(-3, -3), Buffs.list[1], "a roll below nothing")
+		h.eq(Buffs.pick(0.5999, 0).rarity, "Common", "just inside common")
+		h.eq(Buffs.pick(0.6, 0).rarity, "Rare", "the first rare roll")
+		h.eq(Buffs.pick(0.88, 0).rarity, "Epic", "the first epic roll")
+		h.eq(Buffs.pick(0.98, 0).rarity, "Legendary", "the first legendary roll")
+	end)
+
+	h.test("equipped perks: two slots, own boosts apart, party boosts best-of", function()
+		h.eq(#Buffs.clean({ "sharp", "sharp", "nope", 4, "suds", "feet" }), 2, "two real ones")
+		h.eq(#Buffs.clean("sharp"), 0, "junk")
+		h.eq(#Buffs.clean(nil), 0, "nothing")
+		local mine = Buffs.mine({ "sharp", "pockets" })
+		h.eq(mine.chop, 1.12, "chopping")
+		h.eq(mine.coins, 1.1, "coins")
+		h.eq(mine.wash, 1, "washing is untouched")
+		h.eq(mine.walk, 1, "walking is untouched")
+		h.eq(mine.tip, 1, "tips are untouched")
+		h.eq(mine.douse, 1, "fires are untouched")
+		local none = Buffs.mine({})
+		h.eq(none.chop * none.wash * none.walk * none.douse * none.tip * none.coins, 1, "none")
+		-- a party perk does nothing for its owner alone, and a chef's own perk nothing
+		-- for the party
+		h.eq(Buffs.mine({ "simmer", "overtime" }).chop, 1, "party perks are not personal")
+		local alone = Buffs.party({ { "sharp", "suds" } })
+		h.eq(alone.burn, 1, "no burn perk")
+		h.eq(alone.patience, 1, "no patience perk")
+		h.eq(alone.time, 0, "no time perk")
+		-- three chefs with the same perk are no better off than one
+		local same = Buffs.party({ { "regulars" }, { "regulars" }, { "regulars", "overtime" } })
+		h.eq(same.patience, 1.08, "patience counts once")
+		h.eq(same.time, 10, "ten seconds")
+		h.eq(same.burn, 1, "nobody brought the burn perk")
+		local all = Buffs.party({ { "simmer", "regulars" }, { "overtime", "simmer" }, {} })
+		h.eq(all.burn, 1.15, "burn")
+		h.eq(all.patience, 1.08, "patience")
+		h.eq(all.time, 10, "time")
+		h.eq(Buffs.party({}).time, 0, "an empty kitchen")
+	end)
+
+	h.test("a paid spin charges once, adds the perk, and refunds part of a duplicate", function()
+		local wallet = Ledger.new()
+		h.eq(Ledger.spin(wallet, "sharp", nil), "poor", "no coins, no spin")
+		h.eq(#wallet.buffs, 0, "nothing won")
+		Ledger.earn(wallet, Buffs.SPIN_COST * 2 - 1)
+		local first = Ledger.spin(wallet, "sharp", nil)
+		h.eq(first[1], "sharp", "what it landed on")
+		h.eq(first[2], false, "new")
+		h.eq(first[3], 0, "no refund")
+		h.eq(wallet.coins, Buffs.SPIN_COST - 1, "charged")
+		h.truthy(Ledger.ownsBuff(wallet, "sharp"), "owned")
+		h.eq(Ledger.spin(wallet, "suds", nil), "poor", "one coin short")
+		h.eq(wallet.coins, Buffs.SPIN_COST - 1, "nothing was taken")
+		Ledger.earn(wallet, 1)
+		local again = Ledger.spin(wallet, "sharp", nil)
+		h.eq(again[2], true, "a duplicate")
+		h.eq(again[3], Buffs.DUPLICATE_REFUND, "pays the refund")
+		h.eq(wallet.coins, Buffs.DUPLICATE_REFUND, "the price less the refund")
+		h.eq(#wallet.buffs, 1, "still owned once")
+		h.eq(wallet.spinDay, 0, "a paid spin leaves the free one alone")
+		h.eq(Ledger.spin(wallet, "", nil), "full", "an id that is no id")
+	end)
+
+	h.test("the free spin is one a day and costs nothing", function()
+		local wallet = Ledger.new()
+		local day = 20000
+		h.truthy(Ledger.freeSpin(wallet, day), "a new chef has one")
+		local won = Ledger.spin(wallet, "feet", day)
+		h.eq(won[1], "feet", "landed")
+		h.eq(wallet.coins, 0, "free")
+		h.eq(wallet.spinDay, day, "the day is remembered")
+		h.eq(Ledger.freeSpin(wallet, day), false, "used")
+		h.eq(Ledger.spin(wallet, "suds", day), "wait", "not twice in a day")
+		h.eq(Ledger.spin(wallet, "suds", day - 1), "wait", "nor for a day gone by")
+		h.eq(#wallet.buffs, 1, "nothing more was won")
+		local dupe = Ledger.spin(wallet, "feet", day + 1)
+		h.eq(dupe[2], true, "tomorrow's lands on the same perk")
+		h.eq(wallet.coins, Buffs.DUPLICATE_REFUND, "and still pays the refund")
+		h.eq(Ledger.spin(wallet, "suds", 0 / 0), "wait", "a day that is not a number")
+		h.eq(Ledger.spin(wallet, "suds", 1.5), "wait", "a day that is not whole")
+		h.eq(Ledger.freeSpin(wallet, -1), false, "a day before time")
+	end)
+
+	h.test("a spin written twice, or by two servers, is paid for and won once", function()
+		local stored = Ledger.commit(nil, Buffs.SPIN_COST * 2, {}, "seed")
+		local function spin(id, buffId, day)
+			local op = {
+				apply = function(wallet)
+					return Ledger.spin(wallet, buffId, day)
+				end,
+			}
+			stored = Ledger.commit(stored, 0, { op }, id)
+			return op.result
+		end
+		local first = spin("a", "drill", nil)
+		h.eq(first[1], "drill", "the first write")
+		h.eq(first[2], false, "a new perk")
+		-- Roblox saved it but said it failed: the same write goes out again
+		local replay = spin("a", "drill", nil)
+		h.eq(replay[1], "drill", "the same answer comes back")
+		h.eq(replay[2], false, "still new, not a duplicate of itself")
+		h.eq(Ledger.read(stored).coins, Buffs.SPIN_COST, "charged once")
+		-- another server spins for the same chef and lands on the same perk
+		local other = spin("b", "drill", nil)
+		h.eq(other[2], true, "that one is a duplicate")
+		h.eq(Ledger.read(stored).coins, Buffs.DUPLICATE_REFUND, "charged, less the refund")
+		h.eq(#Ledger.read(stored).buffs, 1, "one perk")
+		-- two servers both use "today's" free spin
+		h.eq(spin("c", "sharp", 20000)[1], "sharp", "the first free spin")
+		h.eq(spin("d", "suds", 20000), "wait", "the second server is too late")
+		h.eq(spin("c", "sharp", 20000)[1], "sharp", "the first one sent again")
+		h.eq(#Ledger.read(stored).buffs, 2, "two perks in all")
+	end)
+
+	h.test("equipping: only owned perks, two slots, and off again", function()
+		local wallet = Ledger.new()
+		h.eq(Ledger.equipBuff(wallet, "sharp", true), "missing", "not owned")
+		for _, id in { "sharp", "suds", "feet" } do
+			Ledger.earn(wallet, Buffs.SPIN_COST)
+			Ledger.spin(wallet, id, nil)
+		end
+		h.eq(Ledger.equipBuff(wallet, "sharp", true), "ok", "the first slot")
+		h.eq(Ledger.equipBuff(wallet, "sharp", true), "same", "already on")
+		h.eq(Ledger.equipBuff(wallet, "suds", true), "ok", "the second slot")
+		h.eq(Ledger.equipBuff(wallet, "feet", true), "full", "there is no third")
+		h.eq(#wallet.equipped, Buffs.SLOTS, "two on")
+		h.eq(Ledger.equipBuff(wallet, "feet", false), "same", "it was not on")
+		h.eq(Ledger.equipBuff(wallet, "sharp", false), "ok", "one off")
+		h.eq(Ledger.equipBuff(wallet, "feet", true), "ok", "room now")
+		h.eq(table.concat(wallet.equipped, ","), "suds,feet", "what is on")
+		-- stored and read back
+		local back = Ledger.read(Ledger.write(wallet, nil))
+		h.eq(table.concat(back.equipped, ","), "suds,feet", "the loadout is stored")
+		h.eq(#back.buffs, 3, "and the perks")
+		-- taking the last one off empties the stored list too
+		Ledger.equipBuff(back, "suds", false)
+		Ledger.equipBuff(back, "feet", false)
+		local stored = Ledger.write(back, Ledger.write(wallet, nil))
+		h.eq(#stored.equipped, 0, "nothing equipped in storage")
+		h.eq(#Ledger.read(stored).equipped, 0, "nor when read back")
+	end)
+
+	h.test("old wallets have no perks, and bad perk fields are cleaned up", function()
+		local old =
+			Ledger.read({ version = 1, coins = 40, boosts = { time = 2 }, receipts = { "p" } })
+		h.eq(#old.buffs, 0, "no perks")
+		h.eq(#old.equipped, 0, "none equipped")
+		h.eq(old.spinDay, 0, "never spun")
+		local doc = Ledger.write(old, nil)
+		h.eq(doc.buffs, nil, "no perks field")
+		h.eq(doc.equipped, nil, "no loadout field")
+		h.eq(doc.spin_day, nil, "no spin field")
+
+		local messy = Ledger.read({
+			coins = 10,
+			buffs = { "sharp", "sharp", 7, "", "perk-from-the-future", string.rep("x", 40), "suds" },
+			equipped = { "feet", "sharp", "sharp", 3, "perk-from-the-future", "suds" },
+			spin_day = -4,
+		})
+		h.eq(#messy.buffs, 3, "perks: strings, once each")
+		h.truthy(Ledger.ownsBuff(messy, "perk-from-the-future"), "a newer build's perk is kept")
+		h.eq(
+			table.concat(messy.equipped, ","),
+			"sharp,perk-from-the-future",
+			"equipped: owned, once each, two at most"
+		)
+		h.eq(#Buffs.clean(messy.equipped), 1, "and only the known one does anything")
+		h.eq(messy.spinDay, 0, "a bad day")
+		h.eq(#Ledger.read({ buffs = "all", equipped = 4, spin_day = "x" }).buffs, 0, "junk")
+		-- a server that does not know the fields keeps them
+		local kept = Ledger.write(Ledger.read({ coins = 1 }), { coins = 1, future = { 1, 2 } })
+		h.eq(#kept.future, 2, "unknown fields survive a write")
+	end)
+
+	h.test("a chef's own perks speed up their chopping, washing and fire fighting", function()
+		-- chopping: the chef with the perk finishes sooner, the one without does not
+		local sim = newSim("diner")
+		sim:addPlayer(2)
+		local chopTime = Items.get("lettuce").chopTime
+		local boards = {}
+		for _, s in sim.stations do
+			if s.kind == "board" and s.reachable then
+				table.insert(boards, s)
+			end
+		end
+		local board = boards[1]
+		sim:setPlayerRates(1, { chop = 1.12 })
+		sim:grab(1, find(sim, "crate", "lettuce").id)
+		sim:grab(1, board.id)
+		sim:use(1, board.id)
+		local _, _, rate = sim:progressOf(board)
+		h.truthy(math.abs(rate - 1.12 / chopTime) < 1e-6, "the bar runs 12% faster")
+		run(sim, chopTime / 1.12 + 0.1)
+		h.eq(board.item.state, "chopped", "chopped in 1/1.12 of the time")
+		sim:grab(1, board.id)
+		sim:grab(1, find(sim, "trash").id)
+		-- (a chop perk does nothing for washing, and nothing for anybody else)
+		sim:grab(2, find(sim, "crate", "lettuce").id)
+		sim:grab(2, board.id)
+		sim:use(2, board.id)
+		local _, _, plain = sim:progressOf(board)
+		h.truthy(math.abs(plain - 1 / chopTime) < 1e-6, "the other chef chops as ever")
+		run(sim, chopTime / 1.12 + 0.1)
+		h.eq(board.item.state, "raw", "and is not done yet")
+		run(sim, chopTime)
+		h.eq(board.item.state, "chopped", "but gets there")
+
+		-- it stacks with the party boost and the pass, and comes off again
+		sim:setPrepSpeed(1.5)
+		sim:setPlayerSpeed(1, 1.25)
+		sim:grab(2, board.id)
+		sim:grab(2, find(sim, "trash").id)
+		sim:grab(1, find(sim, "crate", "lettuce").id)
+		sim:grab(1, board.id)
+		sim:use(1, board.id)
+		local _, _, stacked = sim:progressOf(board)
+		h.truthy(math.abs(stacked - 1.5 * 1.25 * 1.12 / chopTime) < 1e-6, "all three multiply")
+		sim:setPlayerRates(1, nil)
+		local _, _, off = sim:progressOf(board)
+		h.truthy(math.abs(off - 1.5 * 1.25 / chopTime) < 1e-6, "the perk came off")
+		sim:setPlayerRates(1, { chop = 99, wash = 0 / 0, douse = -1 })
+		local _, _, capped = sim:progressOf(board)
+		h.truthy(math.abs(capped - 1.5 * 1.25 * 4 / chopTime) < 1e-6, "silly values are capped")
+	end)
+
+	h.test("the wash perk speeds up the sink only", function()
+		local function washOne(rates)
+			local sim = newSim("market")
+			local sink = find(sim, "sink")
+			sink.dirty = 1
+			if rates then
+				sim:setPlayerRates(1, rates)
+			end
+			h.truthy(sim:use(1, sink.id), "scrub")
+			local _, _, rate = sim:progressOf(sink)
+			local t = 0
+			while sink.clean < 1 and t < 10 do
+				sim:step(0.01)
+				t += 0.01
+			end
+			return t, rate
+		end
+		local plain, plainRate = washOne(nil)
+		local quick, quickRate = washOne({ wash = 1.12 })
+		local other = washOne({ chop = 1.12, douse = 1.2 })
+		h.truthy(math.abs(plain - Config.WASH_TIME) < 0.03, "the normal time")
+		h.truthy(math.abs(quick - Config.WASH_TIME / 1.12) < 0.03, "12% faster")
+		h.truthy(math.abs(other - plain) < 0.011, "other perks do not wash")
+		h.truthy(math.abs(quickRate / plainRate - 1.12) < 1e-6, "and the bar knows")
+	end)
+
+	h.test("the fire perk puts fires out sooner, and the burn perk gives food longer", function()
+		local function douse(rates)
+			local sim = newSim("diner")
+			if rates then
+				sim:setPlayerRates(1, rates)
+			end
+			local grill = burnPatty(sim)
+			h.truthy(grill.burning, "alight")
+			sim:grab(1, toolCounter(sim).id)
+			h.truthy(sim:use(1, grill.id), "spray")
+			local _, _, rate = sim:progressOf(grill)
+			local t = 0
+			while grill.burning and t < 10 do
+				sim:step(0.01)
+				t += 0.01
+			end
+			return t, rate
+		end
+		local plain, plainRate = douse(nil)
+		local quick, quickRate = douse({ douse = 1.2 })
+		h.truthy(math.abs(plain - Config.DOUSE_TIME) < 0.03, "the normal time")
+		h.truthy(math.abs(quick - Config.DOUSE_TIME / 1.2) < 0.03, "20% faster")
+		h.truthy(math.abs(quickRate / plainRate - 1.2) < 1e-6, "and the bar knows")
+		h.truthy(math.abs(douse({ chop = 1.12 }) - plain) < 0.011, "a chop perk sprays as ever")
+
+		-- burning: cooking takes as long as ever, the time after that is stretched
+		local cook = Items.get("patty").cook
+		local function burnAfter(multiplier)
+			local sim = newSim("diner")
+			if multiplier then
+				sim:setBurnTime(multiplier)
+			end
+			local grill = find(sim, "grill")
+			sim:grab(1, find(sim, "crate", "patty").id)
+			sim:grab(1, grill.id)
+			local t, cookedAt = 0, nil
+			while grill.item.state ~= "burnt" and t < 120 do
+				sim:step(0.01)
+				t += 0.01
+				if not cookedAt and grill.item.state == "cooked" then
+					cookedAt = t
+					local mode, _, rate = sim:progressOf(grill)
+					h.eq(mode, "ready", "cooked and waiting")
+					h.truthy(
+						math.abs(rate - 1 / (multiplier or 1) / cook.burn) < 1e-6,
+						"the warning bar runs at the stretched pace"
+					)
+				end
+			end
+			return cookedAt, t - cookedAt
+		end
+		local cooked, burnt = burnAfter(nil)
+		local cookedSlow, burntSlow = burnAfter(1.15)
+		h.truthy(math.abs(cooked - cook.time) < 0.03, "cooks in the usual time")
+		h.truthy(math.abs(cookedSlow - cooked) < 0.011, "the perk does not slow cooking")
+		h.truthy(math.abs(burnt - cook.burn) < 0.03, "burns after the usual wait")
+		h.truthy(math.abs(burntSlow - cook.burn * 1.15) < 0.03, "15% longer with the perk")
+		-- silly values are capped, and a bad one is ignored
+		local sim = newSim("diner")
+		sim:setBurnTime(100)
+		h.eq(sim.burnTime, 4, "capped")
+		sim:setBurnTime(0 / 0)
+		h.eq(sim.burnTime, 4, "not a number: left alone")
+	end)
+
+	h.test("the tip perk raises the tip, never the price or the streak", function()
+		local level = Levels.get("diner")
+		local function serveFirst(bonus)
+			local book = OrderBook.new(level, 1, 42)
+			for _ = 1, 20 do
+				book:step(0.1)
+			end
+			local order = book.orders[1]
+			local speed = order.remaining / order.duration
+			return book:serve({ "patty", "bun" }, bonus), book, speed
+		end
+		local plain = serveFirst(nil)
+		local boosted, book, speed = serveFirst(1.15)
+		h.truthy(plain.ok and boosted.ok, "both served")
+		h.eq(boosted.tip, math.floor(30 * Config.TIP_FRACTION * speed * 1.15), "15% more tip")
+		h.truthy(boosted.tip > plain.tip, "a bigger tip")
+		h.truthy(boosted.tip <= math.ceil(plain.tip * 1.15) + 1, "but only by the perk")
+		h.eq(boosted.delta - boosted.tip, plain.delta - plain.tip, "the price is the same")
+		h.eq(boosted.multiplier, plain.multiplier, "the streak multiplier is the same")
+		h.eq(book.streak, 1, "and the streak counts as ever")
+		h.eq(serveFirst(1).tip, plain.tip, "a bonus of one is no bonus")
+		h.eq(serveFirst(0.2).tip, plain.tip, "a bonus cannot shrink a tip")
+		h.eq(serveFirst(0 / 0).tip, plain.tip, "nor break it")
+		h.eq(serveFirst(50).tip, math.floor(30 * Config.TIP_FRACTION * speed * 2), "capped")
+	end)
+end
+
 process.exit(h.finish())

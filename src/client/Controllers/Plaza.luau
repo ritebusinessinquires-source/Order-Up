@@ -34,6 +34,7 @@ local NOTICES: { [string]: string } = {
 	queue_full = "That table is full",
 	queue_friends = "That table is friends only",
 	queue_busy = "That table is just leaving",
+	queue_left = "You left the queue",
 	launch_failed = "Couldn't open a kitchen - step off and try again",
 	leave_failed = "Couldn't get back to the plaza - try again",
 	shop_poor = "Not enough coins for that",
@@ -336,6 +337,13 @@ local function startNow()
 	end
 end
 
+local function leaveQueue()
+	local queue = mine
+	if queue and queue.state ~= "launching" then
+		Net.fire("QueueLeave")
+	end
+end
+
 local function onNotice(code: unknown)
 	local hub = view
 	if not hub or typeof(code) ~= "string" then
@@ -365,7 +373,8 @@ function Plaza.init()
 	signFolder = Local.worldGui()
 
 	local gui = Local.screen("OrderUpHub", 8)
-	local hub = HubView.build(gui, { onLock = toggleLock, onStart = startNow })
+	local hub =
+		HubView.build(gui, { onLock = toggleLock, onStart = startNow, onLeave = leaveQueue })
 	view = hub
 	Local.onViewport(function(viewport)
 		local fit = Sticker.fit(viewport)
@@ -406,6 +415,22 @@ function Plaza.start()
 	if RunService:IsClient() then
 		bindPad("OrderUpPadQueueStart", Enum.KeyCode.ButtonY, startNow)
 		bindPad("OrderUpPadQueueLock", Enum.KeyCode.ButtonX, toggleLock)
+		-- anyone queued can leave, not only the leader
+		ContextActionService:BindActionAtPriority(
+			"OrderUpPadQueueLeave",
+			function(_, state: Enum.UserInputState)
+				if State.phase() ~= "hub" or not mine then
+					return Enum.ContextActionResult.Pass
+				end
+				if state == Enum.UserInputState.Begin then
+					leaveQueue()
+				end
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 1,
+			Enum.KeyCode.ButtonB
+		)
 	end
 
 	-- countdowns tick without the server having to say so

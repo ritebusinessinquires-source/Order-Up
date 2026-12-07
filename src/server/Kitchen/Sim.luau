@@ -320,9 +320,7 @@ end
 function Sim.progressOf(self: Sim, station: Station): (Mode, number, number)
 	local item = station.item
 	if station.burning then
-		local rate = if station.user
-			then douseRate(self, station.user) / Config.DOUSE_TIME
-			else 0
+		local rate = if station.user then douseRate(self, station.user) / Config.DOUSE_TIME else 0
 		return "fire", station.douse / Config.DOUSE_TIME, rate
 	end
 	if station.kind == "sink" then

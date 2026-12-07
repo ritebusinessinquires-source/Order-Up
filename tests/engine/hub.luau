@@ -146,6 +146,14 @@ end
 deps.notify = function(userId, code)
 	table.insert(notices, userId .. ":" .. code)
 end
+-- a held chef is stood on their spot of the table; a released one may walk again
+local holds = {}
+deps.hold = function(userId, held, spot)
+	holds[userId] = held
+	if held and spot then
+		positions[userId] = spot + Vector3.new(0, 3, 0)
+	end
+end
 local realLaunch = deps.launch
 deps.launch = function(launch)
 	table.insert(launches, launch)
@@ -204,12 +212,25 @@ check("second chef joins behind the leader", members(trio) == "101,102", members
 stand(A, trio, Vector3.new(trio.radius + 0.5, 0, 0)) -- on the rim: still in
 scan()
 check("the rim still counts", members(trio) == "101,102", members(trio))
+check("a queued chef is held on the table", holds[A] == true and holds[B] == true)
 stand(A, trio, Vector3.new(trio.radius + 3, 0, 0))
 scan()
-check("walking off leaves; the next chef leads", members(trio) == "102", members(trio))
+check("walking off does not leave the queue", members(trio) == "101,102", members(trio))
+check(
+	"they are put back on the plate",
+	(positions[A] - trio.position).Magnitude < trio.radius + 3.5,
+	tostring(positions[A])
+)
+hub.release(A, "queue_left")
+check("Leave queue leaves; the next chef leads", members(trio) == "102", members(trio))
+check("and lets them walk", holds[A] == false and noticed("101:queue_left") == 1)
+scan(2)
+check("still standing there, they are not taken straight back", members(trio) == "102")
+stand(A, trio, Vector3.new(trio.radius + 6, 0, 0))
+scan()
 stand(A, trio)
 scan()
-check("back in, now second", members(trio) == "102,101", members(trio))
+check("step off and on again: back in, now second", members(trio) == "102,101", members(trio))
 
 -- the leader's lock
 friends["102:104"] = true
@@ -248,10 +269,10 @@ positions[105] = solo.position + Vector3.new(1, 3, 0)
 scan(2)
 check("and no more", members(solo) == "101" and noticed("105:queue_full") == 1, members(solo))
 positions[105] = nil
-stand(A, solo, Vector3.new(30, 0, 30))
+hub.release(A, "queue_left")
 scan()
 check(
-	"stepping off a solo queue cancels it",
+	"leaving a solo queue cancels it",
 	members(solo) == "" and solo.model:GetAttribute("State") == "open"
 )
 
@@ -289,11 +310,17 @@ check("a failed launch is reported", noticed("101:launch_failed") == 1, table.co
 check("and frees the pad", duo.model:GetAttribute("State") == "open" and members(duo) == "")
 scan(2)
 check("without bouncing the chef straight back in", members(duo) == "", members(duo))
+check("the stranded chef can walk", holds[A] == false)
 stand(A, duo, Vector3.new(30, 0, 30))
 scan()
 stand(A, duo)
 scan()
 check("stepping off and on queues again", members(duo) == "101", members(duo))
+check(
+	"a failed launch let the chef walk again, and queueing holds them once more",
+	holds[A] == true
+)
+hub.release(A, "queue_left")
 stand(A, duo, Vector3.new(30, 0, 30))
 scan()
 
