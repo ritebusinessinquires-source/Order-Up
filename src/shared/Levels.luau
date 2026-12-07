@@ -917,9 +917,34 @@ end
 
 -- May a party play this kitchen? `packs` is the set of packs it holds between its chefs:
 -- one owner is enough for everybody.
-function Levels.unlocked(level: LevelDef, packs: { [string]: boolean }): boolean
+function Levels.unlocked(
+	level: LevelDef,
+	packs: { [string]: boolean },
+	done: { [string]: boolean }?
+): boolean
 	local pack = Levels.packOf(level)
-	return pack == nil or packs[pack] == true
+	if pack ~= nil and packs[pack] ~= true then
+		return false
+	end
+	return done == nil or Levels.opened(level, done)
+end
+
+-- The kitchen that has to be finished before this one opens: the one before it in the
+-- list. The very first kitchen has none, and neither has the first of a DLC pack (owning
+-- the pack opens that).
+function Levels.previous(level: LevelDef): LevelDef?
+	local before = LIST[level.index - 1]
+	if not before or Levels.packOf(before) ~= Levels.packOf(level) then
+		return nil
+	end
+	return before
+end
+
+-- Has this kitchen been earned? `done` holds the kitchens finished with a star or more.
+-- A kitchen that has itself been finished stays open whatever came before it.
+function Levels.opened(level: LevelDef, done: { [string]: boolean }): boolean
+	local before = Levels.previous(level)
+	return before == nil or done[before.id] == true or done[level.id] == true
 end
 
 -- Where a party is put when the kitchen it had picked is no longer open to it.
@@ -931,11 +956,15 @@ local DIFFICULTY_NAMES = { "Easy", "Medium", "Hard" }
 
 -- The kitchen that follows `level` for a party holding `packs`: the next one in order
 -- that they can play, round to the first again after the last.
-function Levels.after(level: LevelDef, packs: { [string]: boolean }): LevelDef
+function Levels.after(
+	level: LevelDef,
+	packs: { [string]: boolean },
+	done: { [string]: boolean }?
+): LevelDef
 	local count = #LIST
 	for step = 1, count do
 		local candidate = LIST[(level.index - 1 + step) % count + 1]
-		if Levels.unlocked(candidate, packs) then
+		if Levels.unlocked(candidate, packs, done) then
 			return candidate
 		end
 	end

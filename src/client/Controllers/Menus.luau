@@ -82,6 +82,10 @@ local function pick(levelId: string)
 	if not level then
 		return
 	end
+	local open = State.open()
+	if open and not open[levelId] then
+		return -- not earned yet: the kitchen before it has to be finished first (padlock)
+	end
 	if not Levels.unlocked(level, State.packs()) then
 		-- a pack's kitchen, and nobody here owns the pack: offer it instead of asking
 		local pack = Levels.packOf(level)
@@ -141,6 +145,7 @@ local function refreshLobby()
 		boosts = State.boosts(),
 		armed = State.armed(),
 		packs = State.packs(),
+		open = State.open(),
 	})
 end
 
@@ -267,9 +272,10 @@ local function stepPick(step: number)
 	end
 	-- (kitchens of packs nobody here owns are stepped over)
 	local packs = State.packs()
+	local open = State.open()
 	local list: { typeof(Levels.list[1]) } = {}
 	for _, level in Levels.list do
-		if Levels.unlocked(level, packs) then
+		if Levels.unlocked(level, packs) and (not open or open[level.id]) then
 			table.insert(list, level)
 		end
 	end

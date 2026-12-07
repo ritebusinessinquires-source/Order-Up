@@ -57,6 +57,7 @@ local serial = 0
 local perks: { burn: number, patience: number, time: number } = { burn = 1, patience = 1, time = 0 }
 -- Test sessions only: the DLC packs the party is taken to hold, whoever is here.
 local packsOverride: { [string]: boolean }? = nil
+local doneOverride: ({ [string]: boolean } | boolean)? = nil -- false: no kitchen is locked
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -123,6 +124,26 @@ local function partyPacks(): { [string]: boolean }
 	return held
 end
 
+-- The kitchens somebody in the party has finished with a star or more: each opens the
+-- kitchen after it. Nil while the rule is switched off (tests of other things).
+local function partyDone(): { [string]: boolean }?
+	if doneOverride == false then
+		return nil
+	elseif doneOverride then
+		return doneOverride
+	end
+	local done: { [string]: boolean } = {}
+	for _, player in Chefs.list() do
+		for _, entry in Levels.list do
+			local best = Data.best(player, entry.id)
+			if best and best.stars >= 1 then
+				done[entry.id] = true
+			end
+		end
+	end
+	return done
+end
+
 local function publishPacks()
 	local held = partyPacks()
 	local list: { string } = {}
@@ -132,6 +153,15 @@ local function publishPacks()
 		end
 	end
 	stateFolder:SetAttribute("Packs", HttpService:JSONEncode(list))
+	-- and the kitchens the party may pick: the ones it has earned
+	local done = partyDone()
+	local open: { string } = {}
+	for _, entry in Levels.list do
+		if not done or Levels.opened(entry, done) then
+			table.insert(open, entry.id)
+		end
+	end
+	stateFolder:SetAttribute("Open", HttpService:JSONEncode(open))
 end
 
 local function publish()
@@ -178,7 +208,7 @@ end
 
 local function toLobby()
 	-- a pack's kitchen is only open while somebody here owns the pack
-	if not Levels.unlocked(level, partyPacks()) then
+	if not Levels.unlocked(level, partyPacks(), partyDone()) then
 		level = Levels.fallback()
 	end
 	setPhase("lobby")
@@ -202,7 +232,7 @@ end
 -- one its picked kitchen needs (its owner left before the round began). A round that is
 -- already counting down or being played carries on.
 local function packsChanged()
-	if phase == "lobby" and not Levels.unlocked(level, partyPacks()) then
+	if phase == "lobby" and not Levels.unlocked(level, partyPacks(), partyDone()) then
 		toLobby()
 	elseif stateFolder then
 		publishPacks()
@@ -485,8 +515,8 @@ function Round.init()
 		if not choice or choice.id == level.id or os.clock() - lastPick < PICK_GAP then
 			return
 		end
-		if not Levels.unlocked(choice, partyPacks()) then
-			return -- a DLC kitchen, and nobody in the party owns its pack
+		if not Levels.unlocked(choice, partyPacks(), partyDone()) then
+			return -- a pack nobody here owns, or a kitchen the party has not earned yet
 		end
 		lastPick = os.clock()
 		pickLevel(choice)
@@ -497,7 +527,7 @@ function Round.init()
 		if phase ~= "lobby" or not Party.isLeader(player) then
 			return
 		end
-		if Levels.unlocked(level, partyPacks()) then
+		if Levels.unlocked(level, partyPacks(), partyDone()) then
 			beginRound(level)
 		else
 			toLobby() -- (falls back to a kitchen the party does have)
@@ -514,8 +544,12 @@ function Round.init()
 		end
 		if action == "next" then
 			-- on to the next kitchen the party can play
-			beginRound(Levels.after(level, partyPacks()))
-		elseif action == "retry" and Levels.unlocked(level, partyPacks()) then
+			local onward = Levels.after(level, partyPacks())
+			if not Levels.unlocked(onward, partyPacks(), partyDone()) then
+				onward = level -- the next kitchen is not earned yet: this one again
+			end
+			beginRound(onward)
+		elseif action == "retry" and Levels.unlocked(level, partyPacks(), partyDone()) then
 			beginRound(level)
 		elseif action == "retry" or action == "lobby" then
 			-- (the pack's owner left during the round: back to the kitchens instead)
@@ -528,6 +562,7 @@ function Round.init()
 	-- ...and with it, perhaps, the packs the party holds between its chefs.
 	Party.Changed:Connect(packsChanged)
 	Shop.PassesChanged:Connect(packsChanged)
+	Data.Changed:Connect(packsChanged) -- a kitchen finished, or a chef's progress read
 	Chefs.Left:Connect(function()
 		packsChanged()
 	end)
@@ -594,6 +629,22 @@ function Round._debug()
 			packsChanged()
 		end,
 		packs = partyPacks,
+		-- Stands in for saved progress: the kitchens the party has finished. `false`
+		-- switches the rule off, nil goes back to what the chefs have really done.
+		setDone = function(ids: ({ string } | boolean)?)
+			if typeof(ids) == "table" then
+				local done: { [string]: boolean } = {}
+				for _, id in ids do
+					done[id] = true
+				end
+				doneOverride = done
+			elseif ids == false then
+				doneOverride = false
+			else
+				doneOverride = nil
+			end
+			packsChanged()
+		end,
 	}
 end
 

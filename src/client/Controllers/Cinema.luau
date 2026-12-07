@@ -44,13 +44,6 @@ local SPRINKLE_COLORS = {
 }
 
 -- What the plated dish looks like from across the pass, by family.
-local DISH_COLORS: { [string]: Color3 } = {
-	burger = Color3.fromRGB(214, 142, 70),
-	salad = Color3.fromRGB(120, 200, 96),
-	bowl = Color3.fromRGB(250, 214, 140),
-	taco = Color3.fromRGB(246, 196, 84),
-}
-
 export type Shot = {
 	card: Frame,
 	viewport: ViewportFrame,
@@ -177,15 +170,6 @@ local function raise(shoulder: Shoulder, degrees: number)
 	target[shoulder.property] = shoulder.rest * turn
 end
 
-local function dishColor(recipeId: string): Color3
-	for family, color in DISH_COLORS do
-		if string.sub(recipeId, 1, #family) == family then
-			return color
-		end
-	end
-	return DISH_COLORS.burger
-end
-
 type Stage = {
 	chef: Model?,
 	arm: BasePart?,
@@ -199,7 +183,7 @@ type Stage = {
 
 -- Sets the scene inside the picture: the chef behind a strip of pass, a plated dish in
 -- front of their right hand, the camera looking them in the face.
-local function setStage(viewport: ViewportFrame, character: Model?, recipe: Types.RecipeDef): Stage
+local function setStage(viewport: ViewportFrame, character: Model?): Stage
 	local world = Instance.new("WorldModel")
 	world.Parent = viewport
 
@@ -233,13 +217,7 @@ local function setStage(viewport: ViewportFrame, character: Model?, recipe: Type
 		UI.white
 	)
 	dish.Shape = Enum.PartType.Cylinder
-	local food = part(
-		world,
-		Vector3.new(1, 1, 1),
-		CFrame.new(plate + Vector3.new(0, 0.3, 0)),
-		dishColor(recipe.id)
-	)
-	food.Shape = Enum.PartType.Ball
+	-- (what is on the plate is the dish's own picture, laid over the stage: see play)
 
 	local sprinkles: { Part } = {}
 	for index = 1, SPRINKLES do
@@ -286,11 +264,19 @@ local function backdrop(face: Frame, duration: number): CanvasGroup
 	stage.ZIndex = 3
 	Sticker.corner(stage, 13)
 	Sticker.stroke(stage, 2)
+	stage.Parent = face
+	-- (the wash of colour is a frame of its own: a gradient on the CanvasGroup itself
+	-- would tint everything drawn inside it, the chef included)
+	local wash = Sticker.frame(stage, {
+		name = "Wash",
+		size = UDim2.fromScale(1, 1),
+		color = UI.white,
+		z = 2,
+	})
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new(UI.sun, UI.tomato)
-	gradient.Parent = stage
-	stage.Parent = face
+	gradient.Color = ColorSequence.new(UI.sky, UI.mint)
+	gradient.Parent = wash
 
 	local rays = Sticker.frame(stage, {
 		name = "Rays",
@@ -420,7 +406,22 @@ function Cinema.play(character: Model?, chefName: string, recipe: Types.RecipeDe
 	viewport.LightDirection = Vector3.new(0.4, -1, 0.9)
 	viewport.ZIndex = 4
 	viewport.Parent = stageFrame
-	local stage = setStage(viewport, character, recipe)
+	local stage = setStage(viewport, character)
+
+	-- the dish itself, on the plate: its own picture, so it always matches the ticket
+	local plated = Sticker.icon(face, recipe.icon, {
+		name = "Plated",
+		size = UDim2.fromOffset(74, 74),
+		position = UDim2.fromOffset(WIDTH * 0.3, STAGE * 0.8),
+		anchor = Vector2.new(0.5, 0.5),
+		z = 8,
+	})
+	plated.Rotation = -6
+	task.delay(0.2, function()
+		if plated.Parent then
+			Sticker.pop(plated, 1.35)
+		end
+	end)
 
 	-- a camera flash as the card lands
 	local flash = Sticker.frame(stageFrame, {

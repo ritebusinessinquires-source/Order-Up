@@ -64,6 +64,7 @@ for _, name in ORDER do
 end
 systems.Wallet._debug().useMemory() -- nothing here touches a real wallet
 systems.Round._debug().setAllowEmpty(true)
+systems.Round._debug().setDone(false) -- every kitchen open, until the test of the locks
 for _, name in ORDER do
 	if systems[name].start then
 		task.spawn(systems[name].start)
@@ -1583,6 +1584,54 @@ do
 			State.level().id
 		)
 		check("and the padlock is back", tab.lock.Visible and card.lock.Visible)
+	end
+
+	-- kitchens open one at a time: one that is not earned says nothing about itself
+	do
+		local second, third = Levels.list[2], Levels.list[3]
+		Round._debug().setDone({})
+		task.wait(0.4)
+		local row = lobbyView.cards[second.id]
+		check(
+			"an unearned kitchen hides its name behind a padlock",
+			row.name.Text ~= second.name and row.lock.Visible,
+			row.name.Text
+		)
+		check("and its picture", row.thumb.Image == "")
+		local told = 0
+		for id, other in lobbyView.cards do
+			local def = Levels.get(id)
+			local hidden = other.button.root:GetAttribute("Secret") == true
+			if
+				hidden and (other.name.Text == def.name or (other.twist and other.twist.Visible))
+			then
+				told += 1
+			end
+		end
+		check("no locked row names its kitchen or its twist", told == 0, told)
+		check(
+			"the first kitchen is open",
+			lobbyView.cards.diner.name.Text == Levels.get("diner").name
+				and not lobbyView.cards.diner.lock.Visible
+		)
+		local before = #Net.sent
+		Menus._debug().pick(second.id)
+		check("a locked kitchen cannot be picked", #Net.sent == before, #Net.sent - before)
+		snapshot("locked")
+		Round._debug().setDone({ "diner" })
+		task.wait(0.4)
+		check(
+			"finishing the first opens the second",
+			row.name.Text == second.name and not row.lock.Visible and row.thumb.Image ~= "",
+			row.name.Text
+		)
+		check("and no further", lobbyView.cards[third.id].name.Text ~= third.name)
+		Round._debug().setDone(false)
+		task.wait(0.4)
+		check(
+			"the rule off: everything is named again",
+			lobbyView.cards[third.id].name.Text == third.name
+		)
 	end
 
 	-- a rocking deck: status, camera roll, and a push on the chef

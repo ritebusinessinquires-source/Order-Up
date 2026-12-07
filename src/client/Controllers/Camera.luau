@@ -1,9 +1,11 @@
 --!strict
 -- Fixed, tilted "diorama" camera. It frames the whole kitchen inside the part of the
 -- screen the HUD leaves free, for any screen shape, and glides when the framing changes
--- (new kitchen, lobby panel opening, window resized). The plaza is framed the same way.
+-- (new kitchen, lobby panel opening, window resized). The plaza is not: there the camera is
+-- Roblox's own, following the chef.
 
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Local = require(script.Parent.Parent.Local)
@@ -24,6 +26,7 @@ local MARGIN_LOBBY = { 0.03, 0.05, 0.03, 0.45 }
 
 -- The plaza is framed whole, like a kitchen, with room at the back for the booths' signs.
 local MARGIN_PLAZA = { 0.02, 0.13, 0.02, 0.07 }
+local PLAZA_ZOOM = NumberRange.new(8, 42) -- how near and far the plaza's own camera goes
 local PLAZA_BACK = 9 -- studs behind the court that must stay in view
 
 local goal: CFrame? = nil
@@ -167,6 +170,27 @@ function Camera.start()
 			return
 		end
 		local camera = Local.camera()
+		if State.phase() == "hub" then
+			-- The plaza is walked like any Roblox place: the ordinary camera, behind the
+			-- chef, turned and zoomed by the player. (The framed view above is still worked
+			-- out - pictures of the plaza and the tests use it.)
+			local player = Players.LocalPlayer
+			local character = player and player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if camera.CameraType ~= Enum.CameraType.Custom then
+				camera.CameraType = Enum.CameraType.Custom
+				camera.FieldOfView = 70
+				if player then
+					player.CameraMinZoomDistance = PLAZA_ZOOM.Min
+					player.CameraMaxZoomDistance = PLAZA_ZOOM.Max
+				end
+			end
+			if humanoid and camera.CameraSubject ~= humanoid then
+				camera.CameraSubject = humanoid
+			end
+			current = nil -- a kitchen's view starts fresh, without a sweep in from here
+			return
+		end
 		local now = current
 		if not now then
 			now = wanted

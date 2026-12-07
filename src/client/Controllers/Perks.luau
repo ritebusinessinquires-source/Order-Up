@@ -77,11 +77,18 @@ local news = false
 local offered = false -- the tutorial offer has been shown this session
 local offerQueued = false
 local step = 1
+local perkButton: Sticker.Button? = nil
+local SIDE_WIDTH, SIDE_HEIGHT = 168, 68
 local reported = false -- this session has already told the server about the tutorial
 
--- The corner button that opens the window (nil until init).
+-- The side button that opens the shop window (nil until init).
 function Perks.button(): Sticker.Button?
 	return button
+end
+
+-- And the one beside it that opens the window on its Perks page.
+function Perks.perkButton(): Sticker.Button?
+	return perkButton
 end
 
 function Perks.view(): PerksView.View?
@@ -629,25 +636,57 @@ function Perks.init()
 	})
 	cards = deck
 
-	-- The way in: a hat button beside the wallet chip, with a dot when something waits.
+	-- The ways in: two big buttons down the right-hand side, one for the shop (hats, daily
+	-- and group rewards, how to play) and one of its own for perks. The shop's carries a
+	-- dot when something waits.
 	local corner, cornerScale = Sticker.screen(Local.screen("OrderUpPerksButton", 6), "Perks")
-	local opener = Sticker.button(corner, {
-		name = "Open",
-		size = UDim2.fromOffset(50, 50),
-		position = UDim2.new(1, -16 - 58 - 146 - 8, 0, 16),
-		anchor = Vector2.new(1, 0),
-		color = UI.paper,
-		radius = 14,
-		depth = 5,
-		onActivated = Perks.toggle,
-	})
-	Sticker.icon(opener.face, "chef_hat", {
-		name = "Icon",
-		size = UDim2.fromOffset(34, 34),
-		position = UDim2.fromScale(0.5, 0.5),
-		anchor = Vector2.new(0.5, 0.5),
-		z = 3,
-	})
+	local function sideButton(
+		name: string,
+		y: number,
+		color: Color3,
+		icon: string,
+		label: string,
+		tab: PerksView.Tab
+	): Sticker.Button
+		local made = Sticker.button(corner, {
+			name = name,
+			size = UDim2.fromOffset(SIDE_WIDTH, SIDE_HEIGHT),
+			position = UDim2.new(1, -16, 0.5, y),
+			anchor = Vector2.new(1, 0.5),
+			color = color,
+			radius = 18,
+			depth = 6,
+			onActivated = function()
+				if window.open and window.tab == tab then
+					Perks.close()
+				else
+					Perks.open(tab)
+				end
+			end,
+		})
+		Sticker.icon(made.face, icon, {
+			name = "Icon",
+			size = UDim2.fromOffset(44, 44),
+			position = UDim2.new(0, 12, 0.5, 0),
+			anchor = Vector2.new(0, 0.5),
+			z = 3,
+		})
+		Sticker.text(made.face, {
+			name = "Label",
+			text = label,
+			size = UDim2.new(1, -70, 1, 0),
+			position = UDim2.fromOffset(62, 0),
+			textSize = 26,
+			font = Sticker.TITLE,
+			xAlign = Enum.TextXAlignment.Left,
+			z = 3,
+		})
+		return made
+	end
+	local opener = sideButton("Open", -SIDE_HEIGHT / 2 - 6, UI.sun, "chef_hat", "Shop", "Hats")
+	local perkOpener =
+		sideButton("OpenPerks", SIDE_HEIGHT / 2 + 6, UI.mint, "star_full", "Perks", "Perks")
+	perkButton = perkOpener
 	local dot = Instance.new("Frame")
 	dot.Name = "News"
 	dot.Size = UDim2.fromOffset(14, 14)
@@ -663,6 +702,7 @@ function Perks.init()
 	button = opener
 	local function showOpener()
 		opener.root.Visible = idle()
+		perkOpener.root.Visible = idle()
 		dot.Visible = Perks.hasNews()
 	end
 	Perks.NewsChanged:Connect(showOpener)

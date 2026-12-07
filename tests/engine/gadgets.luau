@@ -32,6 +32,7 @@ for _, name in ORDER do
 end
 local Wallet, Shop, Round, Kitchen = systems.Wallet, systems.Shop, systems.Round, systems.Kitchen
 local bank, shop, round = Wallet._debug(), Shop._debug(), Round._debug()
+round.setDone(false)
 local press = systems.Gadgets._debug().press
 bank.useMemory()
 round.setAllowEmpty(true)

@@ -54,6 +54,7 @@ for _, d in ReplicatedStorage:GetDescendants() do
 end
 table.sort(remotes)
 
+Round._debug().setDone(false) -- every kitchen open, until the test of the locks
 Round._debug().toLobby()
 check("lobby phase", state:GetAttribute("Phase") == "lobby", state:GetAttribute("Phase"))
 check("practice kitchen active", workspace.Kitchen:GetAttribute("Active") == true)

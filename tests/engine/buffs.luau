@@ -35,6 +35,7 @@ end
 local Wallet, Kitchen, Buffs, Round = systems.Wallet, systems.Kitchen, systems.Buffs, systems.Round
 local bank, shop, buffs, round =
 	Wallet._debug(), systems.Shop._debug(), Buffs._debug(), Round._debug()
+Round._debug().setDone(false)
 bank.useMemory()
 check("wallets are in memory for this test", bank.isMemory())
 round.setAllowEmpty(true)

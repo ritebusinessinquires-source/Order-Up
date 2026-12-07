@@ -2836,4 +2836,33 @@ h.test("a squad of four: more custom, more plates, less patience, same rail", fu
 	h.eq(rack.clean, diner.plates - 2, "nonsense is ignored")
 end)
 
+h.test("kitchens open one at a time", function()
+	local none = {}
+	local first = Levels.list[1]
+	h.eq(Levels.previous(first), nil, "nothing comes before the first kitchen")
+	h.truthy(Levels.opened(first, none), "so it is open")
+	for _, level in Levels.list do
+		local before = Levels.previous(level)
+		if before then
+			h.eq(before.index, level.index - 1, level.id .. " follows the kitchen before it")
+			h.eq(Levels.packOf(before), Levels.packOf(level), level.id .. ": in the same pack")
+			h.eq(Levels.opened(level, none), false, level.id .. " starts locked")
+			h.truthy(Levels.opened(level, { [before.id] = true }), level.id .. " opens after it")
+			h.truthy(Levels.opened(level, { [level.id] = true }), "what was played stays open")
+		else
+			h.truthy(level.index == 1 or Levels.packOf(level) ~= nil, "only packs start afresh")
+			h.truthy(Levels.opened(level, none), level.id .. " is open from the start")
+		end
+	end
+	local second = Levels.list[2]
+	h.eq(Levels.unlocked(second, {}, none), false, "locked until the first is finished")
+	h.truthy(Levels.unlocked(second, {}, { [first.id] = true }), "then open")
+	h.truthy(Levels.unlocked(second, {}), "no progress given: only packs are checked")
+	local alien = Levels.get("alien_bar")
+	h.eq(Levels.unlocked(alien, {}, none), false, "a pack's first kitchen still needs the pack")
+	h.truthy(Levels.unlocked(alien, { pack_alien = true }, none), "and only the pack")
+	h.eq(Levels.after(first, {}, none).id, first.id, "nothing earned: next is this one again")
+	h.eq(Levels.after(first, {}, { [first.id] = true }).id, second.id, "earned: on to the next")
+end)
+
 process.exit(h.finish())

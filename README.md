@@ -174,6 +174,22 @@ plate while the camera pushes in, with turning rays, a flash, a burst of sparkle
 dish's name and its points. It lasts 2.5 seconds, a newer dish replaces an older one,
 and it sits above the kitchen picker in the lobby and above the touch buttons on phones.
 
+### Kitchens open one at a time
+
+A kitchen is locked until the one before it has been finished with at least one star.
+The first kitchen is always open, and so is the first kitchen of a DLC pack for a party
+that owns the pack; after that each opens the next. A party may pick whatever any of its
+chefs has earned (`Levels.opened`, checked by the server on Pick, Start, Next and Retry;
+"Next!" plays the same kitchen again if the next one is still locked). A locked row in
+the picker shows a padlock and "? ? ?": no name, no twist, no picture, no flames.
+
+### The plaza camera and the side buttons
+
+The plaza uses Roblox's ordinary follow camera (turn and zoom as usual); kitchens keep
+the fixed, tilted view. In the plaza and the kitchen lobby two large buttons sit on the
+right-hand side: **Shop** (hats, daily and group rewards, how to play) and **Perks**
+(straight to the spinner and the equip slots).
+
 ### Steady hands
 
 A chef who is carrying something keeps their arms still while they walk: the walk

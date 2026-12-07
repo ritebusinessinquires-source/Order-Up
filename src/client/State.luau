@@ -193,6 +193,22 @@ function State.packs(): { [string]: boolean }
 	return out
 end
 
+-- The kitchens the party may pick: nil until the server has said (then every kitchen its
+-- packs allow counts as open), else kitchen id -> true for the ones it has earned.
+function State.open(): { [string]: boolean }?
+	local value = json(folder, "Open", "Open")
+	if typeof(value) ~= "table" then
+		return nil
+	end
+	local out: { [string]: boolean } = {}
+	for _, key in value :: { unknown } do
+		if typeof(key) == "string" then
+			out[key] = true
+		end
+	end
+	return out
+end
+
 -- Coins this player took home from the round just finished.
 function State.earned(): number
 	local value = Local.attributes():GetAttribute("Earned")

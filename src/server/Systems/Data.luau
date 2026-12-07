@@ -17,8 +17,13 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
+local Signal = require(Shared.Util.Signal)
 
 local Data = {}
+
+-- Fires with the player whenever what is known of their progress changes.
+local changed = Signal.new() :: Signal.Signal<Player>
+Data.Changed = changed
 
 local SCHEMA_VERSION = 1
 local AUTOSAVE_INTERVAL = 90
@@ -128,6 +133,7 @@ end
 
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Best", HttpService:JSONEncode(profile.best))
+	changed:Fire(player)
 end
 
 local function keyFor(player: Player): string

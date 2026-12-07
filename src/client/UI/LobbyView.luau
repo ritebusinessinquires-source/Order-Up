@@ -41,6 +41,12 @@ export type Card = {
 	check: Frame,
 	group: number,
 	lock: ImageLabel, -- shown instead of the stars while the kitchen's pack is not owned
+	level: any,
+	thumb: ImageLabel,
+	name: TextLabel,
+	twist: TextLabel?,
+	flames: { ImageLabel },
+	secret: boolean?, -- not earned yet: the row says nothing about the kitchen
 	pack: string?, -- the pass that opens it, for a DLC kitchen
 }
 
@@ -127,6 +133,7 @@ export type Model = {
 	boosts: { [string]: number }, -- boosts this player owns
 	armed: { [string]: boolean }, -- boosts this player has switched on for the next round
 	packs: { [string]: boolean }, -- DLC packs somebody in the party owns
+	open: { [string]: boolean }?, -- kitchens the party has earned (nil: all of them)
 }
 
 -- Points a picture at a kitchen's cell of the preview sheet; its colours until that loads.
@@ -199,6 +206,7 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 	})
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	-- kitchens with a twist carry its name under their own
+	local twistLabel: TextLabel? = nil
 	if level.twist then
 		local twist = Sticker.text(face, {
 			name = "Twist",
@@ -211,9 +219,11 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 			z = 4,
 		})
 		twist.TextTruncate = Enum.TextTruncate.AtEnd
+		twistLabel = twist
 	end
 
 	-- how hard: one to three flames
+	local flames: { ImageLabel } = {}
 	for index = 1, 3 do
 		local flame = Sticker.icon(face, "flame", {
 			name = "Flame" .. index,
@@ -225,6 +235,7 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 			flame.ImageTransparency = 0.78
 		end
 		flame:SetAttribute("Lit", index <= level.difficulty)
+		flames[index] = flame
 	end
 
 	-- best result
@@ -274,6 +285,11 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 		group = level.group,
 		lock = lock,
 		pack = Levels.packOf(level),
+		level = level,
+		thumb = thumb,
+		name = name,
+		twist = twistLabel,
+		flames = flames,
 	}
 end
 
@@ -837,6 +853,28 @@ function LobbyView.update(view: View, model: Model)
 		-- a pack's kitchens wear a padlock until somebody in the party owns the pack
 		local needs = card.pack
 		local locked = needs ~= nil and model.packs[needs] ~= true
+		-- a kitchen not earned yet keeps itself to itself: no name, no twist, no picture
+		local secret = model.open ~= nil and model.open[levelId] ~= true
+		if secret ~= (card.secret == true) then
+			card.secret = secret
+			card.name.Text = if secret then "? ? ?" else card.level.name
+			card.name.TextColor3 = if secret then UI.inkSoft else UI.ink
+			card.name.Size = UDim2.fromOffset(156, if secret or not card.twist then 28 else 17)
+			if card.twist then
+				card.twist.Visible = not secret
+			end
+			for _, flame in card.flames do
+				flame.Visible = not secret
+			end
+			if secret then
+				card.thumb.Image = ""
+				card.thumb.BackgroundColor3 = UI.paperShade
+			else
+				showPreview(card.thumb, card.level)
+			end
+		end
+		locked = locked or secret
+		card.button.root:SetAttribute("Secret", secret)
 		card.lock.Visible = locked
 		for _, star in card.stars do
 			star.Visible = not locked
