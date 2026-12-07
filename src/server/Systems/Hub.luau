@@ -493,13 +493,19 @@ function Hub.init()
 		launch = teleportParty,
 		hold = function(userId, on, spot)
 			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				-- the perks system keeps the walking speed, and reads this
+				player:SetAttribute("QueueHeld", if on then true else nil)
+			end
 			local character = player and player.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local hrp = character and character:FindFirstChild("HumanoidRootPart")
 			if not character or not humanoid or not hrp or not hrp:IsA("BasePart") then
 				return
 			end
-			humanoid.WalkSpeed = if on then 0 else Config.WALK_SPEED
+			if on then
+				humanoid.WalkSpeed = 0
+			end
 			if on and spot then
 				local at = Vector3.new(spot.X, hrp.Position.Y, spot.Z)
 				if (hrp.Position - at).Magnitude > 1 then

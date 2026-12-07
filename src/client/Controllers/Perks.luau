@@ -366,24 +366,22 @@ local function onSpun(buffId: unknown, duplicate: unknown, refund: unknown, _fre
 		settle()
 		return
 	end
+	local shop: PerksView.View = window
 	local again = duplicate == true
 	local back = if typeof(refund) == "number" and refund == refund then math.floor(refund) else 0
 	local text = if again
 		then string.format("Already yours: +%d coins back", back)
 		else "New perk! Equip it on the right."
+	local toast = if again
+		then string.format("%s again  +%d coins", buff.name, back)
+		else string.format("You won %s!", buff.name)
 	pendingToken += 1 -- (answered: the timeout no longer applies)
 	pending = "spin" -- (the buttons stay still until the reel has stopped)
-	BuffsView.land(window.buffs, buff, text, not again, Local.isTest(), function()
+	BuffsView.land(shop.buffs, buff, text, not again, Local.isTest(), function()
 		pending = nil
 		refresh()
 		Audio.play(if again then "coin" else "purchase", 0.03)
-		PerksView.showToast(
-			window,
-			if again
-				then string.format("%s again  +%d coins", buff.name, back)
-				else string.format("You won %s!", buff.name),
-			true
-		)
+		PerksView.showToast(shop, toast, true)
 	end)
 	refresh()
 end

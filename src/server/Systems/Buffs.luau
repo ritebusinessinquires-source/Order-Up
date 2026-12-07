@@ -76,14 +76,14 @@ end
 -- May this player NOT be sold random items? Asks Roblox; errors when it does not answer
 -- (which is treated as "may not"). Stand-ins in a test session are nobody's customer.
 local restricted = function(holder: Instance): boolean
-	if not holder:IsA("Player") then
-		return false
+	if holder:IsA("Player") then
+		local info = PolicyService:GetPolicyInfoForPlayerAsync(holder) :: any
+		if typeof(info) ~= "table" or typeof(info.ArePaidRandomItemsRestricted) ~= "boolean" then
+			error("no policy")
+		end
+		return info.ArePaidRandomItemsRestricted
 	end
-	local info = PolicyService:GetPolicyInfoForPlayerAsync(holder) :: any
-	if typeof(info) ~= "table" or typeof(info.ArePaidRandomItemsRestricted) ~= "boolean" then
-		error("no policy")
-	end
-	return info.ArePaidRandomItemsRestricted
+	return false
 end
 
 -- Tells a chef how a request went. Returns the code, which is what tests look at.
@@ -99,13 +99,15 @@ end
 
 local function setWalk(chef: Chef)
 	local holder = chef.holder
-	if not holder:IsA("Player") then
-		return
-	end
-	local character = holder.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.WalkSpeed = Config.WALK_SPEED * Catalog.mine(chef.applied).walk
+	if holder:IsA("Player") then
+		local character = holder.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			-- a chef waiting on a plaza table is rooted there (see Hub)
+			humanoid.WalkSpeed = if holder:GetAttribute("QueueHeld")
+				then 0
+				else Config.WALK_SPEED * Catalog.mine(chef.applied).walk
+		end
 	end
 end
 
@@ -354,6 +356,9 @@ local function join(userId: number, holder: Instance)
 	}
 	chefs[userId] = chef
 	holder:SetAttribute("PaidSpins", false)
+	holder:GetAttributeChangedSignal("QueueHeld"):Connect(function()
+		setWalk(chef)
+	end)
 	publish(chef)
 	task.spawn(checkPolicy, chef)
 end
@@ -410,24 +415,30 @@ function Buffs._debug()
 		equip = equip,
 		-- Pretends it is this UTC day (nil puts the real clock back).
 		setDay = function(day: number?)
-			today = if day
-				then function(): number
-					return day
+			if day then
+				local fixed: number = day
+				today = function(): number
+					return fixed
 				end
-				else function(): number
+			else
+				today = function(): number
 					return Rewards.dayOf(os.time())
 				end
+			end
 		end,
 		-- Makes every spin land on this perk (nil puts the real draw back).
 		forceSpin = function(buffId: string?)
 			local forced = if buffId then Catalog.get(buffId) else nil
-			draw = if forced
-				then function(): Catalog.Buff
-					return forced
+			if forced then
+				local fixed: Catalog.Buff = forced
+				draw = function(): Catalog.Buff
+					return fixed
 				end
-				else function(): Catalog.Buff
+			else
+				draw = function(): Catalog.Buff
 					return Catalog.pick(rng:NextNumber(), rng:NextNumber())
 				end
+			end
 		end,
 		-- One real draw, as a spin would make it.
 		draw = function(): string

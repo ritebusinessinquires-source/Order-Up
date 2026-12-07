@@ -237,7 +237,7 @@ local LIMIT = 2 -- no perk, and no pile of them, multiplies anything by more tha
 -- the catalogue today) would not add up: the better one counts.
 function Buffs.mine(equipped: { string }): Mine
 	local mine: Mine = { chop = 1, wash = 1, walk = 1, douse = 1, tip = 1, coins = 1 }
-	local values = mine :: { [string]: number }
+	local values = (mine :: any) :: { [string]: number }
 	for _, id in Buffs.clean(equipped) do
 		local buff = byId[id]
 		if not buff.party and values[buff.kind] ~= nil then

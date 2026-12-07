@@ -1846,6 +1846,155 @@ do
 	table.insert(out.steps, "perks ok")
 end
 
+-- Gameplay perks: the Perks tab of the shop window, spins played back from the server's
+-- answer, equipping, and the icons a chef sees during a round
+do
+	local PerksClient = require(Client.Controllers.Perks)
+	local PerkBar = require(Client.Controllers.PerkBar)
+	local BuffCatalog = require(ReplicatedStorage.Shared.Buffs)
+	local server = require(Server.Systems.Buffs)
+	server.init()
+	local buffs = server._debug()
+	buffs.join(ME, fakePlayer)
+	task.wait(0.3)
+	local client = PerksClient._debug()
+	local window = PerksClient.view()
+	local page = window.buffs
+	local COST, REFUND = BuffCatalog.SPIN_COST, BuffCatalog.DUPLICATE_REFUND
+	local function lastSent()
+		return Net.sent[#Net.sent]
+	end
+
+	check("the window is called Shop", window.panel.Face.Title.Text == "Shop")
+	check("it has a Perks tab", window.tabs.Perks ~= nil and window.pages.Perks ~= nil)
+	PerksClient.open("Perks")
+	check("the perks page opens", window.open and window.tab == "Perks" and page.page.Visible)
+	check("nothing won yet", next(PerksClient.perksOwned()) == nil)
+	check("a stand-in may buy spins", PerksClient.paidSpins())
+	check("a free spin is waiting", PerksClient.freeSpinReady() and page.free.root.Active)
+	check("and the tab says so", window.dots.Perks.Visible)
+	check("every perk has a card", page.cards.sharp ~= nil and page.cards.overtime ~= nil)
+	check("unowned perks cannot be equipped", not page.cards.sharp.equip.root.Active)
+	for _, rarity in BuffCatalog.rarities do
+		local label = page.odds[rarity]
+		check(
+			"the odds for " .. rarity .. " are on show",
+			label ~= nil
+				and string.find(label.Text, BuffCatalog.ODDS[rarity] .. "%", 1, true) ~= nil
+		)
+	end
+
+	-- the free spin: the client asks, the server decides, the reel lands on its answer
+	client.spin(true)
+	check("asked for the free spin", lastSent().name == "Spin" and lastSent().args[1] == true)
+	check("the reel is turning", page.spinning and client.pending() == "spin")
+	local asked = #Net.sent
+	client.spin(false)
+	check("one spin at a time", #Net.sent == asked)
+	buffs.forceSpin("sharp")
+	check("the server spins", buffs.spin(ME, true) == "perk_spun")
+	task.wait(0.3)
+	client.onSpun("sharp", false, 0, true) -- (no client to send to: the answer is handed over)
+	check("the reel landed on it", not page.spinning and page.shown == "sharp", page.shown)
+	check("nothing is pending", client.pending() == nil)
+	check("the perk is theirs", PerksClient.perksOwned().sharp == true)
+	check("the free spin is used", not PerksClient.freeSpinReady() and not page.free.root.Active)
+	check("it can be equipped", page.cards.sharp.equip.root:GetAttribute("Does") == "on")
+
+	-- a paid spin, and a duplicate
+	if State.coins() < COST * 2 then
+		systems.Wallet.earn(ME, COST * 2)
+		task.wait(0.3)
+	end
+	local before = State.coins()
+	check("the coin spin is on offer", page.spin.root.Active)
+	client.spin(false)
+	check("asked for a coin spin", lastSent().name == "Spin" and lastSent().args[1] == false)
+	buffs.forceSpin("overtime")
+	check("the server spins again", buffs.spin(ME, false) == "perk_spun")
+	task.wait(0.3)
+	client.onSpun("overtime", false, 0, false)
+	check("charged", State.coins() == before - COST, State.coins())
+	check("two perks", PerksClient.perksOwned().overtime == true)
+	client.spin(false)
+	check("the same perk again", buffs.spin(ME, false) == "perk_spun")
+	task.wait(0.3)
+	client.onSpun("overtime", true, REFUND, false)
+	check("part of it came back", State.coins() == before - COST * 2 + REFUND, State.coins())
+	check(
+		"and the window says so",
+		string.find(page.result.Text, tostring(REFUND), 1, true) ~= nil,
+		page.result.Text
+	)
+
+	-- equipping: two slots
+	client.equipPerk("sharp", true)
+	check(
+		"asked to equip",
+		lastSent().name == "EquipPerk"
+			and lastSent().args[1] == "sharp"
+			and lastSent().args[2] == true
+	)
+	check("the server equips", buffs.equip(ME, "sharp", true) == "perk_equip_on")
+	task.wait(0.2)
+	client.onNotice("perk_equip_on", "", 0)
+	client.equipPerk("overtime", true)
+	check("and the other", buffs.equip(ME, "overtime", true) == "perk_equip_on")
+	task.wait(0.2)
+	client.onNotice("perk_equip_on", "", 0)
+	check(
+		"the client sees both",
+		table.concat(PerksClient.equipped(), ",") == "sharp,overtime",
+		table.concat(PerksClient.equipped(), ",")
+	)
+	check(
+		"the card can take it off again",
+		page.cards.sharp.equip.root:GetAttribute("Does") == "off"
+	)
+	check("both slots are counted", page.slots.Text == "Equipped 2/2", page.slots.Text)
+	task.wait(0.6)
+	snapshot("perks_spin", nil, "hub")
+
+	-- an account Roblox says may not be sold random items
+	buffs.setPaidSpins(ME, false)
+	task.wait(0.1)
+	check("coin spins are shown as unavailable", not page.spin.root.Active and page.blocked.Visible)
+	asked = #Net.sent
+	client.spin(false)
+	check("and are not asked for", #Net.sent == asked)
+	check("the server would refuse anyway", buffs.spin(ME, false) == "perk_spin_blocked")
+	buffs.setPaidSpins(ME, true)
+	task.wait(0.1)
+	check("available again", page.spin.root.Active and not page.blocked.Visible)
+	PerksClient.close()
+
+	-- during a round: an icon for each equipped perk, and a card behind them
+	local bar = PerkBar.view()
+	check("no perk icons in the plaza", not bar.bar.Visible)
+	PerkBar._debug().force(true) -- (as the countdown and the round would)
+	check(
+		"an icon for each equipped perk",
+		bar.bar.Visible and bar.icons[1].root.Visible and bar.icons[2].root.Visible
+	)
+	check("the first is the knife", bar.icons[1].root:GetAttribute("Perk") == "sharp")
+	check("the card starts shut", not bar.card.Visible)
+	PerkBar.toggle()
+	check("a press opens the card", bar.open and bar.card.Visible)
+	check(
+		"with a row for each perk",
+		bar.cardFace:FindFirstChild("Row_sharp") ~= nil
+			and bar.cardFace:FindFirstChild("Row_overtime") ~= nil
+	)
+	snapshot("perks_bar", nil, "hub")
+	PerkBar.toggle()
+	check("and another shuts it", not bar.open and not bar.card.Visible)
+	PerkBar.toggle()
+	PerkBar._debug().force(false)
+	check("the icons and the card go with the round", not bar.bar.Visible and not bar.card.Visible)
+	buffs.forceSpin(nil)
+	table.insert(out.steps, "gameplay perks ok")
+end
+
 out.failures = failures
 out.problems = problems
 out.sent = #Net.sent

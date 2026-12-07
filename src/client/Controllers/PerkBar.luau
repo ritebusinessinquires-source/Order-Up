@@ -5,7 +5,8 @@
 -- the card. Nothing here decides anything: the icons follow the `PerksOn` attribute the
 -- server publishes on the player (Systems/Buffs), and the server applies the effects.
 --
--- For tests and tooling:  PerkBar.view()  and  PerkBar.toggle() / PerkBar.setOpen(bool).
+-- For tests and tooling:  PerkBar.view(),  PerkBar.toggle() / PerkBar.setOpen(bool),  and
+-- PerkBar._debug().force(bool) to show the icons as a round would, whatever the phase.
 
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
@@ -51,6 +52,7 @@ export type View = {
 local view: View? = nil
 local shown: { string } = {} -- the perks the icons were last drawn for
 local inset = 0
+local forced = false -- tests and previews: behave as if a round were on
 
 function PerkBar.view(): View?
 	return view
@@ -69,7 +71,7 @@ end
 -- Is a round on? (The countdown counts: it is when a chef checks what they brought.)
 local function playing(): boolean
 	local phase = State.phase()
-	return phase == "countdown" or phase == "playing"
+	return forced or phase == "countdown" or phase == "playing"
 end
 
 function PerkBar.setOpen(open: boolean)
@@ -255,6 +257,19 @@ function PerkBar.start()
 		Enum.KeyCode.H,
 		Enum.KeyCode.ButtonSelect
 	)
+end
+
+-- For tests and tooling.
+function PerkBar._debug()
+	return {
+		refresh = refresh,
+		-- Shows the icons as a round would (true), or goes back to following the phase.
+		force = function(value: boolean)
+			forced = value
+			refresh()
+		end,
+		equipped = equipped,
+	}
 end
 
 return PerkBar

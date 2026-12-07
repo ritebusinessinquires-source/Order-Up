@@ -361,8 +361,8 @@ the next server asks afresh.
 
 ### Hats, daily rewards, the group reward and the tutorial
 
-The **Perks** window (`H`, the pad's View button, or its HUD button; in the plaza and the
-kitchen lobby) has four tabs. The catalogue behind all of it is `src/shared/Perks.luau`.
+The **Shop** window (`H`, the pad's View button, or its HUD button; in the plaza and the
+kitchen lobby) has five tabs (Hats, Perks, Daily, Group, How to play). The catalogue behind all of it is `src/shared/Perks.luau`.
 
 **Hats.** Ten chef hats, bought with coins and kept for good; one is worn at a time and
 everybody in the kitchen sees it. The hat is built on the server from kit meshes and
@@ -419,6 +419,77 @@ or pay a reward twice. `Systems/Perks` validates every request (`BuyHat`, `WearH
 `ClaimDaily`, `VerifyGroup`, `TutorialDone`), rate limits them, and publishes `Hats`,
 `Hat`, `DailyDay`, `DailyStreak` and `Flags` on the player; `Chefs` dresses the chef
 again when `Hat` changes.
+
+### Perks and the perk spinner
+
+The window's title is **Shop**, and its second tab, **Perks**, holds small gameplay
+boosts: a chef wins them on a spinner, keeps them for good, and equips up to **two** at a
+time. The catalogue is `src/shared/Buffs.luau` (players only ever see the word "Perks";
+the code says *buffs* because `Perks` was already the hats and rewards).
+
+| Perk | Rarity | What it does |
+| --- | --- | --- |
+| Sharp Knives | Common | You chop 12% faster. |
+| Soapy Hands | Common | You wash plates 12% faster. |
+| Quick Feet | Common | You walk 6% faster. |
+| Fire Drill | Rare | You put fires out 20% faster. |
+| Five-Star Service | Rare | Dishes you serve tip 15% more. |
+| Deep Pockets | Rare | You earn 10% more coins from every round. |
+| Low Simmer | Epic | Party: cooked food takes 15% longer to burn. |
+| Patient Regulars | Epic | Party: orders wait 8% longer. |
+| Overtime | Legendary | Party: 10 more seconds on the clock. |
+
+A chef's own perks multiply with the Pro Knives pass and the Speedy Prep boost. A party
+perk counts **once**, at its best single value: three chefs with Patient Regulars wait no
+longer than one (`Buffs.party`). The numbers are small on purpose, so the star targets
+still mean what they did.
+
+**Spinning.** One spin costs 250 coins, and every chef has one free spin per UTC day. A
+spin lands on a rarity with these chances - Common 60%, Rare 28%, Epic 10%, Legendary 2%
+(`Buffs.ODDS`) - and on each perk of that rarity equally often. A perk the chef already
+owns pays 100 coins back instead. The window shows the chances and the refund next to the
+buttons, and stops selling spins to a chef who owns every perk.
+
+The server decides all of it (`src/server/Systems/Buffs.luau`). It draws the perk with
+its own `Random` before the write, and the write (`Ledger.spin`, one `UpdateAsync` like
+every other wallet change) takes the coins or the day's free spin and adds the perk or the
+refund in a single step, so a double press, a retried write or a second server cannot
+charge twice or hand out two perks. The client's reel only plays the answer back (`Spun`).
+
+**Paid random items.** Coins can be bought with Robux, so a coin spin is a paid random
+item. The exact odds are published, and the server asks
+`PolicyService:GetPolicyInfoForPlayerAsync` about every player who joins: if
+`ArePaidRandomItemsRestricted` is true - or Roblox does not answer after three tries -
+that player's coin spins are refused (`perk_spin_blocked`) and their button reads
+"Unavailable" (the `PaidSpins` attribute). The free daily spin is not a purchase and
+stays open to everybody.
+
+**Equipping.** `EquipPerk` switches an owned perk on or off, in the plaza and the kitchen
+lobby only. What a round uses is frozen while it is played: an equip that was still being
+written when service began counts from the next round. The wallet keeps `buffs` (owned),
+`equipped` (at most two, always owned) and `spin_day`, all optional like the hats' fields;
+the player carries `PerksOwned`, `PerksOn`, `SpinDay` and `PaidSpins`.
+
+**Where each perk is applied** (all on the server):
+
+| Perk | Hook |
+| --- | --- |
+| chop, wash, fire | `Sim.setPlayerRates` (through `Kitchen.setChefRates`), next to the pass's `setPlayerSpeed` |
+| walk | `Humanoid.WalkSpeed`, set by `Systems/Buffs` on every new body |
+| tips | `OrderBook.serve(contents, tipBonus)`, with the perk of the chef who carried the plate up |
+| coins | `Buffs.bonus`, on top of `Shop.payout` when the round ends |
+| burn | `Sim.setBurnTime`, when service starts |
+| patience | `OrderBook.stretchPatience`, when service starts |
+| clock | added to the round's length in `Systems/Round` |
+
+**During a round** a small icon for each equipped perk sits beside the tip-streak chip
+(`src/client/Controllers/PerkBar.luau`). Click or tap one - or press H, or View on a pad -
+for a card that lists them and what they do.
+
+`tests/engine/buffs.luau` drives all of this with in-memory wallets: spins (free, paid,
+duplicate, an outage, a lost answer, the day turning), the policy answer (restricted, no
+answer, allowed), equipping and its two slots, and a round with six of the perks at work
+across three stand-in chefs (clock, patience, burn time, chopping pace, tip and payout).
 
 ## Project layout
 
@@ -548,7 +619,8 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/gadgets.luau` | Presses every gadget with in-memory wallets: locked without the pass or a charge, the cat only in a round, charges bought by receipt and used one at a time, nothing spent when there is nothing to do or the wallet cannot be written, rests. |
 | `tests/engine/perks.luau` | Hats, daily and one-time rewards with in-memory wallets: buying and wearing hats (bad ids, no coins, an outage), every hat built and checked to do more the rarer it is, daily claims across injected days (twice a day, a gap, a full week, the clock going backwards), the group reward with a stand-in for Roblox's answer (not a member, Roblox down, joined mid-session, claimed twice), the tutorial flag, and leaving and coming back. |
 | `tests/engine/wallet_store.luau` | The wallet against the **real** DataStore, on one throwaway key that it removes again: earning, spending, a receipt delivered twice, answers that get lost, leaving mid-write and coming straight back. |
-| `tests/engine/hub.luau` | Builds the plaza and drives its queues with stand-in positions: walking on and off tables, friends-only, early start, a launch that fails, and a launch that switches the server to a kitchen and back. |
+| `tests/engine/buffs.luau` | The perk spinner with in-memory wallets: free and paid spins, duplicates, restricted accounts, equipping and the two slots, and the freeze while a round is on. |
+| `tests/engine/hub.luau` | Builds the plaza and drives its queues with stand-in positions: walking onto tables, being held there until Leave queue, friends-only, early start, a launch that fails, and a launch that switches the server to a kitchen and back. |
 | `tests/engine/client.luau` | Boots server **and** client in one session (the client is pointed at stand-ins through `src/client/Local.luau`) and walks plaza → queue → shop → kitchen picker → countdown → service → results → plaza, then carries a stack of dirty plates, lets a pot catch fire and puts it out, and walks up to the gadgets locked and owned, failing on any logged error. |
 
 A Luau Execution session has no players, no rendering and no physics stepping, so these
