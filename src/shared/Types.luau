@@ -131,6 +131,8 @@ export type LevelGroup = {
 	-- The game pass (its key in Store.passes) that opens this group: its kitchens can be
 	-- played when at least one chef in the party owns it. nil for the kitchens everyone has.
 	pack: string?,
+	-- Team kitchens: split in two, so nobody can run one alone (see LevelDef.minChefs).
+	team: boolean?,
 }
 
 export type LevelDef = {
@@ -151,6 +153,8 @@ export type LevelDef = {
 	stars: { number },
 	crates: { [string]: string },
 	twist: TwistDef?,
+	-- The fewest chefs who can play it (nil: one). Smaller parties are not shown it.
+	minChefs: number?,
 	map: { string },
 }
 

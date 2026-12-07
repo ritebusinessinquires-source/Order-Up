@@ -107,6 +107,18 @@
     "plaza": [
       0,
       6
+    ],
+    "team_divide": [
+      1,
+      6
+    ],
+    "team_tugs": [
+      2,
+      6
+    ],
+    "team_loop": [
+      3,
+      6
     ]
   }
 }

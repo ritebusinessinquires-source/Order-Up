@@ -110,6 +110,9 @@ for _, level in Levels.list do
 	end
 
 	local summary = { stations = #stations, spawns = {} }
+	-- a team kitchen is split in two on purpose: no chef reaches everything, the party does
+	local team = Levels.minChefs(level) > 1
+	local reachedBy, whole = {}, 0
 	for seat, spawn in built.spawns do
 		local origin = spawn.Position
 		local label = level.id .. " seat " .. seat
@@ -131,7 +134,7 @@ for _, level in Levels.list do
 		-- across), so belts only need two reachable ends between them.
 		local missing = {}
 		local belts, beltsReached = 0, 0
-		for _, station in stations do
+		for index, station in stations do
 			if station.kind ~= "counter" then
 				local reached = false
 				for _, cell in queue do
@@ -141,6 +144,7 @@ for _, level in Levels.list do
 						break
 					end
 				end
+				reachedBy[index] = reachedBy[index] or reached
 				if station.kind == "belt" then
 					belts += 1
 					beltsReached += if reached then 1 else 0
@@ -152,7 +156,9 @@ for _, level in Levels.list do
 		if belts > 0 and beltsReached < 2 then
 			table.insert(missing, "belt ends")
 		end
-		if #missing > 0 then
+		if team then
+			whole += if #missing == 0 then 1 else 0
+		elseif #missing > 0 then
 			table.insert(failures, label .. ": cannot reach " .. table.concat(missing, ", "))
 		end
 
@@ -162,6 +168,17 @@ for _, level in Levels.list do
 			escaped = escaped,
 			unreachable = #missing,
 		}
+	end
+
+	if team then
+		if whole > 0 then
+			table.insert(failures, level.id .. ": a chef can run this team kitchen alone")
+		end
+		for index, station in stations do
+			if station.kind ~= "counter" and station.kind ~= "belt" and not reachedBy[index] then
+				table.insert(failures, level.id .. ": nobody can reach its " .. station.kind)
+			end
+		end
 	end
 
 	-- A drawbridge that is up really does cut the kitchen in two, the portal on the far

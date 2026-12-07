@@ -16,7 +16,7 @@ Assets.atlasCell = 128
 Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://120319045786140" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = "rbxassetid://83992915488750"
+Assets.previews = "rbxassetid://99658986491378"
 Assets.previewSize = { 255, 110 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },
@@ -44,6 +44,9 @@ Assets.previewCells = table.freeze({
 	zombie_crypt = { 2, 5 },
 	zombie_ballroom = { 3, 5 },
 	plaza = { 0, 6 },
+	team_divide = { 1, 6 },
+	team_tugs = { 2, 6 },
+	team_loop = { 3, 6 },
 } :: { [string]: { number } })
 
 -- icon name -> { column, row } on the first sheet, { column, row, sheet } on a later one

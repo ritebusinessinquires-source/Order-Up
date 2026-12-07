@@ -67,6 +67,14 @@ local GROUPS: { Types.LevelGroup } = {
 		color = Color3.fromRGB(190, 140, 255),
 		pack = "pack_zombie",
 	},
+	{
+		index = 6,
+		name = "Team Kitchens",
+		tab = "Team",
+		tagline = "Kitchens split in two: nobody can run one alone. For 2 - 4 players.",
+		color = Color3.fromRGB(92, 172, 255),
+		team = true,
+	},
 }
 
 local LIST: { LevelDef } = {
@@ -714,7 +722,7 @@ local LIST: { LevelDef } = {
 		recipes = { "alien_snack", "alien_glow", "alien_goo", "alien_galaxy" },
 		orderInterval = 18,
 		maxOrders = 5,
-		stars = { 30, 75, 125 },
+		stars = { 35, 80, 130 },
 		crates = { u = "saucer", w = "tentacle", f = "starfruit", g = "slime" },
 		twist = {
 			kind = "ice",
@@ -866,7 +874,108 @@ local LIST: { LevelDef } = {
 			"     ###T###     ",
 		},
 	},
+
+	-- 6. Team kitchens: split in two, for parties of two or more -------------------------------
+	-- (their star targets are set by hand: the balance bot's chefs do not pass things on)
+	{
+		id = "team_divide",
+		index = 25,
+		group = 6,
+		order = 1,
+		name = "The Great Divide",
+		tagline = "Prep on one mesa, cook on the other. Only the belts cross. (2 - 4 players)",
+		theme = "canyon",
+		dish = "plate",
+		difficulty = 1,
+		duration = 210,
+		plates = 4,
+		recipes = { "taco_street", "taco_melt", "taco_fiesta" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 35, 100, 165 },
+		crates = { o = "tortilla", t = "tomato", c = "cheese", p = "pepper", x = "steak" },
+		minChefs = 2,
+		map = {
+			"#otcpx#~~~#GG#PP#",
+			"#.....#~~~#.....L",
+			"K.....>>>>>.....R",
+			"K.....#~~~#.....S",
+			"#.....<<<<<.....#",
+			"#.1.3.#~~~#.4.2.#",
+			"###T###~~~###T###",
+		},
+	},
+	{
+		id = "team_tugs",
+		index = 26,
+		group = 6,
+		order = 2,
+		name = "Twin Tugs",
+		tagline = "Two boats lashed together: the grill on one, the boards on the other. (2 - 4 players)",
+		theme = "harbor",
+		dish = "plate",
+		difficulty = 2,
+		duration = 210,
+		plates = 4,
+		recipes = { "burger_plain", "salad", "burger_garden", "burger_works" },
+		orderInterval = 19,
+		maxOrders = 5,
+		stars = { 55, 150, 250 },
+		crates = { b = "bun", p = "patty", l = "lettuce", t = "tomato" },
+		minChefs = 2,
+		map = {
+			"#bp#GG#   #lt#PP#",
+			"#.....#   #.....L",
+			"#.......#.......R",
+			"S.......#.......K",
+			"#.......#.......K",
+			"#.1.3.#   #.4.2.#",
+			"###T###   ###T###",
+		},
+	},
+	{
+		id = "team_loop",
+		index = 27,
+		group = 6,
+		order = 3,
+		name = "Inside the Loop",
+		tagline = "The stoves are shut inside the noodle train. Everything rides the belt. (2 - 4 players)",
+		theme = "bamboo",
+		dish = "bowl",
+		difficulty = 3,
+		duration = 240,
+		plates = 4,
+		recipes = { "bowl_classic", "bowl_forest", "bowl_sunrise", "bowl_loaded" },
+		orderInterval = 20,
+		maxOrders = 5,
+		stars = { 35, 85, 140 },
+		crates = { n = "noodles", m = "mushroom", s = "scallion", e = "egg" },
+		minChefs = 2,
+		twist = {
+			kind = "reverse",
+			name = "Reversing belt",
+			hint = "The loop changes direction every 14 seconds.",
+			status = { "Belt runs clockwise", "Belt runs backwards" },
+			phases = { 14, 14 },
+		},
+		map = {
+			"#nmse#####PP###",
+			"L.............R",
+			"#.>>>>>>>>>v..S",
+			"#.^........v..#",
+			"#.^2.OKKO.4v..#",
+			"#.^........v..#",
+			"#.^<<<<<<<<<..#",
+			"#.1.3.........#",
+			"#######T#######",
+		},
+	},
 }
+
+-- The fewest chefs who can play this kitchen: one, but for the team kitchens.
+function Levels.minChefs(level: LevelDef): number
+	return level.minChefs or 1
+end
 
 local BY_GROUP: { { LevelDef } } = {}
 for index, group in GROUPS do
@@ -889,12 +998,18 @@ end
 local PACKS: { string } = {}
 for index, members in BY_GROUP do
 	local pack = GROUPS[index].pack
-	if pack then
-		assert(#members == PACK_SIZE, "a pack holds three kitchens")
+	if pack or GROUPS[index].team then
+		assert(#members == PACK_SIZE, "a pack holds three kitchens, and so does the team group")
 		for order, level in members do
 			assert(level.difficulty == order, `level {level.id}: a pack runs easy, medium, hard`)
+			assert(
+				(GROUPS[index].team == true) == (Levels.minChefs(level) > 1),
+				`level {level.id}: team kitchens, and only those, need more than one chef`
+			)
 		end
-		table.insert(PACKS, pack)
+		if pack then
+			table.insert(PACKS, pack)
+		end
 	else
 		assert(#members == GROUP_SIZE, "every street holds six kitchens")
 	end
@@ -931,8 +1046,13 @@ end
 function Levels.unlocked(
 	level: LevelDef,
 	packs: { [string]: boolean },
-	done: { [string]: boolean }?
+	done: { [string]: boolean }?,
+	chefs: number?
 ): boolean
+	-- (a team kitchen is not for a party too small to run it: `chefs` nil skips the check)
+	if chefs ~= nil and chefs < Levels.minChefs(level) then
+		return false
+	end
 	local pack = Levels.packOf(level)
 	if pack ~= nil and packs[pack] ~= true then
 		return false
@@ -945,7 +1065,11 @@ end
 -- the pack opens that).
 function Levels.previous(level: LevelDef): LevelDef?
 	local before = LIST[level.index - 1]
-	if not before or Levels.packOf(before) ~= Levels.packOf(level) then
+	if
+		not before
+		or Levels.packOf(before) ~= Levels.packOf(level)
+		or GROUPS[before.group].team ~= GROUPS[level.group].team
+	then
 		return nil
 	end
 	return before
@@ -970,12 +1094,13 @@ local DIFFICULTY_NAMES = { "Easy", "Medium", "Hard" }
 function Levels.after(
 	level: LevelDef,
 	packs: { [string]: boolean },
-	done: { [string]: boolean }?
+	done: { [string]: boolean }?,
+	chefs: number?
 ): LevelDef
 	local count = #LIST
 	for step = 1, count do
 		local candidate = LIST[(level.index - 1 + step) % count + 1]
-		if Levels.unlocked(candidate, packs, done) then
+		if Levels.unlocked(candidate, packs, done, chefs) then
 			return candidate
 		end
 	end

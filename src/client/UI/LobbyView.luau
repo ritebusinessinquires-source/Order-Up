@@ -843,12 +843,17 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 end
 
 function LobbyView.update(view: View, model: Model)
+	-- (while the party is still arriving the list is empty: that is one chef, not none)
+	local chefs = math.max(1, #model.party)
 	for levelId, card in view.cards do
 		local best = model.best[levelId]
 		local earned = if best then best.stars else 0
 		for index, star in card.stars do
 			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
 		end
+
+		-- team kitchens are not shown to a party too small to run them
+		card.button.root.Visible = chefs >= Levels.minChefs(card.level)
 
 		-- a pack's kitchens wear a padlock until somebody in the party owns the pack
 		local needs = card.pack
@@ -891,7 +896,7 @@ function LobbyView.update(view: View, model: Model)
 			if picked then UI.mintDark else UI.ink
 		)
 	end
-	for _, tab in view.tabs do
+	for group, tab in view.tabs do
 		local needs = tab.pack
 		local owned = needs == nil or model.packs[needs] == true
 		if tab.lock then
@@ -901,6 +906,17 @@ function LobbyView.update(view: View, model: Model)
 			tab.unlock.root.Visible = not owned
 		end
 		tab.button.root:SetAttribute("Locked", not owned)
+		-- (a group none of whose kitchens is shown loses its tab too)
+		local shown = false
+		for _, level in Levels.inGroup(group) do
+			shown = shown or chefs >= Levels.minChefs(level)
+		end
+		tab.button.root.Visible = shown
+		if not shown and view.tab == group then
+			-- (the party shrank while this tab was open: back to the picked kitchen's)
+			local picked = Levels.get(model.selected)
+			showTab(view, if picked and picked.group ~= group then picked.group else 1)
+		end
 	end
 
 	view.title.Text = if model.leading

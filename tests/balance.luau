@@ -214,7 +214,8 @@ end
 
 local results = {}
 for _, level in Levels.list do
-	if next(wanted) == nil or wanted[level.id] then
+	-- (the stand-in chefs do not pass things on, so they cannot play a team kitchen)
+	if Levels.minChefs(level) == 1 and (next(wanted) == nil or wanted[level.id]) then
 		for chefCount = 1, Config.MAX_PLAYERS do
 			for _, profile in PROFILES do
 				local total, thresholds

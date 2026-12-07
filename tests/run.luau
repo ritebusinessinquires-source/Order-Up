@@ -106,8 +106,14 @@ for _, level in Levels.list do
 		end
 		h.truthy(#parsed.spawns >= 4, "four spawns")
 		-- every floor cell reachable from the first spawn
-		local seen, queue = {}, { parsed.spawns[1] }
-		seen[parsed.spawns[1].z * parsed.width + parsed.spawns[1].x] = true
+		-- (a team kitchen is split in two on purpose: there the chefs start on both sides)
+		local seen, queue = {}, {}
+		for index, spawn in parsed.spawns do
+			if index == 1 or Levels.minChefs(level) > 1 then
+				seen[spawn.z * parsed.width + spawn.x] = true
+				table.insert(queue, spawn)
+			end
+		end
 		local count = 0
 		while #queue > 0 do
 			local c = table.remove(queue)
@@ -509,7 +515,7 @@ print("twists")
 local function coreLevels()
 	local out = {}
 	for _, level in Levels.list do
-		if not Levels.packOf(level) then
+		if not Levels.packOf(level) and Levels.minChefs(level) == 1 then
 			table.insert(out, level)
 		end
 	end
@@ -518,7 +524,7 @@ end
 
 h.test("three groups of six kitchens, each climbing from easy to hard", function()
 	h.eq(#coreLevels(), 18, "eighteen kitchens that everyone has")
-	h.eq(#Levels.groups - #Levels.packs, 3, "three groups of them")
+	h.eq(#Levels.groups - #Levels.packs, 4, "three groups of them, and the team kitchens")
 	for g = 1, 3 do
 		h.eq(Levels.groups[g].pack, nil, "the streets come first, and need no pass")
 	end
@@ -531,7 +537,11 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 		h.eq(typeof(group.color), "Color3", "and a colour")
 		h.truthy(#group.tab > 0 and #group.tab <= 11, "and a short name for its tab")
 		local members = Levels.inGroup(g)
-		h.eq(#members, if group.pack then 3 else 6, group.name .. ": how many kitchens")
+		h.eq(
+			#members,
+			if group.pack or group.team then 3 else 6,
+			group.name .. ": how many kitchens"
+		)
 		local last = 0
 		local spread = { 0, 0, 0 }
 		for order, level in members do
@@ -550,7 +560,7 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 		means[g] = spread
 		h.eq(
 			table.concat(spread, ","),
-			if group.pack then "1,1,1" else "2,2,2",
+			if group.pack or group.team then "1,1,1" else "2,2,2",
 			group.name .. ": as many easy kitchens as medium and hard ones"
 		)
 	end
@@ -2390,12 +2400,113 @@ do
 	end)
 end
 
+h.test("team kitchens are for two chefs or more, and are split so that they have to be", function()
+	local team = {}
+	for _, level in Levels.list do
+		if Levels.minChefs(level) > 1 then
+			table.insert(team, level)
+			h.truthy(Levels.groups[level.group].team, level.id .. " is in the team group")
+			h.truthy(string.find(level.tagline, "(2 - 4 players)", 1, true), level.id .. " says so")
+			h.eq(Levels.unlocked(level, {}, nil, 1), false, level.id .. " is not for a solo chef")
+			h.truthy(Levels.unlocked(level, {}, nil, 2), level.id .. " opens for two")
+			h.truthy(Levels.unlocked(level, {}, nil, 4), level.id .. " and for four")
+			-- the first two chefs start on different sides, and neither side has everything
+			local parsed = Grid.parse(level)
+			local function side(spawn)
+				local seen, queue = {}, { spawn }
+				seen[spawn.z * parsed.width + spawn.x] = true
+				while #queue > 0 do
+					local c = table.remove(queue)
+					for _, o in Grid.OFFSET do
+						local x, z = c.x + o.x, c.z + o.z
+						if Grid.isFloor(parsed, x, z) and not seen[z * parsed.width + x] then
+							seen[z * parsed.width + x] = true
+							table.insert(queue, { x = x, z = z })
+						end
+					end
+				end
+				local kinds, shared = {}, 0
+				for _, station in parsed.stations do
+					for _, o in Grid.OFFSET do
+						if seen[(station.z + o.z) * parsed.width + station.x + o.x] then
+							kinds[station.kind] = true
+						end
+					end
+				end
+				return seen, kinds, shared
+			end
+			local seenA, kindsA = side(parsed.spawns[1])
+			local seenB, kindsB = side(parsed.spawns[2])
+			local second = parsed.spawns[2]
+			h.eq(
+				seenA[second.z * parsed.width + second.x],
+				nil,
+				level.id .. ": chefs 1 and 2 are apart"
+			)
+			h.truthy(
+				not (kindsA.pass and kindsA.crate) or not kindsB.crate,
+				level.id .. ": no side is whole"
+			)
+			h.truthy(kindsA.pass or kindsB.pass, level.id .. ": somebody can serve")
+			-- and something both can reach, to pass things across
+			local bridge = false
+			for _, station in parsed.stations do
+				local a, b = false, false
+				for _, o in Grid.OFFSET do
+					local key = (station.z + o.z) * parsed.width + station.x + o.x
+					a = a or seenA[key] == true
+					b = b or seenB[key] == true
+				end
+				bridge = bridge or (a and b) or station.kind == "belt"
+			end
+			h.truthy(bridge, level.id .. ": there is a way to hand things over")
+			local _ = seenB
+		end
+	end
+	h.eq(#team, 3, "three of them")
+	for _, level in Levels.list do
+		if Levels.minChefs(level) == 1 then
+			h.truthy(
+				Levels.unlocked(level, { pack_alien = true, pack_zombie = true }, nil, 1),
+				level.id
+			)
+		end
+	end
+end)
+
+h.test("team kitchens: what one side puts on the belt arrives on the other", function()
+	local sim = newSim("team_divide")
+	sim:addPlayer(2)
+	local belts = {}
+	for _, s in sim.stations do
+		if s.kind == "belt" and s.z == 2 then
+			table.insert(belts, s)
+		end
+	end
+	table.sort(belts, function(a, b)
+		return a.x < b.x
+	end)
+	h.truthy(#belts >= 3, "a belt across the gap")
+	sim:grab(1, find(sim, "crate", "tortilla").id)
+	h.truthy(sim:grab(1, belts[1].id), "the prep chef puts a tortilla on the belt")
+	run(sim, Config.BELT_STEP * (#belts + 1))
+	h.truthy(belts[#belts].item, "it rides to the far end and waits there")
+	h.truthy(sim:grab(2, belts[#belts].id), "where the other chef takes it")
+	h.eq(sim:getPlayer(2).held.ingredient, "tortilla", "the same tortilla")
+end)
+
 h.test("Next walks the kitchens in order and skips locked packs", function()
 	local last = Levels.list[18]
 	h.eq(Levels.after(Levels.get("diner"), {}).id, Levels.list[2].id, "the one after")
-	h.eq(Levels.after(last, {}).id, "diner", "no packs: round to the start")
+	h.eq(Levels.after(last, {}, nil, 1).id, "diner", "no packs: round to the start")
+	h.eq(Levels.after(last, {}, nil, 2).id, "team_divide", "two chefs go on to the team kitchens")
+	h.eq(Levels.after(Levels.get("team_loop"), {}, nil, 2).id, "diner", "and round again")
 	h.eq(Levels.after(last, { pack_zombie = true }).id, "zombie_graveyard", "skips the alien pack")
-	h.eq(Levels.after(Levels.get("zombie_ballroom"), { pack_zombie = true }).id, "diner", "wraps")
+	h.eq(
+		Levels.after(Levels.get("zombie_ballroom"), { pack_zombie = true }, nil, 1).id,
+		"diner",
+		"wraps"
+	)
 end)
 
 print("gameplay perks")
@@ -2862,11 +2973,15 @@ h.test("kitchens open one at a time", function()
 		if before then
 			h.eq(before.index, level.index - 1, level.id .. " follows the kitchen before it")
 			h.eq(Levels.packOf(before), Levels.packOf(level), level.id .. ": in the same pack")
+			h.eq(Levels.minChefs(before) > 1, Levels.minChefs(level) > 1, level.id .. ": same sort")
 			h.eq(Levels.opened(level, none), false, level.id .. " starts locked")
 			h.truthy(Levels.opened(level, { [before.id] = true }), level.id .. " opens after it")
 			h.truthy(Levels.opened(level, { [level.id] = true }), "what was played stays open")
 		else
-			h.truthy(level.index == 1 or Levels.packOf(level) ~= nil, "only packs start afresh")
+			h.truthy(
+				level.index == 1 or Levels.packOf(level) ~= nil or level.id == "team_divide",
+				"only packs and the team kitchens start afresh"
+			)
 			h.truthy(Levels.opened(level, none), level.id .. " is open from the start")
 		end
 	end
@@ -2877,7 +2992,7 @@ h.test("kitchens open one at a time", function()
 	local alien = Levels.get("alien_bar")
 	h.eq(Levels.unlocked(alien, {}, none), false, "a pack's first kitchen still needs the pack")
 	h.truthy(Levels.unlocked(alien, { pack_alien = true }, none), "and only the pack")
-	h.eq(Levels.after(first, {}, none).id, first.id, "nothing earned: next is this one again")
+	h.eq(Levels.after(first, {}, none, 1).id, first.id, "nothing earned: next is this one again")
 	h.eq(Levels.after(first, {}, { [first.id] = true }).id, second.id, "earned: on to the next")
 end)
 

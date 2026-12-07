@@ -1559,6 +1559,27 @@ do
 		check("so do its kitchens", card.lock.Visible and not card.stars[1].Visible)
 		check("and it offers the pack", tab.unlock ~= nil and tab.unlock.root.Visible)
 		check("street kitchens have no padlock", not lobbyView.cards.diner.lock.Visible)
+		-- team kitchens (two chefs or more) are shown to a party that can run them, and to
+		-- nobody else
+		local teamGroup = Levels.get("team_divide").group
+		local enough = #State.party() >= 2
+		check(
+			"team kitchens are shown to parties of two or more only",
+			lobbyView.cards.team_divide.button.root.Visible == enough
+				and lobbyView.cards.team_loop.button.root.Visible == enough
+				and lobbyView.tabs[teamGroup].button.root.Visible == enough,
+			#State.party()
+		)
+		check("the other tabs are all there", lobbyView.tabs[1].button.root.Visible)
+		check(
+			"a chef alone could not pick one",
+			not Levels.unlocked(Levels.get("team_divide"), State.packs(), nil, 1)
+				and Levels.unlocked(Levels.get("team_divide"), State.packs(), nil, 2)
+		)
+		check(
+			"its description says who it is for",
+			string.find(Levels.get("team_divide").tagline, "(2 - 4 players)", 1, true) ~= nil
+		)
 		local pass = Store.pass("pack_alien")
 		local prompts, sends = #ShopClient.prompted, #Net.sent
 		Menus._debug().pick("alien_bar")

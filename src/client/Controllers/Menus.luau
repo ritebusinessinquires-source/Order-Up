@@ -83,6 +83,9 @@ local function pick(levelId: string)
 		return
 	end
 	local open = State.open()
+	if #State.party() < Levels.minChefs(level) then
+		return -- a team kitchen, and a party too small for it (it is not shown either)
+	end
 	if open and not open[levelId] then
 		return -- not earned yet: the kitchen before it has to be finished first (padlock)
 	end
@@ -275,7 +278,7 @@ local function stepPick(step: number)
 	local open = State.open()
 	local list: { typeof(Levels.list[1]) } = {}
 	for _, level in Levels.list do
-		if Levels.unlocked(level, packs) and (not open or open[level.id]) then
+		if Levels.unlocked(level, packs, nil, #State.party()) and (not open or open[level.id]) then
 			table.insert(list, level)
 		end
 	end

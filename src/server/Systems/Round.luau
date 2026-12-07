@@ -164,7 +164,8 @@ local function publishPacks()
 	local done = partyDone()
 	local open: { string } = {}
 	for _, entry in Levels.list do
-		if not done or Levels.opened(entry, done) then
+		local enough = partySize() >= Levels.minChefs(entry)
+		if enough and (not done or Levels.opened(entry, done)) then
 			table.insert(open, entry.id)
 		end
 	end
@@ -215,7 +216,7 @@ end
 
 local function toLobby()
 	-- a pack's kitchen is only open while somebody here owns the pack
-	if not Levels.unlocked(level, partyPacks(), partyDone()) then
+	if not Levels.unlocked(level, partyPacks(), partyDone(), partySize()) then
 		level = Levels.fallback()
 	end
 	setPhase("lobby")
@@ -239,7 +240,7 @@ end
 -- one its picked kitchen needs (its owner left before the round began). A round that is
 -- already counting down or being played carries on.
 local function packsChanged()
-	if phase == "lobby" and not Levels.unlocked(level, partyPacks(), partyDone()) then
+	if phase == "lobby" and not Levels.unlocked(level, partyPacks(), partyDone(), partySize()) then
 		toLobby()
 	elseif stateFolder then
 		publishPacks()
@@ -412,7 +413,11 @@ local function step(dt: number)
 	end
 	local t = now()
 	if phase == "countdown" then
-		if t >= endsAt then
+		if partySize() < Levels.minChefs(level) then
+			-- somebody left during the countdown, and this kitchen (a team kitchen) needs
+			-- more chefs than are here now
+			toLobby()
+		elseif t >= endsAt then
 			startService()
 		end
 	elseif phase == "playing" then
@@ -534,7 +539,7 @@ function Round.init()
 		if not choice or choice.id == level.id or os.clock() - lastPick < PICK_GAP then
 			return
 		end
-		if not Levels.unlocked(choice, partyPacks(), partyDone()) then
+		if not Levels.unlocked(choice, partyPacks(), partyDone(), partySize()) then
 			return -- a pack nobody here owns, or a kitchen the party has not earned yet
 		end
 		lastPick = os.clock()
@@ -546,7 +551,7 @@ function Round.init()
 		if phase ~= "lobby" or not Party.isLeader(player) then
 			return
 		end
-		if Levels.unlocked(level, partyPacks(), partyDone()) then
+		if Levels.unlocked(level, partyPacks(), partyDone(), partySize()) then
 			beginRound(level)
 		else
 			toLobby() -- (falls back to a kitchen the party does have)
@@ -563,12 +568,14 @@ function Round.init()
 		end
 		if action == "next" then
 			-- on to the next kitchen the party can play
-			local onward = Levels.after(level, partyPacks())
-			if not Levels.unlocked(onward, partyPacks(), partyDone()) then
+			local onward = Levels.after(level, partyPacks(), nil, partySize())
+			if not Levels.unlocked(onward, partyPacks(), partyDone(), partySize()) then
 				onward = level -- the next kitchen is not earned yet: this one again
 			end
 			beginRound(onward)
-		elseif action == "retry" and Levels.unlocked(level, partyPacks(), partyDone()) then
+		elseif
+			action == "retry" and Levels.unlocked(level, partyPacks(), partyDone(), partySize())
+		then
 			beginRound(level)
 		elseif action == "retry" or action == "lobby" then
 			-- (the pack's owner left during the round: back to the kitchens instead)

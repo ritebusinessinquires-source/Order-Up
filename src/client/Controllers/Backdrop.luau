@@ -23,7 +23,6 @@ type Drift = {
 	period: number,
 	phase: number,
 	base: CFrame,
-	parts: { BasePart },
 	shown: number, -- the fade last applied (-1: none yet)
 	-- orbit
 	centre: Vector3,
@@ -77,7 +76,7 @@ function Backdrop.pose(drift: Drift, now: number): (CFrame, number)
 		if ahead.Magnitude < 1e-4 then
 			ahead = Vector3.new(0, 0, -1)
 		end
-		local lift = math.sin(now * 1.7 + drift.phase * TAU) * drift.bob
+		local lift = math.sin((now * 1.7) % TAU + drift.phase * TAU) * drift.bob
 		pos += Vector3.new(0, lift, 0)
 		return CFrame.lookAt(pos, pos + ahead), 0
 	elseif drift.motion == "slide" then
@@ -102,7 +101,7 @@ function Backdrop.pose(drift: Drift, now: number): (CFrame, number)
 	-- bob
 	local lift = math.sin(t * TAU) * drift.amp
 	local turned = if drift.turn ~= 0
-		then CFrame.Angles(0, now / drift.turn * TAU, 0)
+		then CFrame.Angles(0, (now / drift.turn % 1) * TAU, 0)
 		else CFrame.identity
 	return drift.base * CFrame.new(0, lift, 0) * turned, 0
 end
@@ -111,12 +110,6 @@ local function add(instance: Instance)
 	if not instance:IsA("Model") or drifts[instance] then
 		return
 	end
-	local parts: { BasePart } = {}
-	for _, child in instance:GetDescendants() do
-		if child:IsA("BasePart") then
-			table.insert(parts, child)
-		end
-	end
 	local motion = instance:GetAttribute("Motion")
 	drifts[instance] = {
 		model = instance,
@@ -124,7 +117,6 @@ local function add(instance: Instance)
 		period = number(instance, "Period", 10),
 		phase = number(instance, "Phase", 0),
 		base = instance:GetPivot(),
-		parts = parts,
 		shown = -1,
 		centre = vector(instance, "Centre"),
 		rx = number(instance, "RadiusX", 10),
@@ -163,8 +155,11 @@ function Backdrop.step(now: number)
 		local level = math.floor(faded * 20 + 0.5) / 20
 		if level ~= drift.shown then
 			drift.shown = level
-			for _, part in drift.parts do
-				part.LocalTransparencyModifier = level
+			-- (asked afresh: its parts may have arrived after the model itself did)
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.LocalTransparencyModifier = level
+				end
 			end
 		end
 	end

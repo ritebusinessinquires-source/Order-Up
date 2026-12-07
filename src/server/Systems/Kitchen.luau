@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Levels = require(Shared.Levels)
 local Grid = require(Shared.Util.Grid)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
@@ -223,10 +224,23 @@ local function buildPads(built: LevelBuilder.Built): { SpawnLocation }
 	return pads
 end
 
+-- Which spawn point a chef takes. Normally their seat's; in a team kitchen (split in two,
+-- odd spawns on one side and even ones on the other) their place among the chefs who are
+-- here, so that two chefs are always on opposite sides whatever seats they hold.
+local function slotOf(player: Player, loaded: Loaded): number
+	if Levels.minChefs(loaded.level) > 1 then
+		local place = table.find(Chefs.list(), player)
+		if place then
+			return place
+		end
+	end
+	return Chefs.seatOf(player)
+end
+
 local function assignPad(player: Player, loaded: Loaded)
 	local pads = loaded.pads
 	if #pads > 0 then
-		player.RespawnLocation = pads[(Chefs.seatOf(player) - 1) % #pads + 1]
+		player.RespawnLocation = pads[(slotOf(player, loaded) - 1) % #pads + 1]
 	end
 end
 
@@ -236,7 +250,7 @@ function Kitchen.spawnFor(player: Player): CFrame?
 		return nil
 	end
 	local spawns = loaded.built.spawns
-	return spawns[(Chefs.seatOf(player) - 1) % #spawns + 1]
+	return spawns[(slotOf(player, loaded) - 1) % #spawns + 1]
 end
 
 function Kitchen.place(player: Player)

@@ -205,6 +205,21 @@ No two kitchens share an outline, and each stands in a setting of its own
 | Creaky Crypt Cafe | a keyhole | green ooze, floating candles, coffins, bats |
 | Monster Mash Ballroom | a diamond | ghosts waltzing round the outside, candles, bats |
 
+### Team kitchens (2 - 4 players)
+
+A sixth tab, **Team**, holds three kitchens that are split in two so that nobody can run
+one alone (`minChefs = 2` in `Levels`): The Great Divide (prep on one mesa, stoves and
+the pass on the other, only belts between), Twin Tugs (two boats lashed together by three
+shared worktops: grill and sink on one, boards, plates and the pass on the other) and
+Inside the Loop (the stoves and boards shut inside the reversing belt). Chefs 1 and 3
+start on one side, 2 and 4 on the other.
+
+A party of one is not shown the tab or its kitchens, and the server refuses the pick
+(`Levels.unlocked` takes the party's size). Their descriptions end "(2 - 4 players)".
+If a party shrinks to one in the lobby it is moved to a kitchen it can play; a round
+already under way carries on. Their star targets are set by hand, because the balance
+bot's chefs do not pass things to each other.
+
 Kitchens over water, lava or open space have ground that follows their outline
 (`Backdrops.tight`), so the setting shows round every corner and through every gap; the
 rest keep their island, with something small growing in the corners the outline leaves.
