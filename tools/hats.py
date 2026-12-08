@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pictures of every hat on a plain R6 chef: out/hats/<id>_front.png, _side.png, _top.png
-and out/hats/sheet.png. Runs tests/engine/hats.luau in the place (tools/oc.py save
+and out/hats/sheet.png. --kitchen draws them as worn in a kitchen, each in its chef's
+colour. Runs tests/engine/hats.luau in the place (tools/oc.py save
 first). --reuse redraws the last engine result.
 
 Rendered outside Roblox: shapes, sizes and where a hat sits are exact; lighting is not,
@@ -25,8 +26,14 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     result = OUT / "result.json"
     if "--reuse" not in sys.argv:
+        source = (ROOT / "tests" / "engine" / "hats.luau").read_text()
+        marker = "local TINT = false"
+        if marker not in source:
+            raise SystemExit("hats.luau has lost its TINT line")
+        script = OUT / "run.luau"
+        script.write_text(source.replace(marker, "local TINT = true") if "--kitchen" in sys.argv else source)
         subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(ROOT / "tests" / "engine" / "hats.luau"),
+            [sys.executable, str(ROOT / "tools" / "oc.py"), "run", str(script),
              "--timeout", "120", "--out", str(result)],
             check=True,
         )

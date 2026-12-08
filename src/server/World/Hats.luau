@@ -81,8 +81,8 @@ local SHAPES: { [string]: Builder } = {
 			Kit.mesh(
 				parent,
 				"ChefHat",
-				Vector3.new(1.95, 1.5, 1.95),
-				top * CFrame.new(0, 0.52, 0),
+				Vector3.new(2.15, 1.62, 2.15),
+				top * CFrame.new(0, 0.56, 0),
 				color,
 				MAIN
 			),
@@ -465,9 +465,17 @@ local EFFECTS: { [string]: Dresser } = {
 -- Builds the hat with id `hatId` (anything unknown gives the plain toque) on a head whose
 -- crown is at `top`. A VIP's plain toque is golden, as it always was. Returns the parts,
 -- main one first, anchored and unwelded.
-function Hats.build(parent: Instance, top: CFrame, hatId: unknown, vip: boolean): { BasePart }
+-- With a `tint` the hat is that colour instead of its own (a chef's colour, in a
+-- kitchen): its trim, glow and effects stay, so it is still plainly the hat it is.
+function Hats.build(
+	parent: Instance,
+	top: CFrame,
+	hatId: unknown,
+	vip: boolean,
+	tint: Color3?
+): { BasePart }
 	local hat = Perks.hatOrDefault(hatId)
-	local color = if vip and hat.id == Perks.DEFAULT_HAT then VIP_GOLD else hat.color
+	local color = tint or (if vip and hat.id == Perks.DEFAULT_HAT then VIP_GOLD else hat.color)
 	local parts = (SHAPES[hat.shape] or SHAPES.toque)(parent, top, hat, color)
 	local main = parts[1]
 	main:SetAttribute("Hat", hat.id)

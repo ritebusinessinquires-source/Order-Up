@@ -155,12 +155,14 @@ function Party.begin(value: Record)
 	local clean = sanitize(value)
 	if clean then
 		record = clean
+		Chefs.lineUp(clean.members)
 		refresh()
 	end
 end
 
 function Party.clear()
 	record = nil
+	Chefs.lineUp({})
 	sealed = nil
 	refresh()
 end
@@ -242,6 +244,7 @@ local function loadRecord()
 			local clean = sanitize(value)
 			if clean then
 				record = clean
+				Chefs.lineUp(clean.members)
 				refresh()
 				Party.Changed:Fire() -- who is expected is news even if nobody moved
 				for _, player in Chefs.list() do

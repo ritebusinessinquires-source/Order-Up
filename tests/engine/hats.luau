@@ -12,6 +12,14 @@ local Perks = require(Shared.Perks)
 local Chefs = require(Server.Systems.Chefs)
 local Kit = require(Server.World.Kit)
 local Rig = require(Server.World.Rig)
+local Mode = require(Server.Mode)
+local Palette = require(Shared.Palette)
+
+-- TINT is rewritten by tools/hats.py --kitchen: the hats as worn in a kitchen, each in
+-- its chef's colour.
+local TINT = false
+local was = Mode.get()
+Mode.set(if TINT then "party" else "hub")
 local SceneDump = require(ServerStorage.Dev.SceneDump)
 
 local out = { failures = {}, steps = {}, hats = {}, fit = {} }
@@ -53,7 +61,8 @@ for index, hat in Perks.hats do
 		(body:FindFirstChild(name) :: BasePart).CFrame = at * offset
 	end
 	body.Parent = stage
-	Chefs.dressBody(body, Color3.fromRGB(92, 172, 255), hat.id)
+	local chefColor = Palette.chefs[(index - 1) % #Palette.chefs + 1]
+	Chefs.dressBody(body, chefColor, hat.id)
 
 	local head = body:FindFirstChild("Head") :: BasePart
 	local crownY = head.Position.Y + HEAD / 2
@@ -62,10 +71,26 @@ for index, hat in Perks.hats do
 	check(hat.id .. ": it has a hat", main ~= nil)
 	if main and main:IsA("BasePart") then
 		check(hat.id .. ": it says which hat it is", main:GetAttribute("Hat") == hat.id)
+		check(
+			hat.id .. ": in a kitchen it is the chef's colour, in the plaza its own",
+			main.Color == (if TINT then chefColor else hat.color),
+			tostring(main.Color)
+		)
+		check(
+			hat.id .. ": a neckerchief in the chef's colour",
+			(function()
+				local scarf = outfit:FindFirstChild("Kerchief")
+				return scarf ~= nil and scarf:IsA("BasePart") and scarf.Color == chefColor
+			end)()
+		)
 		-- everything worn on the head, but not the ring on the floor
 		local low, high, wide = math.huge, -math.huge, 0
 		for _, part in outfit:GetDescendants() do
-			if part:IsA("BasePart") and part.Name ~= "SeatRing" then
+			local worn = part.Name ~= "SeatRing"
+				and part.Name ~= "Kerchief"
+				and part.Name ~= "Knot"
+				and part.Name ~= "Tail"
+			if part:IsA("BasePart") and worn then
 				local size = part.Size
 				local reach = math.max(size.X, size.Y, size.Z) / 2
 				low = math.min(low, part.Position.Y - size.Y / 2)
@@ -103,4 +128,5 @@ end
 out.scene = SceneDump.encode({ stage }, "hats", Color3.fromRGB(226, 232, 240))
 out.spacing = SPACING
 stage:Destroy()
+Mode.set(was)
 return out

@@ -72,11 +72,13 @@ Palette.ui = table.freeze({
 })
 
 -- Chef colours, by seat number.
+-- Chef colours by seat: the first chef in is red, then green, blue and yellow. In a
+-- kitchen a chef's hat and neckerchief are this colour, whatever hat it is.
 Palette.chefs = table.freeze({
-	rgb(238, 82, 72),
-	rgb(92, 172, 255),
-	rgb(255, 198, 56),
-	rgb(84, 204, 164),
+	rgb(226, 56, 48),
+	rgb(104, 190, 64),
+	rgb(56, 116, 226),
+	rgb(250, 196, 44),
 })
 
 -- Queue colours in the plaza, by party size (solo, duo, trio, squad).

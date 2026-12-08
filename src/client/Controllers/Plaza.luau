@@ -217,8 +217,13 @@ local function buildSign(model: Model, size: number): Sign?
 end
 
 local function refreshSign(sign: Sign, queue: Queue, now: number)
+	-- a hat for each place in the queue, in the colour that chef will cook in: the
+	-- first in is red, then green, blue, yellow
+	local colors = Palette.chefs
 	for index, hat in sign.hats do
-		hat.ImageTransparency = if index <= #queue.members then 0 else 0.72
+		local filled = index <= #queue.members
+		hat.ImageTransparency = if filled then 0 else 0.72
+		hat.ImageColor3 = if filled then colors[(index - 1) % #colors + 1] else UI.white
 	end
 	sign.lock.Visible = queue.friendsOnly
 	sign.card.BackgroundColor3 = if queue.friendsOnly then UI.paperShade else UI.paper
@@ -253,7 +258,7 @@ local function refreshPanel()
 	for index, userId in queue.members do
 		members[index] = {
 			name = Local.nameOf(userId),
-			color = colors[(Local.seatOf(userId) - 1) % #colors + 1],
+			color = colors[(index - 1) % #colors + 1], -- (their place in the queue)
 			leader = index == 1,
 			me = userId == me,
 		}

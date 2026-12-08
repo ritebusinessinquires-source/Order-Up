@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Palette = require(Shared.Palette)
 local Signal = require(Shared.Util.Signal)
+local Mode = require(script.Parent.Parent.Mode)
 local Hats = require(script.Parent.Parent.World.Hats)
 local Kit = require(script.Parent.Parent.World.Kit)
 local Rig = require(script.Parent.Parent.World.Rig)
@@ -36,18 +37,57 @@ local poses: { [Player]: Pose } = {}
 local respawning: { [Player]: boolean } = {}
 local bodiless: { [Player]: number } = {}
 
+-- A party's chefs in the order they stood in their queue, once that is known: the
+-- first is seat 1 (red), the second seat 2 (green), and so on.
+local lineUp: { number } = {}
+
 local function claimSeat(player: Player): number
 	local taken: { [number]: boolean } = {}
 	for _, seat in seats do
 		taken[seat] = true
 	end
-	local seat = 1
+	local wanted = table.find(lineUp, player.UserId)
+	local seat = if wanted and not taken[wanted] then wanted else 1
 	while taken[seat] do
 		seat += 1
 	end
 	seats[player] = seat
 	player:SetAttribute("Seat", seat)
 	return seat
+end
+
+-- Seats the chefs who are here by their place in `order` (user ids), and whoever joins
+-- later by theirs. Chefs not in it keep a seat after everyone who is. Their colours, and
+-- so their hats, follow.
+function Chefs.lineUp(order: { number })
+	lineUp = table.clone(order)
+	local here = Chefs.list() -- (by the seats they have now)
+	local placed: { [Player]: number } = {}
+	local taken: { [number]: boolean } = {}
+	for _, player in here do
+		local wanted = table.find(lineUp, player.UserId)
+		if wanted and not taken[wanted] then
+			placed[player] = wanted
+			taken[wanted] = true
+		end
+	end
+	local nextFree = 1
+	for _, player in here do
+		if not placed[player] then
+			while taken[nextFree] do
+				nextFree += 1
+			end
+			placed[player] = nextFree
+			taken[nextFree] = true
+		end
+	end
+	for player, seat in placed do
+		if seats[player] ~= seat then
+			seats[player] = seat
+			player:SetAttribute("Seat", seat)
+			Chefs.redress(player)
+		end
+	end
 end
 
 function Chefs.seatOf(player: Player): number
@@ -110,6 +150,13 @@ local function sparkle(hat: BasePart)
 	emitter.Parent = hat
 end
 
+-- In a kitchen every hat is the colour of the chef under it, so four chefs can be told
+-- apart at a glance from above. In the plaza hats keep their own colours: that is where
+-- they are shown off, and there are more chefs there than colours.
+local function tinted(): boolean
+	return Mode.get() == "party"
+end
+
 local function dressBody(character: Model, color: Color3, hatId: any, vip: boolean)
 	local head = character:FindFirstChild("Head")
 	local hrp = character:FindFirstChild("HumanoidRootPart")
@@ -140,7 +187,8 @@ local function dressBody(character: Model, color: Color3, hatId: any, vip: boole
 	local top = head.CFrame * CFrame.new(0, crown, 0)
 	-- The hat they have on (the `Hat` attribute follows their wallet: see Systems/Perks).
 	-- A VIP's plain toque is golden, and whatever a VIP wears sparkles.
-	local hat = Hats.build(outfit, top, hatId, vip)
+	local tint = if tinted() then color else nil
+	local hat = Hats.build(outfit, top, hatId, vip, tint)
 	if vip then
 		sparkle(hat[1])
 	end
@@ -153,10 +201,52 @@ local function dressBody(character: Model, color: Color3, hatId: any, vip: boole
 		"Torus",
 		Vector3.new(1.58, 0.2, 1.58),
 		top * CFrame.new(0, -0.18, 0),
-		color,
+		if tint then Palette.shade(color, -0.28) else color,
 		{ name = "ColourBand" }
 	)
 	weldTo(head, band)
+
+	-- A neckerchief in the chef's colour, knotted at the front (an R6 torso faces -Z).
+	local torso = character:FindFirstChild("Torso")
+	if torso and torso:IsA("BasePart") then
+		local neck = torso.CFrame * CFrame.new(0, torso.Size.Y / 2, 0)
+		local front = -torso.Size.Z / 2
+		local scarf: { BasePart } = {
+			Kit.mesh(
+				outfit,
+				"Torus",
+				Vector3.new(1.5, 0.3, 1.16),
+				neck * CFrame.new(0, 0.02, 0),
+				color,
+				{ name = "Kerchief" }
+			),
+			Kit.ball(
+				outfit,
+				0.3,
+				neck * CFrame.new(0, -0.16, front - 0.08),
+				Palette.shade(color, -0.15),
+				{ name = "Knot" }
+			),
+		}
+		for _, side in { -1, 1 } do
+			table.insert(
+				scarf,
+				Kit.mesh(
+					outfit,
+					"Cone",
+					Vector3.new(0.4, 0.62, 0.14),
+					neck
+						* CFrame.new(side * 0.17, -0.44, front - 0.07)
+						* CFrame.Angles(0, 0, math.pi + side * math.rad(22)),
+					color,
+					{ name = "Tail" }
+				)
+			)
+		end
+		for _, part in scarf do
+			weldTo(torso, part)
+		end
+	end
 
 	-- A coloured ring on the floor so each chef can find themselves from above.
 	-- On an R6 body HipHeight is only an offset (0) on top of the 2 stud legs, so the
@@ -393,6 +483,12 @@ end
 
 function Chefs.init()
 	Rig.prepare()
+	-- (Studio and tests switch one server between plaza and kitchen: hats follow)
+	Mode.Changed:Connect(function()
+		for player in seats do
+			Chefs.redress(player)
+		end
+	end)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		if not seats[player] then

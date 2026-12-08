@@ -784,6 +784,13 @@ inside and comes down 0.26 over the crown, to the brow and clear of the face. A 
 narrower or higher sits on the head like a lid. A catalogue head on an R6 body is the
 same 2 x 1 x 1 part drawn through a file mesh, and is taken to have the classic outline.
 The chef's colour is a trim round the brow of whatever they wear.
+**Chef colours** go by seat: red, green, blue, yellow (`Palette.chefs`). In a kitchen a
+chef's hat is that colour whatever hat it is (its trim, glow and effects stay its own),
+and so is their neckerchief; in the plaza hats keep their own colours. A party is seated
+in the order it stood in its queue (`Chefs.lineUp`), so the first chef onto the pad
+cooks in red. The floating sign over each queue pad and the queue panel show the same
+colours by place in the queue. `python3 tools/hats.py --kitchen` draws the kitchen look.
+
 `python3 tools/hats.py` draws every hat on a plain chef from the front, the side and
 above (`out/hats/sheet.png`), and `tests/engine/hats.luau` checks that each sits on the
 head, stops short of the face, is centred and moves with the head. Those pictures show
