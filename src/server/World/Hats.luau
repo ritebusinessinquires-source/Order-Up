@@ -10,7 +10,8 @@
 --              a bright light and a ribbon that follows the chef
 --
 -- Everything is sized for an R6 head (see the README) and placed from `top`, the crown
--- of the head. Parts come back anchored; the caller welds them to the head.
+-- of the head: a hat comes down over it to the brow, and is wider inside than the head.
+-- tools/hats.py draws every hat on a chef; tests/engine/hats.luau checks the fit. Parts come back anchored; the caller welds them to the head.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -54,118 +55,140 @@ type Builder = (parent: Instance, top: CFrame, hat: Perks.Hat, color: Color3) ->
 
 local MAIN: Kit.Options = { name = "ChefHat" }
 
+-- How far a hat comes down over the head from the crown: to the brow, clear of the face.
+local DOWN = 0.26
+-- The inside of every hat: a classic head is 1.25 across, and a hat any narrower sits
+-- on top of it like a lid instead of being worn.
+local FIT = 1.42
+
+-- A band from the brow up to `rise` above the crown, the part of a hat the head is in.
+local function fitted(parent: Instance, top: CFrame, rise: number, color: Color3, name: string)
+	local height = rise + DOWN
+	return Kit.mesh(
+		parent,
+		"SoftCyl",
+		Vector3.new(FIT, height, FIT),
+		top * CFrame.new(0, rise - height / 2, 0),
+		color,
+		{ name = name }
+	)
+end
+
 local SHAPES: { [string]: Builder } = {
-	-- the pleated chef's hat
+	-- the pleated chef's hat: a band round the head and the puff rising out of it
 	toque = function(parent, top, _, color)
 		return {
 			Kit.mesh(
 				parent,
 				"ChefHat",
-				Vector3.new(1.75, 1.5, 1.75),
-				top * CFrame.new(0, 0.55, 0),
+				Vector3.new(1.95, 1.5, 1.95),
+				top * CFrame.new(0, 0.52, 0),
 				color,
 				MAIN
 			),
+			fitted(parent, top, 0.32, color, "Band"),
 		}
 	end,
-	-- a soft disc worn at a tilt, with a stalk
+	-- a soft disc worn at a tilt over a dark headband, with a stalk
 	beret = function(parent, top, hat, color)
-		local tilt = top * CFrame.new(0.1, 0.12, 0) * CFrame.Angles(0, 0, math.rad(-9))
+		local tilt = top * CFrame.new(0.12, 0, 0) * CFrame.Angles(0, 0, math.rad(-10))
 		return {
 			Kit.mesh(
 				parent,
 				"Dome",
-				Vector3.new(2.05, 0.66, 2.05),
-				tilt * CFrame.new(0, 0.2, 0),
+				Vector3.new(2.1, 0.7, 2.1),
+				tilt * CFrame.new(0, 0.3, 0),
 				color,
 				MAIN
 			),
-			Kit.ball(parent, 0.22, tilt * CFrame.new(0, 0.6, 0), hat.accent, { name = "Stalk" }),
+			fitted(parent, top, 0.06, hat.accent, "Band"),
+			Kit.ball(parent, 0.22, tilt * CFrame.new(0, 0.7, 0), hat.accent, { name = "Stalk" }),
 		}
 	end,
-	-- a folded paper cap, long front to back, with a stripe
+	-- a folded paper cap, long front to back, with a stripe and a crease along the top
 	cap = function(parent, top, hat, color)
 		return {
 			Kit.mesh(
 				parent,
 				"RoundBox",
-				Vector3.new(1.2, 0.78, 1.85),
-				top * CFrame.new(0, 0.26, 0),
+				Vector3.new(FIT, 0.82, 1.72),
+				top * CFrame.new(0, 0.15, 0),
 				color,
 				MAIN
 			),
 			Kit.mesh(
 				parent,
 				"RoundBox",
-				Vector3.new(1.26, 0.22, 1.91),
-				top * CFrame.new(0, 0.14, 0),
+				Vector3.new(FIT + 0.06, 0.22, 1.78),
+				top * CFrame.new(0, -0.1, 0),
 				hat.accent,
 				{ name = "Stripe" }
 			),
+			Kit.mesh(
+				parent,
+				"RoundBox",
+				Vector3.new(0.2, 0.16, 1.5),
+				top * CFrame.new(0, 0.58, 0),
+				hat.accent,
+				{ name = "Crease" }
+			),
 		}
 	end,
-	-- a saucepan, upside down
+	-- a saucepan, upside down, with the head well inside it
 	pot = function(parent, top, hat, color)
 		return {
 			Kit.mesh(
 				parent,
 				"Pot",
 				Vector3.new(2.35, 1.15, 1.85),
-				top * CFrame.new(0, 0.4, 0) * CFrame.Angles(math.pi, 0, 0),
+				top * CFrame.new(0, 0.3, 0) * CFrame.Angles(math.pi, 0, 0),
 				color,
 				{ name = "ChefHat", material = Enum.Material.Metal, reflectance = 0.2 }
 			),
 			Kit.ball(
 				parent,
-				0.26,
-				top * CFrame.new(0, 1.02, 0),
+				0.28,
+				top * CFrame.new(0, 0.93, 0),
 				hat.accent,
 				{ name = "Knob", material = Enum.Material.Metal }
 			),
 		}
 	end,
-	-- brim, tall crown and a glowing band
+	-- brim at the brow, tall crown and a glowing band
 	tophat = function(parent, top, hat, color)
 		return {
 			Kit.mesh(
 				parent,
 				"SoftCyl",
-				Vector3.new(1.4, 1.5, 1.4),
-				top * CFrame.new(0, 0.74, 0),
+				Vector3.new(FIT, 1.5, FIT),
+				top * CFrame.new(0, 0.62, 0),
 				color,
 				MAIN
 			),
 			Kit.mesh(
 				parent,
 				"SoftDisc",
-				Vector3.new(2.25, 0.18, 2.25),
-				top * CFrame.new(0, 0.05, 0),
+				Vector3.new(2.3, 0.16, 2.3),
+				top * CFrame.new(0, -0.12, 0),
 				color,
 				{ name = "Brim" }
 			),
 			Kit.mesh(
 				parent,
 				"Torus",
-				Vector3.new(1.56, 0.26, 1.56),
-				top * CFrame.new(0, 0.3, 0),
+				Vector3.new(FIT + 0.14, 0.26, FIT + 0.14),
+				top * CFrame.new(0, 0.1, 0),
 				hat.accent,
 				{ name = "Band", material = Enum.Material.Neon, shadow = false }
 			),
 		}
 	end,
-	-- a circlet with six points and three jewels
+	-- a circlet round the brow with six points and three jewels
 	crown = function(parent, top, hat, color)
 		local metal: Kit.Options = { name = "Point", reflectance = 0.25 }
-		local parts: { BasePart } = {
-			Kit.mesh(
-				parent,
-				"SoftCyl",
-				Vector3.new(1.55, 0.5, 1.55),
-				top * CFrame.new(0, 0.2, 0),
-				color,
-				{ name = "ChefHat", reflectance = 0.25 }
-			),
-		}
+		local circlet = fitted(parent, top, 0.3, color, "ChefHat")
+		circlet.Reflectance = 0.25
+		local parts: { BasePart } = { circlet }
 		for index = 0, 5 do
 			local around = top * CFrame.Angles(0, index * math.pi / 3, 0)
 			table.insert(
@@ -173,10 +196,20 @@ local SHAPES: { [string]: Builder } = {
 				Kit.mesh(
 					parent,
 					"Cone",
-					Vector3.new(0.42, 0.62, 0.42),
-					around * CFrame.new(0, 0.7, -0.56),
+					Vector3.new(0.4, 0.66, 0.4),
+					around * CFrame.new(0, 0.6, -0.5),
 					color,
 					metal
+				)
+			)
+			table.insert(
+				parts,
+				Kit.ball(
+					parent,
+					0.16,
+					around * CFrame.new(0, 0.95, -0.5),
+					color,
+					{ name = "Bead", reflectance = 0.25 }
 				)
 			)
 			if index % 2 == 0 then
@@ -184,8 +217,8 @@ local SHAPES: { [string]: Builder } = {
 					parts,
 					Kit.ball(
 						parent,
-						0.24,
-						around * CFrame.new(0, 0.22, -0.78),
+						0.26,
+						around * CFrame.new(0, 0.04, -0.7),
 						hat.accent,
 						{ name = "Jewel", material = Enum.Material.Neon, shadow = false }
 					)
@@ -259,11 +292,18 @@ local function ribbon(main: BasePart, color: ColorSequence, height: number, life
 	trail.Parent = main
 end
 
-local function neonRing(parent: Instance, top: CFrame, y: number, width: number, color: Color3)
+local function neonRing(
+	parent: Instance,
+	top: CFrame,
+	y: number,
+	width: number,
+	color: Color3,
+	thick: number?
+)
 	return Kit.mesh(
 		parent,
 		"Torus",
-		Vector3.new(width, 0.2, width),
+		Vector3.new(width, thick or 0.2, width),
 		top * CFrame.new(0, y, 0),
 		color,
 		{ name = "Glow", material = Enum.Material.Neon, shadow = false }
@@ -287,7 +327,7 @@ local EFFECTS: { [string]: Dresser } = {
 	glow = function(parent, top, hat, main)
 		Kit.light(main, hat.accent, 1.4, 10)
 		motes(main, hat.accent, 9)
-		return { neonRing(parent, top, 0.3, 1.34, hat.accent) }
+		return { neonRing(parent, top, 0.28, FIT + 0.1, hat.accent) }
 	end,
 	trail = function(_, _, hat, main)
 		Kit.light(main, hat.accent, 1.4, 10)
@@ -356,7 +396,7 @@ local EFFECTS: { [string]: Dresser } = {
 			1.3,
 			0.6
 		)
-		return { neonRing(parent, top, 0.3, 1.34, hat.accent) }
+		return { neonRing(parent, top, 0.28, FIT + 0.1, hat.accent) }
 	end,
 	rainbow = function(parent, top, hat, main)
 		local crest = Kit.attachment(main, "Crest", Vector3.new(0, 0.6, 0))
@@ -375,16 +415,19 @@ local EFFECTS: { [string]: Dresser } = {
 		glints(main, hat.accent, 5, 0.45)
 		Kit.light(main, Color3.fromRGB(255, 214, 240), 1.8, 12)
 		ribbon(main, RAINBOW, 1.5, 0.9)
-		-- the souffle's stripes
+		-- the souffle's stripes, stacked up the band
 		local stripes = {
-			{ y = 0.42, width = 1.5, color = Color3.fromRGB(255, 96, 96) },
-			{ y = 0.7, width = 1.74, color = Color3.fromRGB(255, 220, 72) },
-			{ y = 0.98, width = 1.74, color = Color3.fromRGB(88, 220, 110) },
-			{ y = 1.2, width = 1.46, color = Color3.fromRGB(92, 172, 255) },
+			Color3.fromRGB(255, 96, 96),
+			Color3.fromRGB(255, 220, 72),
+			Color3.fromRGB(88, 220, 110),
+			Color3.fromRGB(92, 172, 255),
 		}
 		local parts: { BasePart } = {}
-		for _, stripe in stripes do
-			table.insert(parts, neonRing(parent, top, stripe.y, stripe.width, stripe.color))
+		for index, stripe in stripes do
+			table.insert(
+				parts,
+				neonRing(parent, top, -0.06 + (index - 1) * 0.115, FIT + 0.1, stripe, 0.13)
+			)
 		end
 		return parts
 	end,

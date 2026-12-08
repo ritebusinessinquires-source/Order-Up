@@ -128,11 +128,14 @@ local function dressBody(character: Model, color: Color3, hatId: any, vip: boole
 	outfit.Name = "ChefOutfit"
 
 	-- A classic R6 head is a 2 x 1 x 1 block drawn through a mesh scaled up by a quarter,
-	-- so it is taller than its part.
+	-- so it is taller than its part. A catalogue head on an R6 body is the same block
+	-- drawn through a file mesh made to the same outline, whatever its scale says.
 	local crown = head.Size.Y / 2
 	local headMesh = head:FindFirstChildOfClass("SpecialMesh")
 	if headMesh and headMesh.MeshType == Enum.MeshType.Head then
 		crown *= headMesh.Scale.Y
+	elseif headMesh and head.Size.Y <= 1.05 then
+		crown *= 1.25
 	end
 	local top = head.CFrame * CFrame.new(0, crown, 0)
 	-- The hat they have on (the `Hat` attribute follows their wallet: see Systems/Perks).
@@ -144,8 +147,15 @@ local function dressBody(character: Model, color: Color3, hatId: any, vip: boole
 	for _, part in hat do
 		weldTo(head, part)
 	end
-	local band =
-		Kit.mesh(outfit, "Torus", Vector3.new(1.66, 0.3, 1.66), top * CFrame.new(0, 0.02, 0), color)
+	-- the chef's colour, as a trim round the brow of whatever they wear
+	local band = Kit.mesh(
+		outfit,
+		"Torus",
+		Vector3.new(1.58, 0.2, 1.58),
+		top * CFrame.new(0, -0.18, 0),
+		color,
+		{ name = "ColourBand" }
+	)
 	weldTo(head, band)
 
 	-- A coloured ring on the floor so each chef can find themselves from above.

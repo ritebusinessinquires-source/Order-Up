@@ -778,6 +778,18 @@ The arm poses (carrying, working), the chef hat, the seat ring and the carry poi
 written for R6 sizes: root part and torso 2 x 2 x 1 centred 3 studs above the floor,
 2 stud legs with a hip height of 0, shoulders half a stud above the torso's centre.
 
+**Hats** are built to that head (`World/Hats.luau`): the classic head is drawn 1.25
+studs across and its crown is 0.625 above the part's centre, so every hat is 1.42 across
+inside and comes down 0.26 over the crown, to the brow and clear of the face. A hat any
+narrower or higher sits on the head like a lid. A catalogue head on an R6 body is the
+same 2 x 1 x 1 part drawn through a file mesh, and is taken to have the classic outline.
+The chef's colour is a trim round the brow of whatever they wear.
+`python3 tools/hats.py` draws every hat on a plain chef from the front, the side and
+above (`out/hats/sheet.png`), and `tests/engine/hats.luau` checks that each sits on the
+head, stops short of the face, is centred and moves with the head. Those pictures show
+shape and fit only: particles, lights and trails are not drawn, and a player's own hair
+is not there, so tall or wide hair may still show round a hat.
+
 One place serves both kinds of server. A public server is the plaza; a reserved server
 (opened by a queue) is a kitchen. In Studio, where teleports are not available, a launch
 switches the same server from plaza to kitchen in place, and **Leave** switches it back,
