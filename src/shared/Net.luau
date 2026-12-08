@@ -30,6 +30,7 @@ export type RemoteName =
 	| "TutorialDone"
 	| "Spin"
 	| "EquipPerk"
+	| "ShopStep"
 	-- server -> client
 	| "Fx"
 	| "Score"
@@ -59,6 +60,7 @@ local NAMES: { RemoteName } = {
 	"TutorialDone",
 	"Spin",
 	"EquipPerk",
+	"ShopStep",
 	"Fx",
 	"Score",
 	"Dish",

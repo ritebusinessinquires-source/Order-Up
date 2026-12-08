@@ -18,6 +18,7 @@ local Server = script.Parent.Parent
 local Mode = require(Server.Mode)
 local QueueBook = require(Server.Hub.QueueBook)
 local PlazaBuilder = require(Server.World.PlazaBuilder)
+local Analytics = require(script.Parent.Analytics)
 local Chefs = require(script.Parent.Chefs)
 local Party = require(script.Parent.Party)
 
@@ -297,6 +298,7 @@ local function tryJoin(queues: QueueBook.QueueBook, userId: number, pad: QueueBo
 		seat(pad)
 		publishPad(pad)
 		deps.notify(userId, "queue_joined")
+		Analytics.onboard(userId, "queued")
 	elseif result == "full" or result == "friends" or result == "busy" then
 		tell(userId, pad.id, "queue_" .. result)
 	end

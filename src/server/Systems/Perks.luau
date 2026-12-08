@@ -29,6 +29,7 @@ local Net = require(Shared.Net)
 
 local Server = script.Parent.Parent
 local Ledger = require(Server.Shop.Ledger)
+local Analytics = require(script.Parent.Analytics)
 local Chefs = require(script.Parent.Chefs)
 local Wallet = require(script.Parent.Wallet)
 
@@ -250,6 +251,7 @@ local function tutorialDone(userId: number, finished: unknown): string
 	if not chef or chef.busy or typeof(finished) ~= "boolean" then
 		return ""
 	end
+	Analytics.onboard(userId, "tutorial")
 	local seen = Wallet.peek(userId)
 	if seen and Wallet.loaded(userId) then
 		local offered = Ledger.flag(seen, Catalog.FLAG_TUTORIAL)

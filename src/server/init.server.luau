@@ -12,6 +12,7 @@ local Systems = script:WaitForChild("Systems")
 
 -- Explicit order: later systems depend on earlier ones.
 local ORDER = {
+	"Analytics",
 	"Chefs",
 	"Data",
 	"Wallet",

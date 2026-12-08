@@ -1583,7 +1583,14 @@ do
 		local pass = Store.pass("pack_alien")
 		local prompts, sends = #ShopClient.prompted, #Net.sent
 		Menus._debug().pick("alien_bar")
-		check("a locked kitchen is not asked for", #Net.sent == sends, #Net.sent - sends)
+		local asked = 0
+		for index = sends + 1, #Net.sent do
+			-- (the purchase prompt it leads to says so, for the shop funnel: that is all)
+			if Net.sent[index].name ~= "ShopStep" then
+				asked += 1
+			end
+		end
+		check("a locked kitchen is not asked for", asked == 0, asked)
 		-- (the prompt needs the pass to exist on Roblox: its id is 0 until tools/store.py ran)
 		check(
 			"it opens the pack's purchase prompt instead",

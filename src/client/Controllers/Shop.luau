@@ -80,6 +80,7 @@ function Shop.open(tab: ShopView.Tab?)
 	refresh()
 	if not shop.open then
 		Audio.play("ui_open", 0.04)
+		Net.fire("ShopStep", "open") -- for the shop funnel
 	end
 	ShopView.setOpen(shop, true, tab)
 end
@@ -110,6 +111,7 @@ local function buyBoost(boostId: string)
 end
 
 local function prompt(kind: string, id: number)
+	Net.fire("ShopStep", "prompt") -- for the shop funnel: the server cannot see a prompt
 	if Local.isTest() then
 		table.insert(Shop.prompted, { kind = kind, id = id })
 		return

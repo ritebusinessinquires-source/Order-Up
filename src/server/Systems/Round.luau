@@ -19,6 +19,7 @@ local Types = require(Shared.Types)
 local Server = script.Parent.Parent
 local Mode = require(Server.Mode)
 local OrderBook = require(Server.Kitchen.OrderBook)
+local Analytics = require(script.Parent.Analytics)
 local Buffs = require(script.Parent.Buffs)
 local Chefs = require(script.Parent.Chefs)
 local Data = require(script.Parent.Data)
@@ -304,6 +305,7 @@ local function beginRound(nextLevel: Types.LevelDef)
 
 	local mine = serial
 	local ids = chefIds()
+	Analytics.roundPicked(ids)
 	Shop.recheck(ids)
 	Shop.spend(ids, function(boostId)
 		return mine == serial and applyBoost(boostId)
@@ -331,6 +333,7 @@ local function startService()
 	for _, userId in chefIds() do
 		starters[userId] = true
 	end
+	Analytics.roundStarted(chefIds())
 	setPhase("playing")
 	endsAt = now() + serviceTime()
 	Kitchen.setActive(true)
@@ -369,6 +372,7 @@ local function finish()
 		thresholds = thresholds,
 		newBest = newBest,
 	}
+	Analytics.roundFinished(chefIds(), stars)
 	setPhase("results")
 	publish()
 	publishOrders()
@@ -396,6 +400,9 @@ local function onServed(userId: number, stationId: number, contents: { string })
 		stationId = stationId,
 		orderId = if result.order then result.order.id else nil,
 	}
+	if result.ok then
+		Analytics.served(chefIds())
+	end
 	Net.sendAll("Score", view)
 	Net.sendAll("Fx", if result.ok then "serve" else "wrong", stationId, userId)
 	if result.ok and result.recipe then

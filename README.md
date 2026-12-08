@@ -379,6 +379,29 @@ With those, the stand-ins average about 0.8 / 1.6 / 2.6 / 2.9 stars alone (new /
 skilled / expert) and 0.4 / 1.3 / 2.4 / 2.9 as four. These are stand-ins, not people:
 the numbers want checking against real rounds.
 
+### Funnels
+
+`src/server/Systems/Analytics.luau` logs three funnels, which show up on the creator
+dashboard under Analytics > Funnels (new data takes about a day to appear):
+
+| Funnel | Kind | Steps |
+| --- | --- | --- |
+| Onboarding | one-time: a chef counts once per step, ever | joined, answered the tutorial offer, stepped on a queue pad, in a kitchen with a round counting down, started a round, team served a dish, finished a round, earned a star, started a second round |
+| Round | recurring: one run per chef per round | kitchen picked, round started, first dish served, round finished, one star or more, two stars or more, three stars |
+| Shop | recurring: one run per chef per trip | opened the shop, asked to buy with Robux, bought |
+
+Other systems say what happened (`Analytics.roundStarted`, `Analytics.shop`, ...);
+which step that is and whether it already counted is decided in the one module. Bots
+are never counted. The shop's first two steps come from the client (`ShopStep`), since
+the server cannot see a panel open or a prompt go up; a Robux prompt outside the shop
+(walking up to a gadget you do not own) counts as a trip of its own. Buying a boost
+with coins is not a step.
+
+To change a funnel, add steps at the end or start a new funnel under a new name: the
+dashboard keys on step numbers, so renumbering mixes old data with new.
+`tests/engine/funnels.luau` checks the step logic with stand-in chefs. That the
+dashboard receives the events cannot be checked from here.
+
 ### Coins, boosts and the shop
 
 Every chef who started a round is paid when it ends: `floor(score / 8) + 10 per star`

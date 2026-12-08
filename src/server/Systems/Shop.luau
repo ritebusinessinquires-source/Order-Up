@@ -26,6 +26,7 @@ local Store = require(Shared.Store)
 
 local Server = script.Parent.Parent
 local Ledger = require(Server.Shop.Ledger)
+local Analytics = require(script.Parent.Analytics)
 local Chefs = require(script.Parent.Chefs)
 local Kitchen = require(script.Parent.Kitchen)
 local Wallet = require(script.Parent.Wallet)
@@ -146,6 +147,7 @@ local function passBought(userId: number, passId: number)
 	local mine = boughtHere[userId] or {}
 	boughtHere[userId] = mine
 	mine[pass.key] = true
+	Analytics.shop(userId, "bought")
 	if setPass(chef, pass.key, true) then
 		applyPerks(chef)
 		notice(chef, "shop_thanks")
@@ -406,6 +408,7 @@ local function processReceipt(info: unknown): Enum.ProductPurchaseDecision
 		retrying[id] = nil -- a background retry for this purchase has nothing left to do
 		if fresh then
 			thank()
+			Analytics.shop(buyer, "bought")
 		end
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
@@ -427,6 +430,7 @@ local function processReceipt(info: unknown): Enum.ProductPurchaseDecision
 				if savedLater then
 					if freshLater then
 						thank()
+						Analytics.shop(buyer, "bought")
 					end
 					break
 				end
