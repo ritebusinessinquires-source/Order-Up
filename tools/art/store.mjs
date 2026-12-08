@@ -1,5 +1,5 @@
 // Icons for the Robux products and game passes in assets/store.json, in the game's
-// sticker style: assets/images/store/<key>.png (512x512). Usage: node tools/art/store.mjs
+// sticker style, round: assets/images/store/<key>.png (512x512). Usage: node tools/art/store.mjs
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import path from "path";
@@ -24,22 +24,30 @@ const font = fs
 
 function html(art) {
 	if (!ICONS[art.icon]) throw new Error("missing icon " + art.icon);
+	// Roblox shows these cropped to a circle, so the sticker is one: everything that
+	// matters sits inside it, the label on a ribbon across the foot.
+	const size = !art.badge ? 0 : art.badge.length > 4 ? 64 : art.badge.length > 3 ? 76 : 88;
 	const badge = art.badge
-		? `<g font-family="Badge" font-size="${art.badge.length > 4 ? 92 : 112}" text-anchor="end">
-			<text x="470" y="462" fill="${INK}" stroke="${INK}" stroke-width="26" stroke-linejoin="round">${art.badge}</text>
-			<text x="470" y="462" fill="#FFF8E8">${art.badge}</text></g>`
+		? `<g clip-path="url(#disc)"><rect x="0" y="352" width="512" height="160" fill="${INK}"/>
+			<rect x="0" y="364" width="512" height="160" fill="${art.shade}"/></g>
+			<g font-family="Badge" font-size="${size}" text-anchor="middle">
+			<text x="256" y="${418 + size * 0.36}" fill="${INK}" stroke="${INK}" stroke-width="20" stroke-linejoin="round">${art.badge}</text>
+			<text x="256" y="${418 + size * 0.36}" fill="#FFF8E8">${art.badge}</text></g>`
 		: "";
+	const scale = art.badge ? 2.15 : 2.5;
+	const side = 128 * scale;
+	const top = art.badge ? 58 : (512 - side) / 2;
 	return `<!doctype html><html><head><meta charset="utf-8"><style>
 		@font-face{font-family:"Badge";src:url(data:font/woff2;base64,${font}) format("woff2");}
 		html,body{margin:0;background:transparent}</style></head><body>
 		<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-			<rect x="14" y="30" width="484" height="468" rx="104" fill="${INK}"/>
-			<rect x="26" y="42" width="460" height="444" rx="92" fill="${art.shade}"/>
-			<rect x="14" y="14" width="484" height="456" rx="104" fill="${INK}"/>
-			<rect x="26" y="26" width="460" height="432" rx="92" fill="${art.color}"/>
-			<path d="M70,150C70,96 110,60 160,60H352C402,60 442,96 442,150" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="16" stroke-linecap="round"/>
-			<g transform="translate(86 52) scale(2.65)">${ICONS[art.icon]()}</g>
+			<defs><clipPath id="disc"><circle cx="256" cy="256" r="240"/></clipPath></defs>
+			<circle cx="256" cy="256" r="254" fill="${INK}"/>
+			<circle cx="256" cy="256" r="240" fill="${art.color}"/>
+			<path d="M96,176A180,180 0 0 1 416,176" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="16" stroke-linecap="round"/>
+			<g transform="translate(${(512 - side) / 2} ${top}) scale(${scale})">${ICONS[art.icon]()}</g>
 			${badge}
+			<circle cx="256" cy="256" r="247" fill="none" stroke="${INK}" stroke-width="14"/>
 		</svg></body></html>`;
 }
 

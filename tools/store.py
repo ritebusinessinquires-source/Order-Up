@@ -4,7 +4,12 @@
     python3 tools/store.py            create whatever is missing, then write the ids
     python3 tools/store.py --update   also bring names, descriptions, prices and icons of
                                       the existing ones in line with assets/store.json
+    python3 tools/store.py --icons    only send the icons again (after tools/art/store.mjs);
+                                      creates nothing and leaves the ids alone
     python3 tools/store.py --list     only show what the experience has
+
+Works on the test experience unless --target live is given, like tools/oc.py. The ids
+in assets/store_ids.json are the live experience's: only write them from a live run.
 
 Things are matched by name, so running it twice creates nothing twice. Ids are written
 to assets/store_ids.json; tools/gen_store.py turns the catalogue and the ids into
@@ -98,13 +103,25 @@ def main() -> None:
             found = have.get(entry["name"])
             if found:
                 ids[kind][entry["key"]] = int(found[spec["id_key"]])
-                if update:
+                if "--icons" in sys.argv:
+                    icon = ICONS / f"{entry['key']}.png"
+                    code, body = request(
+                        "PATCH", f"{spec['base']}/{found[spec['id_key']]}", ["-F", f"imageFile=@{icon};type=image/png"]
+                    )
+                    if code not in (200, 204):
+                        raise SystemExit(f"icon for {entry['name']} -> HTTP {code}\n{body}")
+                    print(f"icon     {entry['name']}")
+                    time.sleep(0.3)
+                elif update:
                     code, body = request("PATCH", f"{spec['base']}/{found[spec['id_key']]}", form_for(entry, True))
                     if code not in (200, 204):
                         raise SystemExit(f"updating {entry['name']} -> HTTP {code}\n{body}")
                     print(f"updated  {entry['name']}")
                 else:
                     print(f"exists   {entry['name']} ({found[spec['id_key']]})")
+                continue
+            if "--icons" in sys.argv:  # icons only ever go onto what is already there
+                print(f"missing  {entry['name']}: no icon sent")
                 continue
             code, body = request("POST", spec["base"], form_for(entry, True))
             if code != 200:
@@ -113,7 +130,7 @@ def main() -> None:
             ids[kind][entry["key"]] = int(created[spec["id_key"]])
             print(f"created  {entry['name']} ({created[spec['id_key']]}) at R${entry['price']}")
             time.sleep(0.5)
-    if "--list" not in sys.argv:
+    if "--list" not in sys.argv and "--icons" not in sys.argv:
         IDS.write_text(json.dumps(ids, indent=2) + "\n")
         print("wrote", IDS.relative_to(ROOT))
 
