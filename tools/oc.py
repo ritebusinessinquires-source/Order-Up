@@ -175,6 +175,20 @@ def cmd_place(ns: argparse.Namespace) -> None:
     print(json.dumps({key: place.get(key) for key in ("displayName", "serverSize")}, indent=2))
 
 
+def cmd_describe(ns: argparse.Namespace) -> None:
+    """Prints the experience's description, or replaces it with a text file's contents.
+
+    The game page shows the root place's description (the universe field ignores edits),
+    and Roblox caps it at 1000 characters."""
+    path = f"/cloud/v2/universes/{UNIVERSE_ID}/places/{PLACE_ID}"
+    if ns.file:
+        text = Path(ns.file).read_text().strip()
+        if len(text) > 1000:
+            raise SystemExit(f"description is {len(text)} characters; Roblox allows 1000")
+        api_json("PATCH", f"{path}?updateMask=description", {"description": text})
+    print(api_json("GET", path).get("description", ""))
+
+
 def cmd_upload(ns: argparse.Namespace) -> None:
     file = Path(ns.file).resolve()
     mime = MIME.get(file.suffix.lower())
@@ -231,6 +245,9 @@ def main() -> None:
     place = sub.add_parser("place")
     place.add_argument("--server-size", type=int, help="players per server (the plaza is sized by this)")
     place.set_defaults(fn=cmd_place)
+    desc = sub.add_parser("describe")
+    desc.add_argument("--file", help="replace the description with this file's text")
+    desc.set_defaults(fn=cmd_describe)
     up = sub.add_parser("upload")
     up.add_argument("--type", required=True)
     up.add_argument("--name", required=True)
