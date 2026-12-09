@@ -12,6 +12,7 @@ local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
 local Backdrops = require(script.Parent.Backdrops)
 local Decor = require(script.Parent.Decor)
+local HazardFloor = require(script.Parent.HazardFloor)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Stations = require(script.Parent.Stations)
@@ -889,6 +890,7 @@ function LevelBuilder.build(level: Types.LevelDef, parent: Instance): Built
 	buildPassSign(model, parsed, theme, 1)
 	buildPassSign(model, parsed, theme, 2)
 	Decor.build(model, parsed, theme)
+	HazardFloor.build(model, parsed, theme)
 
 	local stationFolder = Instance.new("Folder")
 	stationFolder.Name = "Stations"

@@ -45,6 +45,12 @@ export type RecipeDef = {
 
 export type ThemeId =
 	"diner"
+	| "foundry"
+	| "subway"
+	| "rooftop"
+	| "jungle"
+	| "airship"
+	| "summit"
 	| "market"
 	| "canyon"
 	| "plaza"
@@ -97,6 +103,22 @@ export type TwistKind =
 	| "lids"
 	| "gates"
 
+-- Hazards: things that happen to the floor, on a timetable, with a warning first. A
+-- kitchen can have a twist and hazards at once. See Shared.Hazards.
+export type HazardKind = "vent" | "drop" | "spill"
+
+export type HazardDef = {
+	kind: HazardKind,
+	name: string, -- what the picker calls it
+	hint: string, -- one line of advice
+	every: number, -- seconds from one to the next
+	warn: number, -- seconds of warning before it happens
+	live: number, -- seconds it lasts once it has
+	count: number, -- how many cells it picks each time
+	offset: number?, -- seconds into the round of the first warning (default: half of `every`)
+	look: string?, -- drops: what falls ("icicle", "coconut", "rock", "crate", "hail", "spark")
+}
+
 export type TwistDef = {
 	kind: TwistKind,
 	name: string, -- what the picker calls it
@@ -144,7 +166,7 @@ export type LevelDef = {
 	tagline: string,
 	theme: ThemeId,
 	dish: "plate" | "bowl",
-	difficulty: number, -- 1 easy, 2 medium, 3 hard
+	difficulty: number, -- 1 easy, 2 medium, 3 hard, 4 expert
 	duration: number,
 	plates: number,
 	recipes: { string },
@@ -153,6 +175,7 @@ export type LevelDef = {
 	stars: { number },
 	crates: { [string]: string },
 	twist: TwistDef?,
+	hazards: { HazardDef }?,
 	-- The fewest chefs who can play it (nil: one). Smaller parties are not shown it.
 	minChefs: number?,
 	map: { string },

@@ -45,6 +45,12 @@ local THEMES: { [string]: string } = table.freeze({
 	harbor = "sea",
 	glacier = "frost",
 	volcano = "lava",
+	foundry = "lava",
+	subway = "night",
+	rooftop = "night",
+	jungle = "east",
+	airship = "sea",
+	summit = "frost",
 })
 
 -- Families of themes that share a tune by the start of their name ("alien_diner", ...).

@@ -12,10 +12,10 @@
     "moderation": "Approved"
   },
   "sfx": {
-    "assetId": "114909373608276",
+    "assetId": "94439245302202",
     "type": "Audio",
     "file": "assets/audio/sfx.ogg",
-    "moderation": "Approved"
+    "moderation": "Reviewing"
   },
   "music": {
     "assetId": "123158258545765",
@@ -30,7 +30,7 @@
     "moderation": "Approved"
   },
   "previews": {
-    "assetId": "115099797192942",
+    "assetId": "83206562036533",
     "type": "Image",
     "file": "assets/images/previews.png",
     "moderation": "Reviewing"

@@ -17,6 +17,7 @@ local QueueBook = h.require(h.path("ServerScriptService/Server/Hub").QueueBook)
 local Ledger = h.require(h.path("ServerScriptService/Server/Shop").Ledger)
 local Store = h.require(Shared.Store)
 local Gadgets = h.require(Shared.Gadgets)
+local Hazards = h.require(Shared.Hazards)
 
 local function newSim(levelId)
 	local level = Levels.get(levelId)
@@ -511,8 +512,8 @@ h.test("belts carry items to the far end and queue up", function()
 end)
 
 print("twists")
--- The kitchens everyone has: the three streets (a DLC pack's group names its pass).
-local function coreLevels()
+-- The kitchens everyone has: the streets (a DLC pack's group names its pass).
+local function streetLevels()
 	local out = {}
 	for _, level in Levels.list do
 		if not Levels.packOf(level) and Levels.minChefs(level) == 1 then
@@ -522,10 +523,22 @@ local function coreLevels()
 	return out
 end
 
+-- The first three streets: easy to hard, a twist each (the harder streets have hazards).
+local function coreLevels()
+	local out = {}
+	for _, level in streetLevels() do
+		if level.group <= 3 then
+			table.insert(out, level)
+		end
+	end
+	return out
+end
+
 h.test("three groups of six kitchens, each climbing from easy to hard", function()
-	h.eq(#coreLevels(), 18, "eighteen kitchens that everyone has")
-	h.eq(#Levels.groups - #Levels.packs, 4, "three groups of them, and the team kitchens")
-	for g = 1, 3 do
+	h.eq(#coreLevels(), 18, "eighteen kitchens in the first three streets")
+	h.eq(#streetLevels(), 30, "thirty kitchens that everyone has")
+	h.eq(#Levels.groups - #Levels.packs, 6, "five streets of them, and the team kitchens")
+	for g = 1, 5 do
 		h.eq(Levels.groups[g].pack, nil, "the streets come first, and need no pass")
 	end
 	local seenIds = {}
@@ -543,7 +556,7 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 			group.name .. ": how many kitchens"
 		)
 		local last = 0
-		local spread = { 0, 0, 0 }
+		local spread = { 0, 0, 0, 0 }
 		for order, level in members do
 			index += 1
 			h.eq(level.group, g, level.id .. " knows its group")
@@ -558,11 +571,12 @@ h.test("three groups of six kitchens, each climbing from easy to hard", function
 			spread[level.difficulty] += 1
 		end
 		means[g] = spread
-		h.eq(
-			table.concat(spread, ","),
-			if group.pack or group.team then "1,1,1" else "2,2,2",
-			group.name .. ": as many easy kitchens as medium and hard ones"
-		)
+		local want = if group.pack or group.team
+			then "1,1,1,0"
+			elseif g == 4 then "0,0,4,2"
+			elseif g == 5 then "0,0,0,6"
+			else "2,2,2,0"
+		h.eq(table.concat(spread, ","), want, group.name .. ": how hard its kitchens are")
 	end
 	h.eq(index, #Levels.list, "every kitchen is in a group")
 	h.eq(#Levels.inGroup(#Levels.groups + 1), 0, "there is no group after the last")
@@ -622,11 +636,134 @@ h.test("every twist belongs to one kitchen, and only three kitchens go without",
 	table.sort(plain)
 	h.eq(table.concat(plain, ","), "canyon,diner,market", "the three plain kitchens")
 	h.eq(kinds, 15, "fifteen twists")
-	local byDifficulty = { 0, 0, 0 }
+	local byDifficulty = { 0, 0, 0, 0 }
 	for _, level in Levels.list do
 		byDifficulty[level.difficulty] += 1
 	end
 	h.truthy(byDifficulty[1] >= 3 and byDifficulty[2] >= 3 and byDifficulty[3] >= 3, "a spread")
+end)
+
+print("hazards")
+h.test("the harder streets have hazards, and every hazard fits its map", function()
+	local with, kinds = 0, {}
+	for _, level in Levels.list do
+		local parsed = Grid.parse(level)
+		h.eq(table.concat(Hazards.problems(level, parsed), "; "), "", level.id .. ": hazards fit")
+		if level.hazards and #level.hazards > 0 then
+			with += 1
+			h.truthy(
+				level.group == 4 or level.group == 5,
+				level.id .. ": hazards are for the new streets"
+			)
+			for _, def in level.hazards do
+				kinds[def.kind] = true
+				h.truthy(#def.name > 0 and #def.hint > 0, level.id .. ": a hazard is explained")
+				h.truthy(def.warn >= 2, level.id .. ": two seconds' warning or more")
+			end
+		end
+		-- every station can still be reached: hazards are floor, and floor gets you about
+		for _, station in parsed.stations do
+			if station.kind ~= "counter" and station.kind ~= "belt" then
+				h.truthy(
+					station.reachable,
+					`{level.id}: {station.kind} at {station.x},{station.z} reachable`
+				)
+			end
+		end
+	end
+	h.eq(with, 11, "eleven of the twelve new kitchens have hazards (one has walkways and a twist)")
+	h.truthy(kinds.vent and kinds.drop and kinds.spill, "all three kinds are used")
+	local street = 0
+	for _, level in Levels.inGroup(4) do
+		street += if level.twist then 1 else 0
+	end
+	h.truthy(street >= 2 and street < 6, "not every kitchen stacks a twist on its hazards")
+end)
+
+h.test("a hazard warns, goes off, rests, and picks the same cells everywhere", function()
+	local level = Levels.get("foundry_works")
+	local parsed = Grid.parse(level)
+	local def = level.hazards[1]
+	local first = Hazards.offset(def)
+	h.eq(#Hazards.at(level, parsed, first - 0.01), 0, "nothing before the first warning")
+	local warn = Hazards.at(level, parsed, first + 0.1)
+	h.eq(#warn, 1, "then a warning")
+	h.eq(warn[1].phase, "warn", "warning first")
+	h.eq(#warn[1].cells, def.count, "on as many vents as it says")
+	h.eq(Hazards.stuns(warn[1]), false, "a warning never hurts")
+	local live = Hazards.at(level, parsed, first + def.warn + 0.1)
+	h.eq(live[1].phase, "live", "then it goes off")
+	h.truthy(Hazards.stuns(live[1]), "a blowing vent stuns")
+	for i, cell in warn[1].cells do
+		h.eq(cell.x, live[1].cells[i].x, "the cells it warned about are the cells that blow")
+		h.eq(Grid.charAt(parsed, cell.x, cell.z), "!", "on a vent")
+	end
+	h.eq(#Hazards.at(level, parsed, first + def.warn + def.live + 0.1), 0, "then it rests")
+	-- the same timetable every time it is worked out
+	local again = Hazards.pick(level, parsed, 1, 3)
+	local once = Hazards.pick(level, parsed, 1, 3)
+	h.eq(#again, #once, "same count")
+	for i in again do
+		h.eq(again[i].x * 100 + again[i].z, once[i].x * 100 + once[i].z, "same cells")
+	end
+	-- and different goes pick different cells now and then
+	local differ = false
+	for cycle = 1, 8 do
+		local a, b =
+			Hazards.pick(level, parsed, 1, cycle), Hazards.pick(level, parsed, 1, cycle + 1)
+		for i in a do
+			differ = differ or a[i].x ~= b[i].x or a[i].z ~= b[i].z
+		end
+	end
+	h.truthy(differ, "the vents take turns")
+end)
+
+h.test("drops land on plain floor and only hurt on landing; spills slow and never stun", function()
+	local level = Levels.get("jungle_ruins")
+	local parsed = Grid.parse(level)
+	local seen = { vent = false, drop = false, spill = false }
+	for t = 0, 120, 0.1 do
+		for _, active in Hazards.at(level, parsed, t) do
+			seen[active.def.kind] = true
+			if active.def.kind == "drop" then
+				for _, cell in active.cells do
+					local ch = Grid.charAt(parsed, cell.x, cell.z)
+					h.truthy(ch == "." or (ch >= "1" and ch <= "9"), "a drop lands on plain floor")
+				end
+				if active.phase == "live" then
+					h.eq(
+						Hazards.stuns(active),
+						active.since < Hazards.IMPACT,
+						"hurts on landing only"
+					)
+				end
+			elseif active.def.kind == "spill" then
+				h.eq(Hazards.stuns(active), false, "a spill never stuns")
+				h.eq(Hazards.slows(active), active.phase == "live", "it slows while flooded")
+				for _, cell in active.cells do
+					h.eq(Grid.charAt(parsed, cell.x, cell.z), "%", "on a spill spot")
+				end
+			end
+		end
+	end
+	h.truthy(seen.vent and seen.drop and seen.spill, "all three go off in two minutes")
+	local x, z = Hazards.cellOf(parsed, Grid.cellToWorld(parsed, 3, 2), Config.CELL)
+	h.eq(x * 100 + z, 302, "a cell's centre is in that cell")
+end)
+
+h.test("walkways and hazard floor parse as floor", function()
+	local parsed = Grid.parse(Levels.get("subway_line"))
+	h.truthy(#parsed.walkways > 10, "walkways")
+	local east, west = 0, 0
+	for _, w in parsed.walkways do
+		east += if w.dir == "E" then 1 else 0
+		west += if w.dir == "W" then 1 else 0
+		h.truthy(Grid.isFloor(parsed, w.x, w.z), "a walkway is floor")
+	end
+	h.truthy(east > 0 and west > 0, "both ways")
+	h.eq(#parsed.portals + #parsed.landings, 0, "none of it is a portal")
+	h.eq(#parsed.spills, 4, "four spill spots")
+	h.truthy(Grid.isPlain("!") and Grid.isPlain("%") and Grid.isPlain(")"), "plain to walk on")
 end)
 
 h.test("shuffle: crates pass their ingredient along and nothing is lost", function()
@@ -1111,7 +1248,7 @@ h.test("random play never loses a plate, the extinguisher or track of who is wor
 			end
 		end
 	end
-	h.eq(#kitchens, 13, "the kitchens that are played at random")
+	h.eq(#kitchens, 15, "the kitchens that are played at random")
 	for _, levelId in kitchens do
 		local sim, _, log, level = newSim(levelId)
 		sim:addPlayer(2)
@@ -1327,7 +1464,7 @@ end)
 h.test("kitchens are rated and rounds scale with the party", function()
 	local seen = {}
 	for _, level in Levels.list do
-		h.truthy(level.difficulty >= 1 and level.difficulty <= 3, level.id .. " has a rating")
+		h.truthy(level.difficulty >= 1 and level.difficulty <= 4, level.id .. " has a rating")
 		h.truthy(Levels.difficultyName(level) ~= nil, level.id .. " rating has a name")
 		seen[level.difficulty] = true
 		local last = nil
@@ -1342,7 +1479,7 @@ h.test("kitchens are rated and rounds scale with the party", function()
 			last = scaling
 		end
 	end
-	h.truthy(seen[1] and seen[2] and seen[3], "one kitchen of each rating")
+	h.truthy(seen[1] and seen[2] and seen[3] and seen[4], "one kitchen of each rating")
 
 	local diner, canyon = Levels.get("diner"), Levels.get("canyon")
 	h.eq(Levels.scaling(diner, 1).maxOrders, 3, "solo rail")
@@ -2496,7 +2633,8 @@ h.test("team kitchens: what one side puts on the belt arrives on the other", fun
 end)
 
 h.test("Next walks the kitchens in order and skips locked packs", function()
-	local last = Levels.list[18]
+	local last = Levels.list[30]
+	h.eq(last.id, "summit_peak", "the last street's last kitchen")
 	h.eq(Levels.after(Levels.get("diner"), {}).id, Levels.list[2].id, "the one after")
 	h.eq(Levels.after(last, {}, nil, 1).id, "diner", "no packs: round to the start")
 	h.eq(Levels.after(last, {}, nil, 2).id, "team_divide", "two chefs go on to the team kitchens")
@@ -2975,7 +3113,27 @@ h.test("kitchens open one at a time", function()
 			h.eq(Levels.packOf(before), Levels.packOf(level), level.id .. ": in the same pack")
 			h.eq(Levels.minChefs(before) > 1, Levels.minChefs(level) > 1, level.id .. ": same sort")
 			h.eq(Levels.opened(level, none), false, level.id .. " starts locked")
-			h.truthy(Levels.opened(level, { [before.id] = true }), level.id .. " opens after it")
+			if before.group == level.group then
+				h.truthy(
+					Levels.opened(level, { [before.id] = true }),
+					level.id .. " opens after it"
+				)
+			else
+				-- a new street: the whole street before it, not just its last kitchen
+				h.eq(
+					Levels.opened(level, { [before.id] = true }),
+					false,
+					level.id .. ": street first"
+				)
+				local all = {}
+				for _, other in Levels.inGroup(before.group) do
+					all[other.id] = true
+				end
+				h.truthy(Levels.opened(level, all), level.id .. " opens with the street cleared")
+				h.truthy(Levels.streetCleared(before.group, all), "that street is cleared")
+				h.truthy(Levels.streetOpen(level.group, all), "and this street is open")
+				h.eq(Levels.streetOpen(level.group, { [before.id] = true }), false, "not before")
+			end
 			h.truthy(Levels.opened(level, { [level.id] = true }), "what was played stays open")
 		else
 			h.truthy(

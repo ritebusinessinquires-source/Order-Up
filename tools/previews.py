@@ -25,7 +25,7 @@ OUT = ROOT / "out" / "previews"
 RESULT = OUT / "scenes.json"
 SUPERSAMPLE = 2
 FOV = 32
-PARTS = 3
+PARTS = 4
 
 
 def main() -> None:

@@ -376,5 +376,71 @@
 		"end": 50.6,
 		"loop": false,
 		"volume": 0.35
+	},
+	"vent_hiss": {
+		"start": 50.8,
+		"end": 51.8,
+		"loop": false,
+		"volume": 0.35
+	},
+	"vent_blast": {
+		"start": 52.0,
+		"end": 52.9,
+		"loop": false,
+		"volume": 0.45
+	},
+	"drop_whistle": {
+		"start": 53.1,
+		"end": 54.0,
+		"loop": false,
+		"volume": 0.22
+	},
+	"drop_thud": {
+		"start": 54.2,
+		"end": 54.8,
+		"loop": false,
+		"volume": 0.55
+	},
+	"drip": {
+		"start": 55.0,
+		"end": 55.55,
+		"loop": false,
+		"volume": 0.35
+	},
+	"splash": {
+		"start": 55.75,
+		"end": 56.35,
+		"loop": false,
+		"volume": 0.4
+	},
+	"stunned": {
+		"start": 56.55,
+		"end": 57.45,
+		"loop": false,
+		"volume": 0.45
+	},
+	"lock_rattle": {
+		"start": 57.65,
+		"end": 58.25,
+		"loop": false,
+		"volume": 0.45
+	},
+	"lock_crack": {
+		"start": 58.45,
+		"end": 58.8,
+		"loop": false,
+		"volume": 0.5
+	},
+	"lock_break": {
+		"start": 59.0,
+		"end": 60.2,
+		"loop": false,
+		"volume": 0.55
+	},
+	"unlock": {
+		"start": 60.4,
+		"end": 61.75,
+		"loop": false,
+		"volume": 0.55
 	}
 }

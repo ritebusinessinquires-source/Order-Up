@@ -38,7 +38,7 @@ return table.freeze({
 	-- How a round bends to the party (index = number of chefs) and to the kitchen's
 	-- difficulty (index = 1 easy, 2 medium, 3 hard). See Levels.scaling.
 	PATIENCE_BY_CHEFS = table.freeze({ 1.25, 1.1, 1, 0.92 }),
-	PATIENCE_BY_DIFFICULTY = table.freeze({ 1.08, 1, 0.92 }),
+	PATIENCE_BY_DIFFICULTY = table.freeze({ 1.08, 1, 0.92, 0.86 }),
 	-- How much custom a party brings, against a solo chef (index = chefs). Four chefs get
 	-- a little more than their share: a full kitchen is quicker than four times one chef.
 	ORDER_RATE_BY_CHEFS = table.freeze({ 1, 1.55, 2.1, 2.8 }),

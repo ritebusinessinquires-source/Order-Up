@@ -5,7 +5,7 @@ local Assets = {}
 
 Assets.atlas = "rbxassetid://102350326522924"
 Assets.logo = "rbxassetid://88717843005012"
-Assets.sfx = "rbxassetid://114909373608276"
+Assets.sfx = "rbxassetid://94439245302202"
 Assets.music = "rbxassetid://123158258545765"
 Assets.meshKit = 135753663434538
 Assets.musicVolume = 0.3
@@ -16,37 +16,49 @@ Assets.atlasCell = 128
 Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://120319045786140" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
-Assets.previews = "rbxassetid://115099797192942"
-Assets.previewSize = { 255, 110 }
+Assets.previews = "rbxassetid://83206562036533"
+Assets.previewSize = { 204, 88 }
 Assets.previewCells = table.freeze({
 	diner = { 0, 0 },
 	drivein = { 1, 0 },
 	bistro = { 2, 0 },
 	bamboo = { 3, 0 },
-	canteen = { 0, 1 },
-	saloon = { 1, 1 },
-	grocer = { 2, 1 },
-	pipes = { 3, 1 },
-	space = { 0, 2 },
-	manor = { 1, 2 },
-	castle = { 2, 2 },
-	canyon = { 3, 2 },
-	beach = { 0, 3 },
-	market = { 1, 3 },
-	glacier = { 2, 3 },
-	volcano = { 3, 3 },
-	harbor = { 0, 4 },
-	camp = { 1, 4 },
-	alien_bar = { 2, 4 },
-	alien_moonbase = { 3, 4 },
-	alien_mothership = { 0, 5 },
-	zombie_graveyard = { 1, 5 },
-	zombie_crypt = { 2, 5 },
-	zombie_ballroom = { 3, 5 },
-	plaza = { 0, 6 },
-	team_divide = { 1, 6 },
-	team_tugs = { 2, 6 },
-	team_loop = { 3, 6 },
+	canteen = { 4, 0 },
+	saloon = { 0, 1 },
+	grocer = { 1, 1 },
+	pipes = { 2, 1 },
+	space = { 3, 1 },
+	manor = { 4, 1 },
+	castle = { 0, 2 },
+	canyon = { 1, 2 },
+	beach = { 2, 2 },
+	market = { 3, 2 },
+	glacier = { 4, 2 },
+	volcano = { 0, 3 },
+	harbor = { 1, 3 },
+	camp = { 2, 3 },
+	foundry_works = { 3, 3 },
+	subway_line = { 4, 3 },
+	rooftop_grill = { 0, 4 },
+	foundry_forge = { 1, 4 },
+	subway_rush = { 2, 4 },
+	rooftop_storm = { 3, 4 },
+	jungle_temple = { 4, 4 },
+	airship_deck = { 0, 5 },
+	summit_lodge = { 1, 5 },
+	jungle_ruins = { 2, 5 },
+	airship_storm = { 3, 5 },
+	summit_peak = { 4, 5 },
+	alien_bar = { 0, 6 },
+	alien_moonbase = { 1, 6 },
+	alien_mothership = { 2, 6 },
+	zombie_graveyard = { 3, 6 },
+	zombie_crypt = { 4, 6 },
+	zombie_ballroom = { 0, 7 },
+	team_divide = { 1, 7 },
+	team_tugs = { 2, 7 },
+	team_loop = { 3, 7 },
+	plaza = { 4, 7 },
 } :: { [string]: { number } })
 
 -- icon name -> { column, row } on the first sheet, { column, row, sheet } on a later one
@@ -222,6 +234,17 @@ Assets.clips = table.freeze({
 	dizzy = { start = 48.48, finish = 49.33, loop = false, volume = 0.45 },
 	locked = { start = 49.53, finish = 49.85, loop = false, volume = 0.35 },
 	ready = { start = 50.05, finish = 50.6, loop = false, volume = 0.35 },
+	vent_hiss = { start = 50.8, finish = 51.8, loop = false, volume = 0.35 },
+	vent_blast = { start = 52.0, finish = 52.9, loop = false, volume = 0.45 },
+	drop_whistle = { start = 53.1, finish = 54.0, loop = false, volume = 0.22 },
+	drop_thud = { start = 54.2, finish = 54.8, loop = false, volume = 0.55 },
+	drip = { start = 55.0, finish = 55.55, loop = false, volume = 0.35 },
+	splash = { start = 55.75, finish = 56.35, loop = false, volume = 0.4 },
+	stunned = { start = 56.55, finish = 57.45, loop = false, volume = 0.45 },
+	lock_rattle = { start = 57.65, finish = 58.25, loop = false, volume = 0.45 },
+	lock_crack = { start = 58.45, finish = 58.8, loop = false, volume = 0.5 },
+	lock_break = { start = 59.0, finish = 60.2, loop = false, volume = 0.55 },
+	unlock = { start = 60.4, finish = 61.75, loop = false, volume = 0.55 },
 } :: { [string]: Clip })
 
 export type Track = { start: number, finish: number, volume: number }

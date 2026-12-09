@@ -136,8 +136,21 @@ local function refreshLobby()
 	end
 	local members = partyMembers()
 	local twist = State.level().twist
+	local hazards = State.level().hazards or {}
+	local warning = ""
+	if twist and #hazards > 0 then
+		local names = {}
+		for _, def in hazards do
+			table.insert(names, def.name)
+		end
+		warning = "Twist: " .. twist.hint .. "\nWatch out: " .. table.concat(names, ", ")
+	elseif twist then
+		warning = "Twist: " .. twist.hint
+	elseif #hazards > 0 then
+		warning = "Watch out: " .. hazards[1].hint
+	end
 	LobbyView.update(view, {
-		twist = if twist then "Twist: " .. twist.hint else "",
+		twist = warning,
 		selected = State.level().id,
 		best = State.best(),
 		leading = State.leading(),
@@ -199,6 +212,9 @@ function Menus.init()
 		onLeave = leave,
 		onBoost = toggleBoost,
 		onUnlock = unlock,
+		onSound = function(name)
+			Audio.play(name, 0.02)
+		end,
 	})
 	lobby = lobbyView
 

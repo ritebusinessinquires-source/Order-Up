@@ -28,6 +28,8 @@ export type Portal = { x: number, z: number, toX: number, toZ: number, oneWay: b
 -- A doorway whose door shuts: "[" is group 1, "]" is group 2.
 export type Gate = { x: number, z: number, group: number }
 
+export type Walkway = { x: number, z: number, dir: Dir }
+
 export type Parsed = {
 	width: number,
 	height: number,
@@ -38,6 +40,9 @@ export type Parsed = {
 	portals: { Portal },
 	landings: { Cell }, -- where one-way portals let you out
 	gates: { Gate }, -- doorways that take turns to be open
+	vents: { Cell }, -- "!": floor that blasts steam (see Shared.Hazards)
+	spills: { Cell }, -- "%": floor that floods now and then
+	walkways: { Walkway }, -- ")" "(": moving floor that carries chefs east or west
 	cells: { [number]: string }, -- index z * width + x -> map character
 }
 
@@ -69,9 +74,14 @@ Grid.OFFSET = table.freeze({
 	W = { x = -1, z = 0 },
 })
 
--- Floor you can stand on: plain floor, spawns, drawbridge deck, portal pads and doorways.
+-- Floor you can stand on: plain floor, spawns, drawbridge deck, portal pads, doorways,
+-- and the floor hazards live on (steam vents, spill spots, moving walkways).
 local FLOOR_CHARS = {
 	["."] = true,
+	["!"] = true,
+	["%"] = true,
+	[")"] = true,
+	["("] = true,
 	["="] = true,
 	["@"] = true,
 	["&"] = true,
@@ -82,6 +92,13 @@ local FLOOR_CHARS = {
 }
 
 local GATE_GROUP: { [string]: number } = { ["["] = 1, ["]"] = 2 }
+local WALK_DIR: { [string]: Dir } = { [")"] = "E", ["("] = "W" }
+
+-- Floor that is just floor as far as getting about goes (hazards included: they come
+-- and go, and a chef can always step round them).
+function Grid.isPlain(ch: string): boolean
+	return ch == "." or ch == "!" or ch == "%" or WALK_DIR[ch] ~= nil or (ch >= "1" and ch <= "9")
+end
 
 local function isFloorChar(ch: string): boolean
 	return FLOOR_CHARS[ch] == true or (ch >= "1" and ch <= "9")
@@ -129,8 +146,7 @@ local function placeGadgets(parsed: Parsed)
 	end
 	local width = parsed.width
 	local function plain(x: number, z: number): boolean
-		local ch = Grid.charAt(parsed, x, z)
-		return ch == "." or (ch >= "1" and ch <= "9")
+		return Grid.isPlain(Grid.charAt(parsed, x, z))
 	end
 	local seen: { [number]: boolean } = { [start.z * width + start.x] = true }
 	local queue: { Cell } = { start }
@@ -203,6 +219,9 @@ function Grid.parse(level: Types.LevelDef): Parsed
 		portals = {},
 		landings = {},
 		gates = {},
+		vents = {},
+		spills = {},
+		walkways = {},
 		cells = {},
 	}
 
@@ -232,6 +251,12 @@ function Grid.parse(level: Types.LevelDef): Parsed
 					table.insert(parsed.bridge, { x = x, z = z })
 				elseif GATE_GROUP[ch] then
 					table.insert(parsed.gates, { x = x, z = z, group = GATE_GROUP[ch] })
+				elseif ch == "!" then
+					table.insert(parsed.vents, { x = x, z = z })
+				elseif ch == "%" then
+					table.insert(parsed.spills, { x = x, z = z })
+				elseif WALK_DIR[ch] then
+					table.insert(parsed.walkways, { x = x, z = z, dir = WALK_DIR[ch] })
 				elseif ch ~= "." then
 					assert(not marks[ch], `level {level.id}: more than one "{ch}" portal pad`)
 					marks[ch] = { x = x, z = z }

@@ -1682,6 +1682,59 @@ do
 			row.name.Text
 		)
 		check("and no further", lobbyView.cards[third.id].name.Text ~= third.name)
+		-- streets: the next one is padlocked until every kitchen of this one is done
+		local steam = lobbyView.tabs[4]
+		check("a later street's tab wears a padlock", steam.lock ~= nil and steam.lock.Visible)
+		check("and says what opens it", steam.note ~= nil and steam.note.Visible)
+		local cleared = {}
+		for group = 1, 3 do
+			for _, level in Levels.inGroup(group) do
+				table.insert(cleared, level.id)
+			end
+		end
+		table.remove(cleared) -- all but the last of the third street
+		Round._debug().setDone(cleared)
+		task.wait(0.4)
+		check("one kitchen short: still shut", steam.lock.Visible)
+		table.insert(cleared, Levels.inGroup(3)[6].id)
+		Round._debug().setDone(cleared)
+		task.wait(0.4)
+		check("the street cleared: the next one opens", not steam.note.Visible)
+		check(
+			"its first kitchen can be picked",
+			lobbyView.cards.foundry_works.name.Text == Levels.get("foundry_works").name
+		)
+		check(
+			"the one after it is still hidden",
+			lobbyView.cards.foundry_works.button.root:GetAttribute("Secret") == false
+				and lobbyView.cards.subway_line.button.root:GetAttribute("Secret") == true
+		)
+		check("and the street after that stays shut", lobbyView.tabs[5].lock.Visible)
+		-- the padlock breaking: it rattles, cracks and flies apart in two, with sparks
+		local LobbyView = require(Client.UI.LobbyView)
+		LobbyView.showTab(lobbyView, 4)
+		steam.lock.Visible = true
+		LobbyView.breakLock(lobbyView, 4)
+		task.wait(0.95)
+		local halves, sparks = 0, 0
+		for _, child in steam.button.root:GetChildren() do
+			halves += if child.Name == "LockHalf" then 1 else 0
+			sparks += if child.Name == "Spark" then 1 else 0
+		end
+		check("it breaks in two", halves == 2, halves)
+		check("with sparks", sparks >= 6, sparks)
+		snapshot("lock_break")
+		task.wait(1.2)
+		local left = 0
+		for _, child in steam.button.root:GetChildren() do
+			left += if child.Name == "LockHalf"
+					or child.Name == "Spark"
+					or child.Name == "Flash"
+				then 1
+				else 0
+		end
+		check("and the pieces are cleared away", left == 0 and not steam.lock.Visible, left)
+		snapshot("streets")
 		Round._debug().setDone(false)
 		task.wait(0.4)
 		check(
@@ -1870,6 +1923,97 @@ do
 	task.wait(0.6)
 	check("twist chip leaves with the round", not hud.twistCard.Visible)
 	table.insert(out.steps, "twists ok")
+end
+
+-- 6. Hazards: warned three ways (a glow, a sound, the chip), then they go off -------------
+do
+	local HazardFx = require(Client.Controllers.Hazards)
+	local Hazards = require(Shared.Hazards)
+	local level = Levels.get("foundry_works")
+	local def = level.hazards[1]
+	Round._debug().setDone(false)
+	Round._debug().beginRound(level)
+	fakeParty()
+	local held = 0
+	while State.phase() ~= "playing" and held < 8 do
+		held += task.wait(0.1)
+	end
+	sim():addPlayer(ME)
+	mirror()
+	task.wait(0.3)
+	local hud = Hud.view()
+	local model = World.kitchen()
+	check(
+		"hazards: the round's clock is published",
+		typeof(model:GetAttribute("HazardStart")) == "number"
+	)
+	check("hazards: grates on the floor", model:FindFirstChild("HazardFloor") ~= nil)
+	local function at(t)
+		model:SetAttribute("HazardStart", State.now() - t)
+		HazardFx._step()
+	end
+	local function parts(name)
+		local n, biggest = 0, 0
+		for _, entry in HazardFx._shown() do
+			for _, part in entry.parts do
+				if part.Name == name then
+					n += 1
+					biggest = math.max(biggest, part.Size.Y)
+				end
+			end
+		end
+		return n, biggest
+	end
+	at(1)
+	check("hazards: nothing shown while they rest", next(HazardFx._shown()) == nil)
+	task.wait(0.15)
+	check(
+		"hazards: the chip counts down to the next",
+		hud.twistName.Text == def.name and string.find(hud.twistLine.Text, "Next in") ~= nil,
+		hud.twistLine.Text
+	)
+	at(Hazards.offset(def) + def.warn * 0.6)
+	local rings = parts("Ring")
+	check("hazards: a glowing ring over each vent about to blow", rings == def.count, rings)
+	task.wait(0.15)
+	check(
+		"hazards: the chip says it is coming",
+		string.find(hud.twistLine.Text, "Incoming") ~= nil,
+		hud.twistLine.Text
+	)
+	snapshot("hazard_warn", { Workspace:FindFirstChild("HazardFx") })
+	at(Hazards.offset(def) + def.warn + 0.4)
+	local columns, tallest = parts("Column")
+	check("hazards: then steam blasts up", columns == def.count and tallest > 4, tallest)
+	snapshot("hazard_live", { Workspace:FindFirstChild("HazardFx") })
+	at(Hazards.offset(def) + def.warn + def.live + 0.5)
+	check("hazards: and clears away", next(HazardFx._shown()) == nil)
+	-- a drop: a shadow that grows, then the thing that falls into it
+	Round._debug().toLobby()
+	fakeParty(ME)
+	task.wait(0.4)
+	local jungle = Levels.get("jungle_temple")
+	Round._debug().beginRound(jungle)
+	fakeParty()
+	held = 0
+	while State.phase() ~= "playing" and held < 8 do
+		held += task.wait(0.1)
+	end
+	task.wait(0.3)
+	model = World.kitchen()
+	local drop = jungle.hazards[1]
+	at(Hazards.offset(drop) + 0.3)
+	local _, early = parts("Shadow")
+	at(Hazards.offset(drop) + drop.warn - 0.1)
+	local shadows, late = parts("Shadow")
+	check("hazards: a shadow under each falling thing", shadows == drop.count, shadows)
+	check("hazards: it grows as it comes", late > early and early > 0, `{early} -> {late}`)
+	snapshot("hazard_drop", { Workspace:FindFirstChild("HazardFx") })
+	Round._debug().toLobby()
+	fakeParty(ME)
+	task.wait(0.4)
+	check("hazards: gone with the round", next(HazardFx._shown()) == nil)
+	table.insert(out.steps, "hazards ok")
 end
 
 -- "Leave" from a kitchen server brings this (test) server back to the plaza

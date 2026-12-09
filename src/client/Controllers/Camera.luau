@@ -147,6 +147,21 @@ function Camera.init()
 	end)
 end
 
+-- A small, short shake: something heavy landed nearby.
+local shakeAt = -math.huge
+function Camera.shake()
+	shakeAt = os.clock()
+end
+
+local function shakeOffset(): CFrame
+	local age = os.clock() - shakeAt
+	if age > 0.3 then
+		return CFrame.identity
+	end
+	local strength = 0.35 * (1 - age / 0.3)
+	return CFrame.new(math.sin(age * 90) * strength, math.cos(age * 77) * strength * 0.6, 0)
+end
+
 function Camera.start()
 	Local.onViewport(function()
 		refit()
@@ -201,7 +216,7 @@ function Camera.start()
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.FieldOfView = FOV
 		-- a leaning deck rolls the whole picture with it
-		camera.CFrame = now * CFrame.Angles(0, 0, Twist.roll())
+		camera.CFrame = now * CFrame.Angles(0, 0, Twist.roll()) * shakeOffset()
 		if blur then
 			blur.FocusDistance = goalDistance
 		end

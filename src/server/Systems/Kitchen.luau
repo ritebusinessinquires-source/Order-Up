@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
 local Grid = require(Shared.Util.Grid)
+local Hazards = require(Shared.Hazards)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -49,6 +50,14 @@ local PORTAL_RADIUS = 1.5 -- studs from the middle of a pad
 -- Chefs who have just come out of a portal must step off the pad before any portal
 -- takes them again, or a two-way pair would bounce them back and forth.
 local spent: { [number]: boolean } = {}
+
+-- Hazards: the round's clock they run by (server time the kitchen first went active),
+-- who is dazed until when, and the walking speed each slowed chef had before.
+local hazardStart: number? = nil
+local stunnedUntil: { [number]: number } = {}
+local immuneUntil: { [number]: number } = {}
+type Slowed = { humanoid: Humanoid, base: number, multiplier: number }
+local slowed: { [number]: Slowed } = {}
 
 -- Fx names that are only useful server-side or too chatty to broadcast.
 local QUIET_FX: { [string]: boolean } = { belt = true }
@@ -202,6 +211,96 @@ local function hasBlackouts(level: Types.LevelDef): boolean
 	return level.twist ~= nil and level.twist.kind == "blackout"
 end
 
+-- Hazards ---------------------------------------------------------------------------------
+
+-- Walk at `multiplier` times the speed the chef had before any hazard touched them.
+local function setPace(userId: number, humanoid: Humanoid?, multiplier: number)
+	local was = slowed[userId]
+	if was and (humanoid == nil or was.humanoid ~= humanoid or multiplier == 1) then
+		if was.humanoid.Parent then
+			was.humanoid.WalkSpeed = was.base
+		end
+		slowed[userId] = nil
+		was = nil
+	end
+	if multiplier == 1 or humanoid == nil then
+		return
+	end
+	if not was then
+		was = { humanoid = humanoid, base = humanoid.WalkSpeed, multiplier = 1 }
+		slowed[userId] = was
+	end
+	if was.multiplier ~= multiplier then
+		was.multiplier = multiplier
+		humanoid.WalkSpeed = was.base * multiplier
+	end
+end
+
+local function clearHazards()
+	for userId in slowed do
+		setPace(userId, nil, 1)
+	end
+	table.clear(stunnedUntil)
+	table.clear(immuneUntil)
+end
+
+function Kitchen.stunned(userId: number): boolean
+	local untilTime = stunnedUntil[userId]
+	return untilTime ~= nil and os.clock() < untilTime
+end
+
+-- Seconds into the round, by the clock the hazards run on (nil: not started).
+function Kitchen.hazardTime(): number?
+	return if hazardStart then Workspace:GetServerTimeNow() - hazardStart else nil
+end
+
+-- Everyone a hazard can catch: the chefs, and the test experience's stand-ins.
+local function caught(): { { id: number, body: Model? } }
+	local out = {}
+	for _, player in Chefs.list() do
+		table.insert(out, { id = player.UserId, body = player.Character })
+	end
+	for id, body in bodies do
+		table.insert(out, { id = id, body = body })
+	end
+	return out
+end
+
+local function stepHazards(loaded: Loaded)
+	local t = Kitchen.hazardTime()
+	if not t then
+		return
+	end
+	local parsed = loaded.built.parsed
+	local actives = Hazards.at(loaded.level, parsed, t)
+	local now = os.clock()
+	for _, chef in caught() do
+		local userId = chef.id
+		local body = chef.body
+		local hrp = body and body:FindFirstChild("HumanoidRootPart")
+		local root = if hrp and hrp:IsA("BasePart") then hrp else nil
+		local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+		local stun, slow = false, false
+		if root then
+			local x, z = Hazards.cellOf(parsed, root.Position, Config.CELL)
+			for _, hazard in actives do
+				if Hazards.covers(hazard, x, z) then
+					stun = stun or Hazards.stuns(hazard)
+					slow = slow or Hazards.slows(hazard)
+				end
+			end
+		end
+		if stun and now >= (immuneUntil[userId] or 0) and now >= (stunnedUntil[userId] or 0) then
+			stunnedUntil[userId] = now + Hazards.STUN
+			immuneUntil[userId] = now + Hazards.STUN + Hazards.IMMUNE
+			loaded.sim:stopUse(userId)
+			Net.sendAll("Fx", "stunned", 0, userId)
+		end
+		local multiplier = if Kitchen.stunned(userId) then 0 elseif slow then Hazards.SLOW else 1
+		setPace(userId, humanoid, multiplier)
+	end
+end
+
 -- One invisible spawn pad per seat, so the engine itself puts a new body in the right
 -- spot. Kitchen.place() still runs afterwards; this covers the frame before it.
 local function buildPads(built: LevelBuilder.Built): { SpawnLocation }
@@ -283,8 +382,13 @@ function Kitchen.setActive(value: boolean)
 		loaded.built.model:SetAttribute("Active", value)
 		if value then
 			loaded.view:resume()
+			if not hazardStart and loaded.level.hazards then
+				hazardStart = Workspace:GetServerTimeNow()
+				loaded.built.model:SetAttribute("HazardStart", hazardStart)
+			end
 		end
 		if not value then
+			clearHazards()
 			for _, player in Chefs.list() do
 				loaded.sim:stopUse(player.UserId)
 			end
@@ -360,6 +464,8 @@ function Kitchen.unload()
 		return
 	end
 	current = nil
+	hazardStart = nil
+	clearHazards()
 	loaded.view:destroy()
 	loaded.built.model:Destroy()
 	table.clear(spent)
@@ -452,6 +558,9 @@ local function validStation(player: Player, stationId: unknown): (Loaded?, numbe
 	if distanceTo(player, loaded, id) > Config.SERVER_REACH then
 		return nil, 0
 	end
+	if Kitchen.stunned(player.UserId) then
+		return nil, 0 -- seeing stars: hands are not working for a moment
+	end
 	return loaded, id
 end
 
@@ -519,6 +628,9 @@ function Kitchen.init()
 
 	Chefs.Left:Connect(function(player)
 		spent[player.UserId] = nil
+		setPace(player.UserId, nil, 1)
+		stunnedUntil[player.UserId] = nil
+		immuneUntil[player.UserId] = nil
 		local loaded = current
 		if loaded then
 			loaded.sim:removePlayer(player.UserId)
@@ -567,6 +679,9 @@ function Kitchen.start()
 				end
 			end
 		end
+		if hazardStart then
+			stepHazards(loaded)
+		end
 		loaded.sim:step(math.min(dt, 0.1))
 	end)
 end
@@ -577,7 +692,15 @@ function Kitchen._current(): Loaded?
 end
 
 function Kitchen._debug()
-	return { usePortals = usePortals, clearBridge = clearBridge }
+	return {
+		usePortals = usePortals,
+		clearBridge = clearBridge,
+		stepHazards = stepHazards,
+		-- put the hazards' clock `t` seconds into the round
+		setHazardTime = function(t: number)
+			hazardStart = Workspace:GetServerTimeNow() - t
+		end,
+	}
 end
 
 return Kitchen

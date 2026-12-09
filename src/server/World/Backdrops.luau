@@ -47,6 +47,8 @@ local TIGHT: { [string]: boolean } = {
 	market = true,
 	zombie_crypt = true,
 	bamboo = true,
+	airship = true,
+	jungle = true,
 }
 
 -- Kitchens that keep the far edge of their island clear (a road or a railway runs there).
@@ -56,6 +58,7 @@ local CLEAR_FAR: { [string]: boolean } = {
 	saloon = true,
 	grocer = true,
 	alien_moon = true,
+	subway = true,
 }
 
 -- Kitchens that sit in something other than plain water.
@@ -66,6 +69,7 @@ local POOLS: { [string]: { color: Color3, glow: boolean } } = {
 	pipes = { color = rgb(86, 170, 160), glow = false },
 	market = { color = rgb(40, 60, 110), glow = false },
 	glacier = { color = rgb(70, 130, 190), glow = false },
+	foundry = { color = rgb(196, 84, 34), glow = false },
 }
 
 function Backdrops.tight(themeName: string): boolean
@@ -2078,6 +2082,267 @@ function SETTINGS.zombie_manor(ctx)
 end
 
 -- Builds the setting of `level` into `scenery`.
+-- Steam, rain and snow falling from a sheet high over the kitchen.
+local function weather(
+	ctx: Ctx,
+	color: Color3,
+	rate: number,
+	speed: number,
+	size: number,
+	streaky: boolean
+)
+	local sheet = Kit.block(
+		ctx.root,
+		V3(ctx.hx * 2 + 40, 1, ctx.hz * 2 + 40),
+		CFrame.new(0, 34, 0),
+		color,
+		{ transparency = 1, shadow = false, name = "Weather" }
+	)
+	local drops = Instance.new("ParticleEmitter")
+	drops.Rate = rate
+	drops.Lifetime = NumberRange.new(34 / speed, 40 / speed)
+	drops.Speed = NumberRange.new(speed * 0.9, speed)
+	drops.EmissionDirection = Enum.NormalId.Bottom
+	drops.SpreadAngle = Vector2.new(4, 4)
+	drops.Color = ColorSequence.new(color)
+	drops.Size = NumberSequence.new(size)
+	drops.Transparency = NumberSequence.new(0.3)
+	drops.LightEmission = 0.4
+	if streaky then
+		drops.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp
+		drops.Squash = NumberSequence.new(-2.5)
+	end
+	drops.Parent = sheet
+end
+
+-- A tall chimney with smoke coming out of the top.
+local function chimney(ctx: Ctx, at: Vector3, height: number, brick: Color3, smokeColor: Color3)
+	Kit.cyl(ctx.root, 3.2, height, CFrame.new(at + V3(0, height / 2, 0)), brick, quiet)
+	Kit.cyl(
+		ctx.root,
+		3.8,
+		0.8,
+		CFrame.new(at + V3(0, height, 0)),
+		Palette.shade(brick, -0.3),
+		quiet
+	)
+	local top = Kit.block(ctx.root, V3(2, 0.2, 2), CFrame.new(at + V3(0, height + 0.6, 0)), brick, {
+		transparency = 1,
+		shadow = false,
+		name = "Smoke",
+	})
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Rate = 6
+	smoke.Lifetime = NumberRange.new(4, 6)
+	smoke.Speed = NumberRange.new(3, 4)
+	smoke.SpreadAngle = Vector2.new(10, 10)
+	smoke.Acceleration = V3(2, 0, 0)
+	smoke.Color = ColorSequence.new(smokeColor)
+	smoke.Size =
+		NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 7) })
+	smoke.Transparency =
+		NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	smoke.Parent = top
+end
+
+function SETTINGS.foundry(ctx)
+	-- a works by a river of molten iron: chimneys, a dark skyline and sparks
+	pool(ctx, POOLS.foundry.color, false)
+	mottle(ctx, rgb(60, 44, 40), rgb(255, 190, 80))
+	skyline(ctx, rgb(58, 44, 44), rgb(255, 170, 70))
+	for i = -2, 2 do
+		chimney(
+			ctx,
+			V3(i * 16 + ctx.rng:NextNumber(-3, 3), -18, -ctx.hz - 34),
+			ctx.rng:NextNumber(24, 32),
+			rgb(120, 60, 48),
+			rgb(90, 84, 84)
+		)
+	end
+	ring(ctx, "Ember", { ball(0.5, rgb(255, 170, 60), true) }, 10, 2, 9, 3, 12, 14, 2.4)
+end
+
+function SETTINGS.subway(ctx)
+	-- the platform edge, and trains through both ways
+	local z = -ctx.hz - 5.5
+	local reach = ctx.hx + 9
+	Kit.block(
+		ctx.root,
+		V3(reach * 2, 0.2, 6.4),
+		CFrame.new(0, GROUND + 0.1, z),
+		rgb(56, 58, 66),
+		quiet
+	)
+	for _, side in { -1, 1 } do
+		Kit.block(
+			ctx.root,
+			V3(reach * 2, 0.3, 0.4),
+			CFrame.new(0, GROUND + 0.25, z + side * 1.6),
+			rgb(170, 174, 186),
+			quiet
+		)
+	end
+	Kit.block(
+		ctx.root,
+		V3(reach * 2, 0.3, 0.6),
+		CFrame.new(0, GROUND + 0.2, -ctx.hz - 1.6),
+		rgb(255, 206, 60),
+		quiet
+	)
+	for _, way in { 1, -1 } do
+		slide(
+			ctx,
+			"Train",
+			train,
+			V3(way * (reach + 30), GROUND + 0.3, z),
+			V3(-way * (reach + 4), GROUND + 0.3, z),
+			11,
+			if way > 0 then 0.1 else 0.6,
+			{ fade = true }
+		)
+	end
+	-- the tunnel wall behind, tiled, with lamps
+	Kit.block(
+		ctx.root,
+		V3(reach * 2 + 20, 18, 1),
+		CFrame.new(0, 8, -ctx.hz - 10),
+		rgb(214, 214, 200),
+		quiet
+	)
+	for x = -reach, reach, 10 do
+		Kit.block(
+			ctx.root,
+			V3(3, 0.6, 0.4),
+			CFrame.new(x, 13, -ctx.hz - 9.4),
+			rgb(255, 240, 200),
+			glow
+		)
+		Kit.block(
+			ctx.root,
+			V3(6, 1.6, 0.3),
+			CFrame.new(x + 5, 6, -ctx.hz - 9.4),
+			rgb(58, 140, 110),
+			quiet
+		)
+	end
+	flock(ctx, "Pigeon", bird(rgb(150, 150, 170), rgb(120, 120, 144)), 3, 9, 8)
+end
+
+function SETTINGS.rooftop(ctx)
+	-- up on the roofs in a storm: towers all round, rain, and a blimp riding it out
+	skyline(ctx, rgb(52, 58, 80), rgb(255, 226, 140))
+	for _, side in { -1, 1 } do
+		for i = 0, 3 do
+			local h = ctx.rng:NextNumber(10, 22)
+			Kit.block(
+				ctx.root,
+				V3(9, h, 9),
+				CFrame.new(side * (ctx.hx + 12), -18 + h / 2, -ctx.hz + i * 11),
+				rgb(64, 70, 92),
+				quiet
+			)
+		end
+	end
+	flock(ctx, "Blimp", blimp, 1, 16, 30)
+	weather(ctx, rgb(200, 220, 255), 90, 46, 0.18, true)
+	ring(ctx, "Cloud", { puff(rgb(90, 98, 120), 1.4) }, 5, 16, 22, 10, 26, 70, 0.8)
+end
+
+function SETTINGS.jungle(ctx)
+	-- a temple in the trees, on a lagoon
+	pool(ctx, ctx.theme.water or rgb(70, 150, 140), false)
+	for i = 1, 14 do
+		local a = i / 14 * TAU + ctx.rng:NextNumber(-0.15, 0.15)
+		local out = ctx.rng:NextNumber(6, 14)
+		local at = V3(sx(a) * (ctx.hx + out), SEA, sz(a) * (ctx.hz + out))
+		if at.Z < ctx.hz - 4 then
+			Kit.mesh(
+				ctx.root,
+				"RoundSlab",
+				V3(6, 6, 6),
+				CFrame.new(at + V3(0, 0.5, 0)),
+				rgb(110, 150, 90),
+				quiet
+			)
+			palm(ctx, at + V3(0, 3, 0))
+		end
+	end
+	local temple = V3(0, SEA, -ctx.hz - 22)
+	for step = 0, 4 do
+		local w = 30 - step * 5
+		Kit.block(
+			ctx.root,
+			V3(w, 3, w * 0.6),
+			CFrame.new(temple + V3(0, 1.5 + step * 3, 0)),
+			rgb(150, 150, 120):Lerp(rgb(110, 130, 90), step / 5),
+			quiet
+		)
+	end
+	flock(ctx, "Parrot", bird(rgb(238, 82, 72), rgb(92, 172, 255)), 4, 14, 9)
+	swell(ctx, rgb(150, 210, 200), 6)
+end
+
+function SETTINGS.airship(ctx)
+	-- the deck of a ship in the sky: clouds below and about, balloons and a blimp
+	ring(
+		ctx,
+		"Cloud",
+		{ puff(rgb(255, 255, 255), 1.6), puff(rgb(240, 246, 255), 1.1) },
+		14,
+		-22,
+		-8,
+		6,
+		30,
+		60,
+		1
+	)
+	ring(ctx, "Cloud", { puff(rgb(255, 255, 255), 1.2) }, 6, 6, 12, 14, 30, 80, 1.5)
+	ring(
+		ctx,
+		"Balloon",
+		{ balloon(rgb(238, 82, 72)), balloon(rgb(255, 198, 56)), balloon(rgb(92, 172, 255)) },
+		4,
+		2,
+		10,
+		14,
+		22,
+		50,
+		2
+	)
+	flock(ctx, "Blimp", blimp, 1, 18, 34)
+	flock(ctx, "Gull", bird(rgb(250, 250, 250), rgb(220, 226, 236)), 4, 10, 10)
+end
+
+function SETTINGS.summit(ctx)
+	-- a lodge high in the mountains: peaks, pines and snow
+	for i = -3, 3 do
+		mountain(
+			ctx,
+			V3(
+				i * 22 + ctx.rng:NextNumber(-4, 4),
+				GROUND - 2,
+				-ctx.hz - 30 - ctx.rng:NextNumber(0, 10)
+			),
+			ctx.rng:NextNumber(26, 38),
+			ctx.rng:NextNumber(26, 44),
+			rgb(120, 128, 150),
+			rgb(250, 252, 255)
+		)
+	end
+	for i = 1, 16 do
+		local a = i / 16 * TAU
+		local out = ctx.rng:NextNumber(5, 12)
+		local at = V3(sx(a) * (ctx.hx + out), GROUND, sz(a) * (ctx.hz + out))
+		if at.Z < ctx.hz - 2 then
+			pine(ctx, at, ctx.rng:NextNumber(0.9, 1.4), rgb(60, 100, 84))
+		end
+	end
+	flock(ctx, "Eagle", bird(rgb(110, 84, 60), rgb(80, 60, 44)), 2, 18, 16)
+	weather(ctx, rgb(255, 255, 255), 30, 6, 0.35, false)
+	ring(ctx, "Cloud", { puff(rgb(255, 255, 255), 1.2) }, 4, 14, 20, 12, 28, 80, 1)
+end
+
 function Backdrops.build(
 	scenery: Model,
 	parsed: Grid.Parsed,

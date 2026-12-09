@@ -21,6 +21,7 @@ local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
 local Plaza = require(script.Parent.Plaza)
 local Twist = require(script.Parent.Twist)
+local Hazards = require(script.Parent.Hazards)
 
 local Hud = {}
 
@@ -140,8 +141,16 @@ local function onPhase()
 	bannerLevel = if phase == "countdown" then levelId else nil
 	if phase == "countdown" then
 		-- a kitchen with a twist says which, so nobody is surprised by it mid-round
-		local twist = State.level().twist
-		local sub = if twist then "Twist: " .. twist.name else "Aprons on!"
+		local level = State.level()
+		local twist = level.twist
+		local hazards: { string } = {}
+		for _, def in level.hazards or {} do
+			table.insert(hazards, def.name)
+		end
+		local sub = if twist
+			then "Twist: " .. twist.name
+			elseif #hazards > 0 then "Watch out: " .. table.concat(hazards, " + ")
+			else "Aprons on!"
 		HudView.showBanner(hud, State.level().name, sub, UI.white, 1.2)
 	elseif phase == "playing" and previous == "countdown" then
 		HudView.showBanner(hud, "Order up!", nil, UI.sun, 0.9)
@@ -288,7 +297,10 @@ function Hud.start()
 		local phase = State.phase()
 		HudView.tick(hud, now)
 
-		local status = Twist.status()
+		-- a hazard about to go off takes the chip; otherwise the twist, or the next hazard
+		local status: { name: string, line: string, left: number? }? = Hazards.status()
+			or Twist.status()
+			or Hazards.status(true)
 		if status then
 			HudView.setTwist(hud, status.name, status.line, status.left)
 		else

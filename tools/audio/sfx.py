@@ -837,6 +837,151 @@ def ready():
     return bell(note("C7"), 0.55, 7.5, ((1, 1.0), (2.0, 0.3), (3.01, 0.1)))
 
 
+# ------------------------------------------------------------------ hazards and street unlocks
+
+
+def vent_hiss():
+    """Steam building under a grate: hiss that swells and rises, with a pressure whine."""
+    d = 1.0
+    t = tvec(d)
+    u = t / d
+    hiss = bandpass(noise(d, rng), 2500, 9000) * (0.15 + 0.85 * u**1.6)
+    whine = osc(sweep(380, 760, d, 1.4), (1, 0.25)) * 0.12 * u**2
+    flutter = 1 + 0.25 * np.sin(TAU * (8 + 14 * u) * t)
+    return fade((hiss * flutter + whine) * np.clip((d - t) / 0.06, 0, 1), 0.02, 0.03)
+
+
+def vent_blast():
+    """The vent blows: a thump and a broad roar of steam that tails off."""
+    d = 0.9
+    t = tvec(d)
+    roar = bandpass(noise(d, rng), 400, 7000) * perc(t, 0.01, 3.2)
+    roar += highpass(noise(d, rng), 5000) * perc(t, 0.004, 5.0) * 0.5
+    thump = osc(sweep(120, 55, 0.25, 0.6), (1, 0.4)) * perc(tvec(0.25), 0.002, 18)
+    x = roar
+    mix_into(x, thump, 0.0, 0.9)
+    return fade(x, 0.003, 0.08)
+
+
+def drop_whistle():
+    """Something falling: a descending whistle."""
+    d = 0.9
+    t = tvec(d)
+    f = sweep(2200, 700, d, 1.2)
+    x = osc(f, (1, 0.08)) * _ar(t, d, 0.08, 0.06) * (0.6 + 0.4 * t / d)
+    air = bandpass(noise(d, rng), 1500, 5000) * 0.12 * t / d
+    return fade(lowpass(x + air, 6000), 0.01, 0.03)
+
+
+def drop_thud():
+    """It lands: a heavy thud with a crack and some rubble."""
+    x = blank(0.6)
+    d = 0.45
+    t = tvec(d)
+    body = osc(sweep(110, 42, d, 0.5), (1, 0.5, 0.2)) * perc(t, 0.002, 9)
+    body += lowpass(noise(d, rng), 700) * perc(t, 0.001, 22) * 1.2
+    mix_into(x, body, 0.0)
+    cd = 0.05
+    mix_into(x, bandpass(noise(cd, rng), 1500, 6000) * perc(tvec(cd), 0.0005, 120), 0.0, 0.5)
+    for i in range(6):
+        rd = 0.04
+        tt = tvec(rd)
+        mix_into(x, bandpass(noise(rd, rng), 900, 4000) * perc(tt, 0.0008, 140), 0.08 + i * 0.05 + rng.uniform(0, 0.02), 0.25 * (1 - i / 7))
+    return fade(x, 0.0005, 0.06)
+
+
+def drip():
+    """Water starting to come up: three plinks."""
+    x = blank(0.55)
+    for i, f in enumerate((1250, 1500, 1150)):
+        d = 0.12
+        t = tvec(d)
+        plink = np.sin(TAU * np.cumsum(sweep(f * 0.7, f * 1.6, d, 0.4)) / SR) * perc(t, 0.001, 30)
+        mix_into(x, plink, i * 0.16, 0.6)
+    return fade(x, 0.001, 0.04)
+
+
+def splash():
+    """The spot floods: a wet slosh."""
+    d = 0.6
+    t = tvec(d)
+    slosh = bandpass(noise(d, rng), 300, 3500) * perc(t, 0.02, 5)
+    bubbles = np.zeros_like(t)
+    for i in range(8):
+        bd = 0.06
+        f = rng.uniform(500, 1100)
+        b = np.sin(TAU * np.cumsum(sweep(f, f * 1.8, bd, 0.5)) / SR) * perc(tvec(bd), 0.001, 50)
+        mix_into(bubbles, b, 0.05 + i * 0.055, 0.25)
+    return fade(lowpass(slosh + bubbles, 5000), 0.004, 0.06)
+
+
+def stunned():
+    """Caught: a bonk, then little birdie tweets going round."""
+    x = blank(0.9)
+    bd = 0.18
+    tb = tvec(bd)
+    mix_into(x, osc(sweep(520, 180, bd, 0.5), (1, 0.3)) * perc(tb, 0.001, 20), 0.0, 0.8)
+    for i in range(5):
+        td = 0.08
+        tt = tvec(td)
+        f = 2600 + 400 * np.sin(i * 1.7)
+        tw = np.sin(TAU * np.cumsum(sweep(f, f * 1.35, td, 0.6)) / SR) * _ar(tt, td, 0.01, 0.04)
+        mix_into(x, tw, 0.2 + i * 0.12, 0.3)
+    return fade(x, 0.0005, 0.05)
+
+
+def lock_rattle():
+    """A padlock shaken on its hasp: metal chinks."""
+    x = blank(0.6)
+    for i in range(7):
+        at = max(0.0, i * 0.075 + rng.uniform(-0.01, 0.01))
+        f = rng.uniform(1700, 2600)
+        mix_into(x, _clink(f, 0.12, 40, 1.4), at, 0.5 + 0.08 * (i % 2))
+    return fade(x, 0.0005, 0.04)
+
+
+def lock_crack():
+    """The padlock gives: a sharp metal crack."""
+    d = 0.35
+    t = tvec(d)
+    x = bandpass(noise(d, rng), 1800, 9000) * perc(t, 0.0003, 70)
+    for ratio, amp in ((1, 1.0), (2.76, 0.5), (5.4, 0.25)):
+        x += amp * np.sin(TAU * 1300 * ratio * t) * perc(t, 0.0005, 24)
+    x += osc(sweep(300, 90, d, 0.6)) * perc(t, 0.001, 25) * 0.6
+    return fade(x, 0.0003, 0.05)
+
+
+def lock_break():
+    """It bursts apart: a crash, pieces clattering away, and a shimmer."""
+    x = blank(1.2)
+    d = 0.4
+    t = tvec(d)
+    crash = bandpass(noise(d, rng), 900, 9000) * perc(t, 0.0005, 12)
+    crash += osc(sweep(180, 60, d, 0.5), (1, 0.4)) * perc(t, 0.001, 14) * 0.8
+    mix_into(x, crash, 0.0)
+    for i in range(6):
+        mix_into(x, _clink(rng.uniform(1400, 3200), 0.16, 34, 1.2), 0.12 + i * 0.09 + rng.uniform(0, 0.03), 0.35 * (1 - i / 8))
+    sd = 0.7
+    ts = tvec(sd)
+    shimmer = np.zeros_like(ts)
+    for i, nn in enumerate(("G6", "C7", "E7", "G7")):
+        mix_into(shimmer, mallet(note(nn), 0.3, 0.6, 10), i * 0.07, 0.3)
+    mix_into(x, shimmer * hann_env(len(ts)) ** 0.3, 0.35, 0.8)
+    return fade(x, 0.0005, 0.08)
+
+
+def unlock():
+    """A new street opens: a bright rising brass fanfare."""
+    x = blank(1.35)
+    for i, (nn, at, d) in enumerate((("G4", 0.0, 0.16), ("C5", 0.15, 0.16), ("E5", 0.3, 0.16), ("G5", 0.45, 0.8))):
+        low = nn[:-1] + str(int(nn[-1]) - 1)
+        mix_into(x, _brass(nn, d, 1.0), at, 0.7 if i < 3 else 0.9)
+        mix_into(x, _brass(low, d, 1.0), at, 0.3)
+    for i, nn in enumerate(("C7", "E7", "G7", "C8")):
+        mix_into(x, mallet(note(nn), 0.25, 0.6, 12), 0.5 + i * 0.06, 0.25)
+    return fade(x, 0.002, 0.1)
+
+
 SOUNDS = [
     # name, generator, loop, suggested volume
     ("grab", grab, False, 0.5),
@@ -903,6 +1048,17 @@ SOUNDS = [
     ("dizzy", dizzy, False, 0.45),
     ("locked", locked, False, 0.35),
     ("ready", ready, False, 0.35),
+    ("vent_hiss", vent_hiss, False, 0.35),
+    ("vent_blast", vent_blast, False, 0.45),
+    ("drop_whistle", drop_whistle, False, 0.22),
+    ("drop_thud", drop_thud, False, 0.55),
+    ("drip", drip, False, 0.35),
+    ("splash", splash, False, 0.4),
+    ("stunned", stunned, False, 0.45),
+    ("lock_rattle", lock_rattle, False, 0.45),
+    ("lock_crack", lock_crack, False, 0.5),
+    ("lock_break", lock_break, False, 0.55),
+    ("unlock", unlock, False, 0.55),
 ]
 
 

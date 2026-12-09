@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared.Assets)
+local Hazards = require(Shared.Hazards)
 local Levels = require(Shared.Levels)
 local Palette = require(Shared.Palette)
 local Recipes = require(Shared.Recipes)
@@ -27,8 +28,8 @@ local LIST_X = 18
 local LIST_WIDTH = 420
 local ROW_HEIGHT = 33
 local ROW_GAP = 3
-local TAB_GAP = 5
-local TAB_PAD = 16 -- room in a tab beside its letters
+local TAB_GAP = 4
+local TAB_PAD = 10 -- room in a tab beside its letters
 local DETAIL_X = 452
 local DETAIL_WIDTH = 298
 local PARTY_X = 764
@@ -66,8 +67,12 @@ export type Tab = {
 	page: Frame,
 	color: Color3,
 	pack: string?, -- a DLC pack's tab: the pass that opens it
-	lock: ImageLabel?, -- ...its padlock
+	lock: ImageLabel?, -- ...its padlock (or a street's, until the street before it is cleared)
 	unlock: Sticker.Button?, -- ...and the button under its kitchens that offers the pack
+	street: boolean, -- one of the streets everyone has
+	note: TextLabel?, -- a locked street: what opens it
+	sealed: boolean?, -- was the street locked when last shown (nil: not seen yet)
+	breaking: boolean?, -- just opened: its padlock breaks when the picker next shows
 }
 
 export type Detail = {
@@ -102,6 +107,8 @@ export type View = {
 	status: TextLabel,
 	leave: Sticker.Button,
 	shown: boolean,
+	built: number, -- os.clock() when it was made
+	sound: (name: string) -> (),
 }
 
 export type Callbacks = {
@@ -110,6 +117,7 @@ export type Callbacks = {
 	onLeave: () -> (),
 	onBoost: (boostId: string) -> (), -- a tap on a boost switch
 	onUnlock: (pack: string) -> (), -- a tap on a locked pack's "get it" button
+	onSound: ((name: string) -> ())?, -- plays a sound (the padlock breaking)
 }
 
 export type Member = {
@@ -197,7 +205,7 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 	local name = Sticker.text(face, {
 		name = "Name",
 		text = level.name,
-		size = UDim2.fromOffset(156, if level.twist then 17 else 28),
+		size = UDim2.fromOffset(156, if #Hazards.names(level) > 0 then 17 else 28),
 		position = UDim2.fromOffset(80, 1),
 		textSize = 16,
 		font = Sticker.TITLE,
@@ -205,12 +213,13 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 		z = 4,
 	})
 	name.TextTruncate = Enum.TextTruncate.AtEnd
-	-- kitchens with a twist carry its name under their own
+	-- kitchens with a twist or hazards carry their names under their own
 	local twistLabel: TextLabel? = nil
-	if level.twist then
+	local dangers = Hazards.names(level)
+	if #dangers > 0 then
 		local twist = Sticker.text(face, {
 			name = "Twist",
-			text = level.twist.name,
+			text = table.concat(dangers, " + "),
 			size = UDim2.fromOffset(156, 12),
 			position = UDim2.fromOffset(80, 16),
 			textSize = 11,
@@ -222,13 +231,18 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 		twistLabel = twist
 	end
 
-	-- how hard: one to three flames
+	-- how hard: one to three flames (four, squeezed up, for an expert kitchen)
 	local flames: { ImageLabel } = {}
-	for index = 1, 3 do
+	local flameCount = math.max(3, level.difficulty)
+	local step = if flameCount > 3 then 12 else 16
+	for index = 1, flameCount do
 		local flame = Sticker.icon(face, "flame", {
 			name = "Flame" .. index,
-			size = UDim2.fromOffset(18, 18),
-			position = UDim2.fromOffset(240 + (index - 1) * 16, 6),
+			size = UDim2.fromOffset(
+				if flameCount > 3 then 16 else 18,
+				if flameCount > 3 then 16 else 18
+			),
+			position = UDim2.fromOffset(240 + (index - 1) * step, if flameCount > 3 then 7 else 6),
 			z = 4,
 		})
 		if index > level.difficulty then
@@ -421,12 +435,14 @@ local function showDetail(detail: Detail, level: any)
 	end
 	detail.shows = level.id
 	showPreview(detail.picture, level)
-	detail.twist.Visible = level.twist ~= nil
-	detail.twistName.Text = if level.twist then level.twist.name else ""
+	local dangers = Hazards.names(level)
+	detail.twist.Visible = #dangers > 0
+	detail.twistName.Text = table.concat(dangers, " + ")
 	detail.band.BackgroundColor3 = Palette.theme(level.theme).signature
 	detail.name.Text = level.name
 	for index, flame in detail.flames do
 		flame.ImageTransparency = if index > level.difficulty then 0.78 else 0
+		flame.Visible = index <= math.max(3, level.difficulty)
 	end
 	detail.difficulty.Text = Levels.difficultyName(level)
 	for _, child in detail.menu:GetChildren() do
@@ -509,11 +525,11 @@ local function buildDetail(face: Frame): Detail
 	})
 
 	local flames: { ImageLabel } = {}
-	for index = 1, 3 do
+	for index = 1, 4 do
 		flames[index] = Sticker.icon(face, "flame", {
 			name = "Flame" .. index,
 			size = UDim2.fromOffset(22, 22),
-			position = UDim2.fromOffset(DETAIL_X + 2 + (index - 1) * 20, 178),
+			position = UDim2.fromOffset(DETAIL_X + 2 + (index - 1) * 18, 178),
 			z = 4,
 		})
 	end
@@ -521,7 +537,7 @@ local function buildDetail(face: Frame): Detail
 		name = "Difficulty",
 		text = "",
 		size = UDim2.fromOffset(80, 22),
-		position = UDim2.fromOffset(DETAIL_X + 68, 178),
+		position = UDim2.fromOffset(DETAIL_X + 82, 178),
 		textSize = 16,
 		font = Sticker.TITLE,
 		textColor = UI.inkSoft,
@@ -645,6 +661,33 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		-- a DLC pack: a padlock on the tab's corner, and under its kitchens a way to get it
 		local lock: ImageLabel? = nil
 		local unlock: Sticker.Button? = nil
+		local note: TextLabel? = nil
+		local street = Levels.isStreet(index)
+		if street and index > 1 then
+			-- a street after the first: padlocked until the one before it is cleared
+			lock = Sticker.icon(button.root, "lock", {
+				name = "Lock",
+				size = UDim2.fromOffset(17, 17),
+				position = UDim2.new(1, 3, 0, -6),
+				anchor = Vector2.new(1, 0),
+				z = 6,
+				visible = false,
+			})
+			local before = Levels.groups[index - 1]
+			local said = Sticker.text(page, {
+				name = "LockedNote",
+				text = "Finish every kitchen of " .. before.name .. " to open this street.",
+				size = UDim2.new(1, -8, 0, 40),
+				textSize = 15,
+				font = Sticker.TITLE,
+				textColor = UI.inkSoft,
+				wrap = true,
+				order = 99,
+				visible = false,
+			})
+			note = said
+			page.CanvasSize = UDim2.fromOffset(0, #kitchens * (ROW_HEIGHT + ROW_GAP) + 46)
+		end
 		if group.pack then
 			local pack: string = group.pack
 			lock = Sticker.icon(button.root, "lock", {
@@ -683,6 +726,9 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 			pack = group.pack,
 			lock = lock,
 			unlock = unlock,
+			street = street,
+			note = note,
+			sealed = nil,
 		}
 	end
 	-- what the group is like, between its tab and its kitchens
@@ -837,9 +883,122 @@ function LobbyView.build(parent: Instance?, callbacks: Callbacks): View
 		status = status,
 		leave = leave,
 		shown = false,
+		built = os.clock(),
+		sound = function(name: string)
+			if callbacks.onSound then
+				callbacks.onSound(name)
+			end
+		end,
 	}
 	showTab(view, 1)
 	return view
+end
+
+-- Lists the kitchens of group `group` (as a tap on its tab does).
+function LobbyView.showTab(view: View, group: number)
+	showTab(view, group)
+end
+
+-- A street has just been opened: its padlock shakes, cracks and bursts apart, and the tab
+-- jumps to say so. About a second and a half, start to finish.
+function LobbyView.breakLock(view: View, group: number)
+	local tab = view.tabs[group]
+	local lock = tab and tab.lock
+	if not tab or not lock then
+		return
+	end
+	local root = tab.button.root
+	lock.Visible = true
+	lock.Rotation = 0
+	view.sound("lock_rattle")
+	task.spawn(function()
+		-- 1. it rattles, harder and harder
+		local started = os.clock()
+		while os.clock() - started < 0.55 do
+			local age = os.clock() - started
+			lock.Rotation = math.sin(age * 60) * (6 + 22 * age)
+			task.wait()
+		end
+		lock.Rotation = 0
+		-- 2. it cracks: a white flash and a jolt
+		view.sound("lock_crack")
+		Sticker.pop(lock, 1.45)
+		local flash = Instance.new("Frame")
+		flash.Name = "Flash"
+		flash.AnchorPoint = Vector2.new(0.5, 0.5)
+		flash.Position = UDim2.new(1, -5, 0, 2)
+		flash.Size = UDim2.fromOffset(8, 8)
+		flash.BackgroundColor3 = UI.white
+		flash.BackgroundTransparency = 0.1
+		flash.ZIndex = 7
+		Sticker.corner(flash, 99)
+		flash.Parent = root
+		Sticker.tween(
+			flash,
+			Sticker.SMOOTH,
+			{ Size = UDim2.fromOffset(54, 54), BackgroundTransparency = 1 }
+		)
+		task.wait(0.28)
+		-- 3. it bursts: two halves fly apart, sparks scatter
+		view.sound("lock_break")
+		lock.Visible = false
+		local size = Assets.atlasCell
+		for side = -1, 1, 2 do
+			local half = lock:Clone()
+			half.Name = "LockHalf"
+			half.Visible = true
+			half.ImageTransparency = 0
+			half.Size = UDim2.fromOffset(8.5, 17)
+			half.ImageRectSize = Vector2.new(size / 2, size)
+			if side > 0 then
+				half.ImageRectOffset = lock.ImageRectOffset + Vector2.new(size / 2, 0)
+				half.Position = UDim2.new(1, 3, 0, -6)
+			else
+				half.Position = UDim2.new(1, 3 - 8.5, 0, -6)
+			end
+			half.ZIndex = 8
+			half.Parent = root
+			Sticker.tween(
+				half,
+				TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Position = half.Position + UDim2.fromOffset(side * 26, 30),
+					Rotation = side * 160,
+					ImageTransparency = 1,
+				}
+			)
+			task.delay(0.75, function()
+				half:Destroy()
+			end)
+		end
+		for i = 1, 8 do
+			local angle = i / 8 * math.pi * 2
+			local spark = Sticker.icon(root, "star_full", {
+				name = "Spark",
+				size = UDim2.fromOffset(10, 10),
+				position = UDim2.new(1, -5, 0, 2),
+				anchor = Vector2.new(0.5, 0.5),
+				z = 8,
+			})
+			Sticker.tween(
+				spark,
+				TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Position = UDim2.new(1, -5 + math.cos(angle) * 34, 0, 2 + math.sin(angle) * 34),
+					Rotation = 180,
+					ImageTransparency = 1,
+				}
+			)
+			task.delay(0.6, function()
+				spark:Destroy()
+			end)
+		end
+		task.wait(0.15)
+		-- 4. the tab jumps, and a fanfare
+		view.sound("unlock")
+		Sticker.pop(root, 1.25)
+		flash:Destroy()
+	end)
 end
 
 function LobbyView.update(view: View, model: Model)
@@ -899,7 +1058,35 @@ function LobbyView.update(view: View, model: Model)
 	for group, tab in view.tabs do
 		local needs = tab.pack
 		local owned = needs == nil or model.packs[needs] == true
-		if tab.lock then
+		if tab.street then
+			-- a street opens once its first kitchen has been earned
+			local first = Levels.inGroup(group)[1]
+			local sealed = model.open ~= nil and first ~= nil and model.open[first.id] ~= true
+			owned = not sealed
+			if tab.note then
+				tab.note.Visible = sealed
+			end
+			-- Just opened by the kitchen this party played (not by a save arriving as a
+			-- chef joins): the padlock breaks, as soon as the picker is on screen.
+			local picked = Levels.get(model.selected)
+			local earned = tab.sealed == true
+				and not sealed
+				and picked ~= nil
+				and picked.group == group - 1
+				and os.clock() - view.built > 8
+			if earned then
+				tab.breaking = true
+			elseif sealed then
+				tab.breaking = false
+			end
+			if tab.breaking and view.shown then
+				tab.breaking = false
+				LobbyView.breakLock(view, group)
+			elseif tab.lock and not tab.breaking then
+				tab.lock.Visible = sealed
+			end
+			tab.sealed = sealed
+		elseif tab.lock then
 			tab.lock.Visible = not owned
 		end
 		if tab.unlock then
@@ -991,6 +1178,15 @@ function LobbyView.setShown(view: View, shown: boolean)
 	end
 	view.shown = shown
 	if shown then
+		-- a street opened while the picker was away: break its padlock once it has slid in
+		for group, tab in view.tabs do
+			if tab.breaking then
+				tab.breaking = false
+				task.delay(0.45, function()
+					LobbyView.breakLock(view, group)
+				end)
+			end
+		end
 		view.root.Visible = true
 		view.panel.Position = UDim2.new(0.5, 0, 1, LobbyView.HEIGHT + 40)
 		Sticker.tween(view.panel, Sticker.POP, { Position = UDim2.new(0.5, 0, 1, -12) })

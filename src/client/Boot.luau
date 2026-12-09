@@ -13,6 +13,7 @@ local ORDER = {
 	"Camera",
 	"Input",
 	"WorldFx",
+	"Hazards",
 	"Backdrop",
 	"Plaza",
 	"Shop",

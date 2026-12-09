@@ -68,9 +68,11 @@ switch, a slider to drag and - / + buttons (ten steps), for this session.
   over your chef for the whole kitchen, with a sound
   (`src/client/Controllers/QuickChat.luau`; the server checks and rate-limits `Shout`).
 
-The kitchens come in three groups of six. Every group climbs on its own - two easy
-kitchens, two medium, two hard - so each has something for a new crew and something for
-a practised one (`Levels.groups`, `Levels.inGroup`).
+The kitchens come in five streets of six. The first three each climb on their own - two
+easy kitchens, two medium, two hard - so each has something for a new crew and something
+for a practised one. The last two are for crews who have cleared those: hard and
+**Expert** kitchens (four flames, a little less patience from the customers), most of
+them with hazards on the floor (see Hazards below) (`Levels.groups`, `Levels.inGroup`).
 
 **Sunny Street** - the high street: a gentle lunch first, a full house by the end.
 
@@ -104,6 +106,28 @@ a practised one (`Levels.groups`, `Levels.inGroup`).
 | 4 | Mount Sizzle | Medium | Every so often the stoves flare for 6 seconds: food cooks twice as fast, and burns twice as fast. |
 | 5 | The Tipsy Trawler | Hard | The deck leans one way, then the other. Loose food slides, and so do you. |
 | 6 | Raccoon Ridge Cookout | Hard | Raccoons raid every 17 seconds and take any loose food left on a counter. Food on a plate, a board or a stove is safe. |
+
+**Steamworks Row** - hard kitchens in the old works, where the floor steams, slides and leaks.
+
+| # | Kitchen | Difficulty | Twist and hazards |
+| --- | --- | --- | --- |
+| 1 | Boiler Room Burgers | Hard | Steam vents in the floor. |
+| 2 | Platform Noodles | Hard | Moving walkways (handy one way, a slog the other) and a leaky ceiling. |
+| 3 | Thunder Top Tacos | Hard | Hailstones and rain puddles on a rooftop barbecue. |
+| 4 | Forge & Fork | Hard | Steam vents, and the furnaces flare. |
+| 5 | Rush Hour Ramen | Expert | Two serving hatches that swap, walkways both ways, and luggage falling off the racks. |
+| 6 | Lightning Lunch | Expert | Blackouts, hail and puddles. |
+
+**The High Wilds** - expert kitchens up in the jungle, the clouds and the peaks.
+
+| # | Kitchen | Difficulty | Twist and hazards |
+| --- | --- | --- | --- |
+| 1 | Temple Tacos | Expert | Falling coconuts and flooding. |
+| 2 | Cloud Nine Galley | Expert | The deck banks like the Trawler's, and the walkways never stop. No hazards. |
+| 3 | Avalanche Lodge | Expert | Icy floor and icicles (a longer warning: you slide). |
+| 4 | Geyser Gardens | Expert | Geysers, falling stones and flooding. No twist. |
+| 5 | Sky Pirates' Pantry | Expert | Shuffling crates, walkways and loose cargo. |
+| 6 | Peak Panic | Expert | Frozen pipes, hot springs, icicles and meltwater. |
 
 A kitchen's twist is part of the rules (`Sim` in `src/server/Kitchen`), so the server
 decides what slides, which window, pantry or door is open, whether the bridge is down,
@@ -265,11 +289,60 @@ plate while the camera pushes in, with turning rays, a flash, a burst of sparkle
 dish's name and its points. It lasts 2.5 seconds, a newer dish replaces an older one,
 and it sits above the kitchen picker in the lobby and above the touch buttons on phones.
 
-### Kitchens open one at a time
+### Hazards
+
+The two hard streets add hazards: things that happen to the floor on a timetable
+(`src/shared/Hazards.luau`). A kitchen can have a twist and hazards, either, or (one) only
+walkways; not every kitchen stacks them.
+
+| Hazard | Map | Warning | What it does |
+| --- | --- | --- | --- |
+| Vent (steam vents, geysers, hot springs) | `!` grates | A red ring glows and pulses faster over the grates about to blow, wisps rise, a hiss builds (about 2 s) | A column of steam. A chef in it is dazed for 1.6 s. |
+| Drop (hail, coconuts, luggage, stones, icicles) | any plain floor | A shadow grows under a falling whistle, a red ring marks the spot, then the thing is seen falling (2.4 - 2.8 s) | Lands with a thud, a puff of dust and a small camera nudge nearby. Dazes whoever is under it on landing only. |
+| Spill (leaks, rain, floods, meltwater) | `%` spots | Drips and a small spreading puddle, plinking (2.5 s) | The spot floods for 5 s and drains. Wading through it is half speed. Never dazes. |
+| Walkway | `)` east, `(` west | Always on; yellow edges and moving chevrons | Carries chefs 7 studs/s (an anchored belt with a surface speed, built by `World/HazardFloor.luau`). |
+
+How they were designed, after some reading on fair environmental hazards
+([PC Gamer on the co-op kitchen genre](https://pcgamer.com/beneath-overcooked-2s-charming-wrapper-is-a-brutal-co-op-romp),
+[Red Bull's interview with Ghost Town Games](https://www.redbull.com/int-en/overcooked-2-ghost-town-games-interview),
+[designing fair environmental hazards](https://bugnet.io/blog/how-to-design-environmental-hazards-that-are-fair),
+[telegraphing danger](https://kateplays.substack.com/p/telegraphing-danger?r=2j96gg),
+[fair difficulty on Roblox](https://www.seeles.ai/resources/blogs/how-roblox-games-create-fair-difficulty),
+[readability in action games](https://www.gamedeveloper.com/game-platforms/designing-for-difficulty-readability-in-arpgs)):
+
+- **Readable, through more than one channel.** Every hazard warns by shape (a ring, a
+  shadow, a puddle), by motion (pulsing, growing, dripping) and by sound (a hiss, a
+  whistle, plinks) at once, and the chip under the clock names it ("Incoming! 1s"), so it
+  still reads in the dark, on a phone, or with the sound off.
+- **Avoidable.** At least two seconds of warning, always on cells a chef can step off;
+  drops never land on doorways, bridges, portals, walkways or vents; every station is
+  still reachable (unit tests and the engine walk test check both).
+- **Costs time, never progress.** Being caught dazes you or slows you; you keep what you
+  were carrying, nothing burns or breaks because of it, and you cannot be caught again
+  for a moment after (`Hazards.STUN`, `Hazards.IMMUNE`).
+- **Still a cooking game.** Hazards rest between goes (a few cells at a time, every 7 - 16
+  seconds), so the round stays about the orders and the teamwork, with the floor as one
+  more thing to plan around.
+- **Fair to everyone in the party.** The timetable is worked out from the round's clock
+  alone (published as `HazardStart` on the kitchen), so the server's rules and every
+  client's effects pick the same cells at the same moment.
+
+The server applies them (`Kitchen.luau`: dazed chefs stand still and cannot grab or use;
+the round ending gives everyone their speed back); `Controllers/Hazards.luau` draws them.
+The balance check does not play hazards or walkways, so the new kitchens' star targets
+were set a little under what its bots score (about 25 % headroom for an expert crew).
+
+### Kitchens open one at a time, streets open when cleared
 
 A kitchen is locked until the one before it has been finished with at least one star.
 The first kitchen is always open, and so is the first kitchen of a DLC pack for a party
-that owns the pack; after that each opens the next. A party may pick whatever any of its
+that owns the pack; after that each opens the next. A **street** opens only once every
+kitchen of the street before it has been finished (`Levels.streetCleared`,
+`Levels.streetOpen`): its tab wears a padlock and its list says what opens it. When a
+round clears a street, the next street's padlock breaks the next time the picker shows:
+it rattles, cracks with a flash, bursts in two with sparks flying, and the tab jumps to a
+fanfare (`LobbyView.breakLock`; sounds `lock_rattle`, `lock_crack`, `lock_break`,
+`unlock`). A save arriving as a chef joins does not set it off. A party may pick whatever any of its
 chefs has earned (`Levels.opened`, checked by the server on Pick, Start, Next and Retry;
 "Next!" plays the same kitchen again if the next one is still locked). A locked row in
 the picker shows a padlock and "? ? ?": no name, no twist, no picture, no flames.
@@ -732,7 +805,7 @@ src/server             init.server.luau - the only Script
                        Boards (plaza leaderboards and name tags)
   Mode.luau            which kind of server this is: "hub" (plaza) or "party" (kitchen)
 src/client             init.client.luau - the only LocalScript
-  Controllers/         World, Twist, Audio, Camera, Input, WorldFx, Plaza, Shop, Hud, Menus,
+  Controllers/         World, Twist, Audio, Camera, Input, WorldFx, Hazards, Plaza, Shop, Hud, Menus,
                        Perks, Donate (the tip window)
   UI/                  Sticker (UI kit), HudView, Ticket, HubView, LobbyView, ResultsView,
                        ShopView, TouchView, PerksView, TutorialView
@@ -899,6 +972,7 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/world.luau` | Builds every kitchen, cooks and plates a dish through the real Sim + View, burns one (so a burner is alight and the extinguisher is out), checks nothing is left floating or unanchored. |
 | `tests/engine/backdrop.luau` | Builds every kitchen and checks its setting: something moves, not too much does, the client moves all of it and forgets it with the kitchen, none of it can be bumped into or drifts over a worktop. |
 | `tests/engine/carry.luau` | Gives one chef a stand-in R6 body, checks its size and that the carry and work poses aim the arms (on Roblox's R6 and on the hand-built spare), then checks carrying: the weld, grabbing an item mid-slide on a belt, losing and regaining the body, and rebuilding an item the engine destroyed. |
+| `tests/engine/hazards.luau` | Builds the two hard streets: a grate on every vent, a drain on every spill spot, walkway belts that carry the right way, a backdrop; the round's hazard clock (published on start, kept across a pause, none in a plain kitchen); and a stand-in chef dazed and stopped on a blowing vent, slowed to half on a flooded spot, and given its speed back afterwards. |
 | `tests/engine/walk.luau` | Flood-fills each kitchen floor from every spawn with a chef-sized box: spawns are clear, kitchens are enclosed, every working station can be reached. |
 | `tests/engine/round.luau` | Boots the server systems and plays two orders in every kitchen through to the results screen, with each kitchen's twist running. |
 | `tests/engine/shop.luau` | Drives the shop with in-memory wallets: receipts (twice, unknown, malformed, during an outage, for a chef who has left), buying and arming boosts, a boost that lands mid-round or has to be refunded, pass perks, payouts. |
