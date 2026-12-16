@@ -684,7 +684,8 @@ the next server asks afresh.
 The **Shop** window (`H`, the pad's View button, or its HUD button; in the plaza and the
 kitchen lobby) has five tabs (Hats, Perks, Daily, Group, How to play). The catalogue behind all of it is `src/shared/Perks.luau`.
 
-**Hats.** Ten chef hats, bought with coins and kept for good; one is worn at a time and
+**Hats.** Ten chef hats bought with coins, and one limited hat sold with a game pass,
+all kept for good; one is worn at a time and
 everybody in the kitchen sees it. The hat is built on the server from kit meshes and
 Roblox's built-in particle textures (`src/server/World/Hats.luau`, no uploaded assets),
 and what it does grows with its rarity:
@@ -701,9 +702,38 @@ and what it does grows with its rarity:
 | Inferno Toque | Legendary | 4,000 | On fire: flames, embers, smoke, a hot light and a fiery ribbon. |
 | Rainbow Souffle | Legendary | 5,000 | Neon stripes, a fountain of colour-changing confetti, a rainbow ribbon. |
 | Head Chef's Crown | Legendary | 6,000 | A jewelled gold crown in a ring of twinkling stars, golden light and ribbon. |
+| Midas Toque | Limited | R$125 pass | Polished gold, jewelled band, diamond and ruby; gold glints and gem sparks. Only 200. |
 
 A VIP still sparkles whatever they wear, and every chef keeps the band in their seat
-colour. The serve cinematic shows the hat without its particles.
+colour. The serve cinematic shows the hat without its particles. The Hats tab scrolls
+once there are more than two rows, and limited hats come first.
+
+**The Midas Toque (limited).** A toque in polished gold (Metal, reflective), a band set
+with rubies, sapphires and emeralds, a diamond at the brow and a ruby on top; gold glints,
+gem-coloured sparks, a warm gold light and a golden ribbon (`treasure` effect). It is not
+sold for coins: it comes with the **Midas Toque (Limited)** game pass, R$125, and only
+200 are meant to be sold.
+
+* *Getting it.* When `Shop` sees the pass (bought here, or found by the ownership check
+  when the chef joins), `Systems/Perks` puts the hat in their wallet with
+  `Ledger.grantHat` - once - and puts it on. From then on it is a hat like any other.
+* *The count is real.* `Systems/Limited` keeps the user ids of everybody seen owning the
+  pass under one DataStore key (`OrderUp_Limited_v1`, key `midas`), added with
+  `UpdateAsync` so each buyer counts once whichever servers they visit. The count is how
+  many ids there are; it starts from the actual sales (zero) and only goes up. Each
+  server publishes it as `ReplicatedStorage.Limited_midas`; a server that adds an owner
+  tells the others at once over MessagingService, and every server reads the key once a
+  minute as well. Somebody who buys on the website counts the first time they join.
+* *Trying it on.* In the plaza a chef who does not own it has it on their own head, on
+  their own screen only (`Controllers/TryOn` clones the sample the server keeps in
+  `ReplicatedStorage.HatSamples` and hides their real hat locally), with a gold card on
+  the left: **LIMITED n/200**, the price, and **Take off / Try on**. The Hats tab shows
+  the same count on the hat's card and sells it from there; it is left off the Shop's
+  Passes page.
+* *At 200.* The card and the Hats tab say **SOLD OUT** and stop offering it. A game
+  cannot take its own pass off sale from inside a server, so the pass must also be set
+  off sale in the Creator Dashboard (or with Open Cloud) when the count reaches 200;
+  sales made in the meantime still count and still get the hat.
 
 **Daily.** One reward per UTC day: 25, 40, 60, 80, 110, 150 and 300 coins for days one
 to seven of a run, then round again. Claiming the day after the last claim carries the
@@ -1018,6 +1048,7 @@ These run inside the saved place through Luau Execution, so save first.
 | `tests/engine/shop.luau` | Drives the shop with in-memory wallets: receipts (twice, unknown, malformed, during an outage, for a chef who has left), buying and arming boosts, a boost that lands mid-round or has to be refunded, pass perks, payouts. |
 | `tests/engine/gadgets.luau` | Presses every gadget with in-memory wallets: locked without the pass or a charge, the cat only in a round, charges bought by receipt and used one at a time, nothing spent when there is nothing to do or the wallet cannot be written, rests. |
 | `tests/engine/perks.luau` | Hats, daily and one-time rewards with in-memory wallets: buying and wearing hats (bad ids, no coins, an outage), every hat built and checked to do more the rarer it is, daily claims across injected days (twice a day, a gap, a full week, the clock going backwards), the group reward with a stand-in for Roblox's answer (not a member, Roblox down, joined mid-session, claimed twice), the tutorial flag, and leaving and coming back. |
+| `tests/engine/limited.luau` | The limited Midas Toque with in-memory wallets and count: coins cannot buy or wear it, its pass hands it over once and puts it on, the owner count goes up once per owner and is published, and the try-on sample is built with its jewels and light. |
 | `tests/engine/wallet_store.luau` | The wallet against the **real** DataStore, on one throwaway key that it removes again: earning, spending, a receipt delivered twice, answers that get lost, leaving mid-write and coming straight back. |
 | `tests/engine/buffs.luau` | The perk spinner with in-memory wallets: free and paid spins, duplicates, restricted accounts, equipping and the two slots, and the freeze while a round is on. |
 | `tests/engine/boards.luau` | Builds the plaza and fills both boards from stand-ins for the OrderedDataStores: order, ten rows, a new tip slotting in, the five tips giving nothing, and the name tag going on in the plaza and off outside it. |

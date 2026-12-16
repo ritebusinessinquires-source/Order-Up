@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Palette = require(Shared.Palette)
 local Gadgets = require(Shared.Gadgets)
 local Store = require(Shared.Store)
+local Perks = require(Shared.Perks)
 local Sticker = require(script.Parent.Sticker)
 
 local ShopView = {}
@@ -666,7 +667,9 @@ function ShopView.build(parent: Instance?, callbacks: Callbacks): View
 	)
 	local plain, special, extra = 0, 0, 0
 	for _, pass in Store.passes do
-		if pass.pack then
+		if Perks.hatForPass(pass.key) then
+			continue -- a hat's pass is sold from its card in the Hats tab
+		elseif pass.pack then
 			passes[pass.key] = passCard(
 				packPage,
 				pass,
@@ -754,6 +757,9 @@ function ShopView.update(view: View, model: Model)
 
 	for _, pass in Store.passes do
 		local card = view.passes[pass.key]
+		if not card then
+			continue
+		end
 		local owned = model.passes[pass.key] == true
 		local price = model.prices[pass.id] or pass.price
 		-- (a pass that is in the catalogue but not yet on sale has no id)

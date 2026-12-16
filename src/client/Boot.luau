@@ -28,6 +28,7 @@ local ORDER = {
 	"Waiting",
 	"Perks",
 	"Invite",
+	"TryOn",
 	"PerkBar",
 }
 

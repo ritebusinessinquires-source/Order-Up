@@ -1738,9 +1738,12 @@ end)
 
 h.test("the shop sells what the brief asked for, and says what it does", function()
 	h.truthy(#Store.products >= 5 and #Store.products <= 10, "5 to 10 products")
+	local HatCatalog = h.require(Shared.Perks)
 	local perks, dlc = 0, 0
 	for _, pass in Store.passes do
-		if pass.pack then
+		if HatCatalog.hatForPass(pass.key) then
+			continue -- a hat's pass (see the hat catalogue tests)
+		elseif pass.pack then
 			dlc += 1
 		else
 			perks += 1
@@ -1766,9 +1769,10 @@ h.test("the shop sells what the brief asked for, and says what it does", functio
 		h.eq(Store.productById(product.id), product, "found by id")
 	end
 	for _, pass in Store.passes do
-		-- (a DLC pack may be in the catalogue before tools/store.py has created it: its id
-		-- is 0 until then, and it is neither sold nor owned)
-		if pass.id > 0 or not pass.pack then
+		-- (a DLC pack or a hat's pass may be in the catalogue before tools/store.py has
+		-- created it: its id is 0 until then, and it is neither sold nor owned)
+		local soon = pass.pack or HatCatalog.hatForPass(pass.key) ~= nil
+		if pass.id > 0 or not soon then
 			h.truthy(pass.id > 0 and not seen[pass.id], pass.key .. " has its own id")
 			seen[pass.id] = true
 			h.eq(Store.passById(pass.id), pass, "found by id")
@@ -2350,12 +2354,36 @@ do
 	local Perks = h.require(Shared.Perks)
 
 	h.test("the hat catalogue climbs in price with rarity, and the plain toque is free", function()
-		h.truthy(#Perks.hats >= 8 and #Perks.hats <= 10, "eight to ten hats")
+		h.truthy(#Perks.hats >= 8 and #Perks.hats <= 15, "eight to fifteen hats")
 		local rank = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
-		local loud =
-			{ none = 1, sparkle = 2, glow = 3, trail = 3, flames = 4, rainbow = 4, stars = 4 }
+		local loud = {
+			none = 1,
+			sparkle = 2,
+			glow = 3,
+			trail = 3,
+			flames = 4,
+			rainbow = 4,
+			stars = 4,
+			treasure = 4,
+		}
 		local seen, last = {}, nil
+		local passSeen = false
 		for _, hat in Perks.hats do
+			if hat.pass then
+				passSeen = true
+				-- a pass hat: never sold for coins, never free, listed after the coin hats
+				h.eq(hat.price, 0, hat.id .. " has no coin price")
+				h.truthy(
+					not Perks.free(hat) and not Perks.forCoins(hat),
+					hat.id .. " is a pass hat"
+				)
+				h.eq(Perks.hatForPass(hat.pass), hat, hat.id .. " found by its pass")
+				h.eq(loud[hat.effect], rank[hat.rarity], hat.id .. " effect matches its rarity")
+				h.truthy(not seen[hat.id], hat.id .. " listed once")
+				seen[hat.id] = true
+				continue
+			end
+			h.truthy(not passSeen, hat.id .. ": coin hats come before pass hats")
 			h.truthy(not seen[hat.id], hat.id .. " listed once")
 			seen[hat.id] = true
 			h.eq(Perks.hat(hat.id), hat, "found by id")
@@ -2393,6 +2421,25 @@ do
 		h.eq(Perks.dailySlot(0), 1, "never below day one")
 		h.eq(Perks.dayOf(86400 * 20000 + 5), 20000, "a UTC day number")
 		h.eq(Perks.dayOf(86400 * 20000 - 1), 19999, "the second before midnight")
+	end)
+
+	h.test("a pass hat is never sold for coins, and is given once with its pass", function()
+		local midas = Perks.hat("midas")
+		h.truthy(
+			midas and midas.pass == "midas" and midas.limited == 200,
+			"the Midas Toque, 200 only"
+		)
+		local wallet = Ledger.new()
+		Ledger.earn(wallet, 1000000)
+		h.eq(Ledger.buyHat(wallet, midas), "owned", "coins cannot buy it")
+		h.eq(wallet.coins, 1000000, "and nothing was charged")
+		h.eq(Ledger.wearHat(wallet, "midas"), false, "not worn without the pass")
+		h.eq(Ledger.grantHat(wallet, Perks.hat("beret")), false, "only pass hats are given")
+		h.eq(Ledger.grantHat(wallet, midas), true, "given with its pass")
+		h.eq(wallet.hat, "midas", "and straight on")
+		h.eq(Ledger.grantHat(wallet, midas), false, "given once")
+		h.eq(#wallet.hats, 1, "one hat")
+		h.eq(Ledger.ownsHat(Ledger.read(Ledger.write(wallet, nil)), "midas"), true, "kept")
 	end)
 
 	h.test("a hat is bought once, with enough coins, and only an owned hat is worn", function()

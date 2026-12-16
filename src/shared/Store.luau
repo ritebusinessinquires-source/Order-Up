@@ -377,6 +377,18 @@ Store.passes = table.freeze({
 		color = Color3.fromRGB(190, 140, 255),
 		shade = Color3.fromRGB(138, 92, 214),
 	},
+	{
+		key = "midas",
+		id = 0,
+		name = "Midas Toque (Limited)",
+		perk = "Limited jewelled gold hat - 200 only",
+		price = 125,
+		pack = false,
+		icon = "hat_midas",
+		badge = "LTD",
+		color = Color3.fromRGB(138, 60, 208),
+		shade = Color3.fromRGB(90, 30, 150),
+	},
 } :: { Pass })
 
 function Store.boost(id: string): Boost?

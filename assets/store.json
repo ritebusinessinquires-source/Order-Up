@@ -353,6 +353,19 @@
         "color": "#BE8CFF",
         "shade": "#8A5CD6"
       }
+    },
+    {
+      "key": "midas",
+      "name": "Midas Toque (Limited)",
+      "description": "A limited chef's hat: only 200 will ever be sold. Polished gold set with rubies, sapphires, emeralds and a diamond, with gold sparkles and a golden trail. Yours to wear in the plaza and every kitchen.",
+      "perk": "Limited jewelled gold hat - 200 only",
+      "price": 125,
+      "art": {
+        "icon": "hat_midas",
+        "badge": "LTD",
+        "color": "#8A3CD0",
+        "shade": "#5A1E96"
+      }
     }
   ]
 }

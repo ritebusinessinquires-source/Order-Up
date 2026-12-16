@@ -229,6 +229,25 @@ local function spinPrice(): number?
 	return if pack then Shop.price(pack.id, pack.price) else nil
 end
 
+-- Hats that come with a game pass: what each costs in Robux and how many have gone.
+local function passHats(): { [string]: { price: number?, sold: number?, soldOut: boolean } }
+	local out = {}
+	for _, hat in Catalog.hats do
+		local key = hat.pass
+		local pass = if key then Store.pass(key) else nil
+		if key then
+			local sold = ReplicatedStorage:GetAttribute("Limited_" .. key)
+			local count = if typeof(sold) == "number" then sold else nil
+			out[hat.id] = {
+				price = if pass and pass.id > 0 then Shop.price(pass.id, pass.price) else nil,
+				sold = count,
+				soldOut = hat.limited ~= nil and count ~= nil and count >= hat.limited,
+			}
+		end
+	end
+	return out
+end
+
 local function refresh()
 	local window = view
 	if window then
@@ -251,6 +270,7 @@ local function refresh()
 			paidSpins = Perks.paidSpins(),
 			bought = Perks.boughtSpins(),
 			spinPrice = spinPrice(),
+			passHats = passHats(),
 		})
 	end
 	local now = Perks.hasNews()
@@ -343,14 +363,28 @@ end
 
 local function buyHat(hatId: string)
 	local hat = Catalog.hat(hatId)
-	if hat and hat.price > 0 and not Perks.owned()[hatId] and State.coins() >= hat.price then
+	local key = hat and hat.pass
+	if key then
+		-- a pass hat: Roblox's own purchase window (the server hands the hat over)
+		local offer = passHats()[hatId]
+		if offer and offer.price and not offer.soldOut and not Perks.owned()[hatId] then
+			Shop.offer("pass", key)
+		end
+		return
+	end
+	if
+		hat
+		and Catalog.forCoins(hat)
+		and not Perks.owned()[hatId]
+		and State.coins() >= hat.price
+	then
 		ask("hat:" .. hatId, "BuyHat", hatId)
 	end
 end
 
 local function wearHat(hatId: string)
 	local hat = Catalog.hat(hatId)
-	if hat and (hat.price <= 0 or Perks.owned()[hatId]) and Perks.wearing() ~= hatId then
+	if hat and (Catalog.free(hat) or Perks.owned()[hatId]) and Perks.wearing() ~= hatId then
 		ask("hat:" .. hatId, "WearHat", hatId)
 	end
 end
@@ -785,6 +819,12 @@ function Perks.init()
 		refresh()
 		maybeOffer()
 	end)
+	-- limited hats: the count sold everywhere, as the server last heard it
+	for _, hat in Catalog.hats do
+		if hat.limited and hat.pass then
+			ReplicatedStorage:GetAttributeChangedSignal("Limited_" .. hat.pass):Connect(refresh)
+		end
+	end
 	State.Changed:Connect(function(name)
 		if name == "Phase" then
 			if not idle() then

@@ -19,6 +19,7 @@ local ORDER = {
 	"Kitchen",
 	"Shop",
 	"Perks",
+	"Limited",
 	"Buffs",
 	"Party",
 	"Round",

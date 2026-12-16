@@ -7,7 +7,7 @@
 export type Rarity = "Common" | "Rare" | "Epic" | "Legendary"
 
 -- How a hat is built (see World/Hats on the server) and drawn (see UI/PerksView).
-export type Shape = "toque" | "beret" | "cap" | "pot" | "tophat" | "crown"
+export type Shape = "toque" | "beret" | "cap" | "pot" | "tophat" | "crown" | "midas"
 
 -- What a hat does besides sitting there. It grows with the rarity:
 --   none     Common: only the shape and the colours
@@ -17,13 +17,24 @@ export type Shape = "toque" | "beret" | "cap" | "pot" | "tophat" | "crown"
 --   flames   Legendary: the hat burns - fire, embers, smoke, a hot light and ribbon
 --   rainbow  Legendary: a rainbow ribbon and a fountain of colour-changing confetti
 --   stars    Legendary: a ring of stars round the head, golden light and a golden ribbon
-export type Effect = "none" | "sparkle" | "glow" | "trail" | "flames" | "rainbow" | "stars"
+--   treasure Limited: gold glints and gem-coloured sparkles, a warm gold light and ribbon
+export type Effect =
+	"none"
+	| "sparkle"
+	| "glow"
+	| "trail"
+	| "flames"
+	| "rainbow"
+	| "stars"
+	| "treasure"
 
 export type Hat = {
 	id: string,
 	name: string,
 	rarity: Rarity,
-	price: number, -- coins; 0 = everybody has it
+	price: number, -- coins; 0 = everybody has it (unless it comes with a game pass)
+	pass: string?, -- the game pass (its key in Store.passes) that gives this hat instead
+	limited: number?, -- only this many of its pass are sold, ever (see Systems/Limited)
 	shape: Shape,
 	effect: Effect,
 	color: Color3, -- the hat itself
@@ -158,6 +169,20 @@ Perks.hats = table.freeze({
 		accent = rgb(238, 82, 72),
 		text = "Solid gold, ringed with stars. The kitchen is yours.",
 	}),
+	-- Not sold for coins: it comes with the limited Midas Toque pass (see Store).
+	table.freeze({
+		id = "midas",
+		name = "Midas Toque",
+		rarity = "Legendary",
+		price = 0,
+		pass = "midas",
+		limited = 200,
+		shape = "midas",
+		effect = "treasure",
+		color = rgb(255, 196, 52),
+		accent = rgb(230, 40, 72),
+		text = "Shining gold, set with rubies, sapphires and emeralds. Only 200 ever.",
+	}),
 } :: { Hat })
 
 local byId: { [string]: Hat } = {}
@@ -167,6 +192,26 @@ end
 
 function Perks.hat(id: string): Hat?
 	return byId[id]
+end
+
+-- Is this a hat everybody has (no coins, no pass)?
+function Perks.free(hat: Hat): boolean
+	return hat.price <= 0 and hat.pass == nil
+end
+
+-- Is this hat sold for coins?
+function Perks.forCoins(hat: Hat): boolean
+	return hat.price > 0 and hat.pass == nil
+end
+
+-- The hat that comes with a game pass, if any.
+function Perks.hatForPass(passKey: string): Hat?
+	for _, hat in Perks.hats do
+		if hat.pass == passKey then
+			return hat
+		end
+	end
+	return nil
 end
 
 -- The hat to show for whatever id is stored: an id this build does not know (a newer
@@ -208,6 +253,7 @@ Perks.FLAG_GROUP = "group" -- the group reward was paid
 Perks.NOTICES = table.freeze({
 	perk_hat_bought = "Hat bought - you're wearing it!",
 	perk_hat_worn = "Hat on!",
+	perk_hat_pass = "Your limited hat is here - you're wearing it!",
 	perk_hat_owned = "You already own that hat",
 	perk_poor = "Not enough coins for that",
 	perk_failed = "That didn't save - try again",

@@ -303,7 +303,7 @@ end
 
 -- Buys a hat with coins: "ok", or what stopped it ("owned", "poor") with nothing changed.
 function Ledger.buyHat(wallet: Wallet, hat: Perks.Hat): string
-	if Ledger.ownsHat(wallet, hat.id) or hat.price <= 0 then
+	if Ledger.ownsHat(wallet, hat.id) or not Perks.forCoins(hat) then
 		return "owned"
 	end
 	if wallet.coins < hat.price or #wallet.hats >= Ledger.MAX_HATS then
@@ -312,6 +312,17 @@ function Ledger.buyHat(wallet: Wallet, hat: Perks.Hat): string
 	wallet.coins -= hat.price
 	table.insert(wallet.hats, hat.id)
 	return "ok"
+end
+
+-- Gives a chef a hat that came with a game pass. True if it was added (not had already);
+-- a new hat goes straight on.
+function Ledger.grantHat(wallet: Wallet, hat: Perks.Hat): boolean
+	if Ledger.ownsHat(wallet, hat.id) or hat.pass == nil or #wallet.hats >= Ledger.MAX_HATS then
+		return false
+	end
+	table.insert(wallet.hats, hat.id)
+	wallet.hat = hat.id
+	return true
 end
 
 -- Puts on a hat the chef owns (the default one is everybody's). False if it is not theirs.

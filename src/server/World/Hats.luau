@@ -40,6 +40,13 @@ local RAINBOW = ColorSequence.new({
 
 local NEON: Kit.Options = { material = Enum.Material.Neon, shadow = false }
 
+-- The Midas Toque's jewels, round the band from the front: ruby, sapphire, emerald...
+local RUBY = Color3.fromRGB(230, 40, 72)
+local SAPPHIRE = Color3.fromRGB(48, 110, 255)
+local EMERALD = Color3.fromRGB(40, 210, 110)
+local DIAMOND = Color3.fromRGB(214, 244, 255)
+local GEMS = { RUBY, SAPPHIRE, EMERALD }
+
 local function fade(peak: number): NumberSequence
 	return NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
@@ -182,6 +189,116 @@ local SHAPES: { [string]: Builder } = {
 				{ name = "Band", material = Enum.Material.Neon, shadow = false }
 			),
 		}
+	end,
+	-- the toque in polished gold, a jewelled band, a diamond at the front and a ruby on top
+	midas = function(parent, top, hat, color)
+		local gold: Kit.Options = {
+			name = "ChefHat",
+			material = Enum.Material.Metal,
+			reflectance = 0.35,
+		}
+		local deep = Color3.new(color.R * 0.86, color.G * 0.72, color.B * 0.5)
+		local parts: { BasePart } = {
+			Kit.mesh(
+				parent,
+				"ChefHat",
+				Vector3.new(2.15, 1.62, 2.15),
+				top * CFrame.new(0, 0.56, 0),
+				color,
+				gold
+			),
+		}
+		local band = fitted(parent, top, 0.32, deep, "Band")
+		band.Material = Enum.Material.Metal
+		band.Reflectance = 0.35
+		table.insert(parts, band)
+		-- polished rims above and below the jewels
+		for _, y in { -0.2, 0.26 } do
+			table.insert(
+				parts,
+				Kit.mesh(
+					parent,
+					"Torus",
+					Vector3.new(FIT + 0.16, 0.14, FIT + 0.16),
+					top * CFrame.new(0, y, 0),
+					color,
+					{ name = "Rim", material = Enum.Material.Metal, reflectance = 0.45 }
+				)
+			)
+		end
+		-- jewels all round the band (the front one is left for the diamond)
+		local count = 10
+		for index = 1, count - 1 do
+			local around = top * CFrame.Angles(0, index * math.pi * 2 / count, 0)
+			table.insert(
+				parts,
+				Kit.ball(
+					parent,
+					0.24,
+					around * CFrame.new(0, 0.03, -(FIT / 2 + 0.06)),
+					GEMS[(index - 1) % #GEMS + 1],
+					{ name = "Jewel", material = Enum.Material.Neon, shadow = false }
+				)
+			)
+		end
+		-- the diamond: two cones point to point, in a gold setting at the brow
+		local front = top * CFrame.new(0, 0.05, -(FIT / 2 + 0.1))
+		table.insert(
+			parts,
+			Kit.mesh(
+				parent,
+				"Cone",
+				Vector3.new(0.4, 0.26, 0.4),
+				front * CFrame.new(0, 0.13, 0),
+				DIAMOND,
+				{ name = "Diamond", material = Enum.Material.Neon, shadow = false }
+			)
+		)
+		table.insert(
+			parts,
+			Kit.mesh(
+				parent,
+				"Cone",
+				Vector3.new(0.4, 0.3, 0.4),
+				front * CFrame.new(0, -0.15, 0) * CFrame.Angles(math.pi, 0, 0),
+				DIAMOND,
+				{ name = "Diamond", material = Enum.Material.Neon, shadow = false }
+			)
+		)
+		table.insert(
+			parts,
+			Kit.mesh(
+				parent,
+				"Torus",
+				Vector3.new(0.5, 0.1, 0.5),
+				front,
+				color,
+				{ name = "Setting", material = Enum.Material.Metal, reflectance = 0.45 }
+			)
+		)
+		-- a ruby crowning the puff, on a little gold cup
+		table.insert(
+			parts,
+			Kit.mesh(
+				parent,
+				"Cone",
+				Vector3.new(0.34, 0.2, 0.34),
+				top * CFrame.new(0, 1.36, 0) * CFrame.Angles(math.pi, 0, 0),
+				color,
+				{ name = "Cup", material = Enum.Material.Metal, reflectance = 0.45 }
+			)
+		)
+		table.insert(
+			parts,
+			Kit.ball(
+				parent,
+				0.34,
+				top * CFrame.new(0, 1.52, 0),
+				hat.accent,
+				{ name = "TopJewel", material = Enum.Material.Neon, shadow = false }
+			)
+		)
+		return parts
 	end,
 	-- a circlet round the brow with six points and three jewels
 	crown = function(parent, top, hat, color)
@@ -430,6 +547,27 @@ local EFFECTS: { [string]: Dresser } = {
 			)
 		end
 		return parts
+	end,
+	treasure = function(_, _, hat, main)
+		-- gold glints off the metal, and sparks in the colours of its jewels
+		glints(main, hat.color, 6, 0.5)
+		local sparks = emitter(main, "GemSparks", SPARKLE)
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, RUBY),
+			ColorSequenceKeypoint.new(0.5, SAPPHIRE),
+			ColorSequenceKeypoint.new(1, EMERALD),
+		})
+		sparks.LightEmission = 1
+		sparks.Size = fade(0.32)
+		sparks.Lifetime = NumberRange.new(0.8, 1.3)
+		sparks.Rate = 5
+		sparks.Speed = NumberRange.new(0.6, 1.4)
+		sparks.EmissionDirection = Enum.NormalId.Top
+		sparks.SpreadAngle = Vector2.new(60, 60)
+		motes(main, Color3.fromRGB(255, 226, 120), 5)
+		Kit.light(main, hat.color, 2, 12)
+		ribbon(main, ColorSequence.new(Color3.fromRGB(255, 244, 190), hat.color), 1.3, 0.7)
+		return {}
 	end,
 	stars = function(parent, top, hat, main)
 		-- five stars standing in a ring round the head, each twinkling

@@ -2113,6 +2113,80 @@ do
 	ShopClient.close()
 end
 
+-- The limited Midas Toque: tried on in the plaza, on this chef only
+do
+	local Limited = require(Server.Systems.Limited)
+	Limited.init() -- (makes the try-on sample; the count stays as it is: nothing is read)
+	local TryOn = require(Client.Controllers.TryOn)
+	local tryOn = TryOn._debug()
+	require(Server.Systems.Chefs).dressBody(rig, Color3.fromRGB(226, 56, 48), "toque")
+	local outfit = rig:FindFirstChild("ChefOutfit")
+	check("the chef is dressed", outfit ~= nil and outfit:GetAttribute("Crown") ~= nil)
+	ReplicatedStorage:SetAttribute("Limited_midas", 37)
+	tryOn.setTakenOff(false)
+	check("the Midas Toque is on", TryOn.wearing())
+	local hidden, shown = 0, 0
+	for _, part in (outfit and outfit:GetDescendants()) or {} do
+		if part:IsA("BasePart") and part:GetAttribute("HatPart") then
+			if part.Transparency >= 1 then
+				hidden += 1
+			else
+				shown += 1
+			end
+		end
+	end
+	check("their own hat is hidden while it is", hidden > 0 and shown == 0, `{hidden}/{shown}`)
+	local copy = rig:FindFirstChild("TryOnHat")
+	local main = copy and copy.PrimaryPart
+	local head = rig:FindFirstChild("Head")
+	if main and head then
+		local up = head.CFrame:PointToObjectSpace(main.Position)
+		check("it sits on the head", math.abs(up.X) < 0.1 and up.Y > 0.6 and up.Y < 2.2, up)
+	else
+		check("it has a crown part", false)
+	end
+	local card = TryOn.card()
+	check("the LIMITED card shows", card ~= nil and card.root.Visible)
+	if card then
+		check("with the real count", card.count.Text == "LIMITED  37/200", card.count.Text)
+		check("not on sale before the pass exists", not card.buy.root.Active, card.buy.root.Active)
+		local at, size = card.root.AbsolutePosition, card.root.AbsoluteSize
+		check(
+			"the card is on screen",
+			at.X >= 0 and at.Y >= 0 and at.X + size.X <= VIEW_W and at.Y + size.Y <= VIEW_H,
+			tostring(at) .. " " .. tostring(size)
+		)
+	end
+	snapshot("perks_tryon", nil)
+	ReplicatedStorage:SetAttribute("Limited_midas", 200)
+	tryOn.refresh()
+	check(
+		"sold out at 200",
+		card ~= nil and card.buy.label ~= nil and card.buy.label.Text == "SOLD OUT"
+	)
+	TryOn.toggle()
+	check("taken off", not TryOn.wearing() and rig:FindFirstChild("TryOnHat") == nil)
+	for _, part in (outfit and outfit:GetDescendants()) or {} do
+		if part:IsA("BasePart") and part:GetAttribute("HatPart") and part.Transparency >= 1 then
+			check("their own hat is back", false, part.Name)
+			break
+		end
+	end
+	TryOn.toggle()
+	check("and on again", TryOn.wearing())
+	-- an owner wears the real thing: no try-on, no card
+	fakePlayer:SetAttribute("Hats", HttpService:JSONEncode({ "midas" }))
+	tryOn.refresh()
+	check(
+		"an owner is not offered it",
+		card ~= nil and not card.root.Visible and not TryOn.wearing()
+	)
+	fakePlayer:SetAttribute("Hats", nil)
+	ReplicatedStorage:SetAttribute("Limited_midas", nil)
+	tryOn.setTakenOff(true)
+	table.insert(out.steps, "tryon ok")
+end
+
 -- Music: half volume to begin with, a panel with a slider under the button
 do
 	local Audio = require(Client.Controllers.Audio)

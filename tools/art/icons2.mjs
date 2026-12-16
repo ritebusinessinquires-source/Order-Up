@@ -331,6 +331,18 @@ function hatCrown() {
 	);
 }
 
+// The Midas Toque (limited): a gold toque, a band set with jewels and a big diamond.
+function hatMidas() {
+	const gem = (x, y, r, c) => circ(x, y, r, c, `stroke="${INK}" stroke-width="3"`) + circ(x - r * 0.3, y - r * 0.3, r * 0.32, "#FFFFFF", 'opacity="0.85"');
+	const diamond = `<path d="M52,82L58,74H70L76,82L64,98Z" fill="#9FF3FF" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
+		`<path d="M58,74L64,82L70,74M52,82H76M64,82V98" fill="none" stroke="#3FB8D8" stroke-width="2"/>` + circ(60, 79, 2.2, "#FFFFFF");
+	return (
+		toque(P.gold, P.goldS, P.goldS, line("M30,36C40,26 56,22 70,24", P.goldH, 6, 'opacity="0.9"'), P.goldH) +
+		gem(30, 104, 6.5, P.red) + gem(46, 106, 5.5, "#3E8BFF") + gem(82, 106, 5.5, "#3FD26E") + gem(98, 104, 6.5, P.red) +
+		diamond + sparkleAt(108, 22, 11, "#FFFFFF") + sparkleAt(20, 26, 8, "#FFFFFF") + sparkleAt(112, 64, 6, "#FFFFFF")
+	);
+}
+
 // ------------------------------------------------------------ registry
 
 export const ICONS2 = {
@@ -338,7 +350,7 @@ export const ICONS2 = {
 	dish_alien_snack: () => alienDish(["tentacle"]), dish_alien_glow: () => alienDish(["starfruit", "slime"]), dish_alien_goo: () => alienDish(["tentacle", "slime"]), dish_alien_galaxy: () => alienDish(["tentacle", "starfruit", "slime"]),
 	pack_alien: packAlien, pack_zombie: packZombie, extinguisher, speech,
 	hat_toque: hatToque, hat_beret: hatBeret, hat_diner: hatDiner, hat_copper: hatCopper, hat_sprinkle: hatSprinkle,
-	hat_wasabi: hatWasabi, hat_midnight: hatMidnight, hat_inferno: hatInferno, hat_rainbow: hatRainbow, hat_crown: hatCrown,
+	hat_wasabi: hatWasabi, hat_midnight: hatMidnight, hat_inferno: hatInferno, hat_rainbow: hatRainbow, hat_crown: hatCrown, hat_midas: hatMidas,
 	worms_raw: wormsRaw, worms, eyeball_raw: () => eyeball(false), eyeball: () => eyeball(true), brainflower, brainflower_chopped: brainflowerChopped, ghostpepper, ghostpepper_chopped: ghostpepperChopped,
 	dish_zombie_stare: () => zombieDish("stare"), dish_zombie_brain: () => zombieDish("brain"), dish_zombie_boo: () => zombieDish("boo"), dish_zombie_mash: () => zombieDish("mash"),
 };
@@ -349,5 +361,5 @@ export const GRID2 = [
 	["dish_alien_snack", "dish_alien_glow", "dish_alien_goo", "dish_alien_galaxy", "pack_alien", "pack_zombie", "extinguisher", "speech"],
 	["worms_raw", "worms", "eyeball_raw", "eyeball", "brainflower", "brainflower_chopped", "ghostpepper", "ghostpepper_chopped"],
 	["dish_zombie_stare", "dish_zombie_brain", "dish_zombie_boo", "dish_zombie_mash", "hat_toque", "hat_beret", "hat_diner", "hat_copper"],
-	["hat_sprinkle", "hat_wasabi", "hat_midnight", "hat_inferno", "hat_rainbow", "hat_crown"],
+	["hat_sprinkle", "hat_wasabi", "hat_midnight", "hat_inferno", "hat_rainbow", "hat_crown", "hat_midas"],
 ];

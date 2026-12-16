@@ -193,8 +193,10 @@ local function dressBody(character: Model, color: Color3, hatId: any, vip: boole
 		sparkle(hat[1])
 	end
 	for _, part in hat do
+		part:SetAttribute("HatPart", true) -- (the plaza's try-on hides these on one screen)
 		weldTo(head, part)
 	end
+	outfit:SetAttribute("Crown", crown)
 	-- the chef's colour, as a trim round the brow of whatever they wear
 	local band = Kit.mesh(
 		outfit,

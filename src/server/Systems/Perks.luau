@@ -31,6 +31,7 @@ local Server = script.Parent.Parent
 local Ledger = require(Server.Shop.Ledger)
 local Analytics = require(script.Parent.Analytics)
 local Chefs = require(script.Parent.Chefs)
+local Shop = require(script.Parent.Shop)
 local Wallet = require(script.Parent.Wallet)
 
 local Perks = {}
@@ -124,7 +125,7 @@ local function buyHat(userId: number, hatId: unknown): string
 		return ""
 	end
 	local hat = Catalog.hat(hatId :: string)
-	if not hat or hat.price <= 0 then
+	if not hat or not Catalog.forCoins(hat) then
 		return ""
 	end
 	-- (what this server last saw is only a shortcut: the write below decides)
@@ -273,6 +274,38 @@ local function tutorialDone(userId: number, finished: unknown): string
 	return ""
 end
 
+-- Hats that come with a game pass go into the wallet of whoever has the pass, once, and
+-- straight onto their head. (Kept in the wallet like any other hat: the pass is only
+-- asked about to hand it over.)
+local function grantPassHats(chef: Chef)
+	if chef.busy or not Wallet.loaded(chef.userId) then
+		return
+	end
+	local seen = Wallet.peek(chef.userId)
+	if not seen then
+		return
+	end
+	for _, hat in Catalog.hats do
+		local pass = hat.pass
+		if pass and Shop.owns(chef.userId, pass) and not Ledger.ownsHat(seen, hat.id) then
+			local ok, added = run(chef, function(wallet)
+				return Ledger.grantHat(wallet, hat)
+			end)
+			if ok and added == true then
+				notice(chef, "perk_hat_pass")
+			elseif not ok and chefs[chef.userId] == chef then
+				-- a write that failed is tried again a little later
+				task.delay(10, function()
+					if chefs[chef.userId] == chef then
+						grantPassHats(chef)
+					end
+				end)
+			end
+			return
+		end
+	end
+end
+
 -- Lifecycle --------------------------------------------------------------------------
 
 local function join(userId: number, holder: Instance)
@@ -299,6 +332,12 @@ function Perks.init()
 		local chef = chefs[userId]
 		if chef then
 			publish(chef)
+			task.spawn(grantPassHats, chef)
+		end
+	end)
+	Shop.PassesChanged:Connect(function()
+		for _, chef in chefs do
+			task.spawn(grantPassHats, chef)
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player)
@@ -342,6 +381,12 @@ function Perks._debug()
 		claimDaily = claimDaily,
 		verifyGroup = verifyGroup,
 		tutorialDone = tutorialDone,
+		grantPassHats = function(userId: number)
+			local chef = chefs[userId]
+			if chef then
+				grantPassHats(chef)
+			end
+		end,
 		-- Pretends it is this UTC day (nil puts the real clock back).
 		setDay = function(day: number?)
 			today = if day

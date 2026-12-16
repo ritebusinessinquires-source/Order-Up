@@ -13,7 +13,7 @@ Assets.musicVolume = 0.3
 Assets.atlasCell = 128
 -- The icon sheets, in order. A sheet that has not been uploaded yet is "": its icons
 -- draw nothing until it is (upload with key atlas2, then run this again).
-Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://120319045786140" })
+Assets.atlases = table.freeze({ Assets.atlas, "rbxassetid://81201603050207" })
 
 -- Kitchen pictures for the picker: one sheet, one cell per kitchen (see tools/previews.py).
 Assets.previews = "rbxassetid://83206562036533"
@@ -165,6 +165,7 @@ Assets.icons = table.freeze({
 	hat_inferno = { 3, 4, 2 },
 	hat_rainbow = { 4, 4, 2 },
 	hat_crown = { 5, 4, 2 },
+	hat_midas = { 6, 4, 2 },
 } :: { [string]: { number } })
 
 export type Clip = { start: number, finish: number, loop: boolean, volume: number }

@@ -35,7 +35,7 @@ local TAB_WIDTHS: { [string]: number } =
 
 export type Tab = "Hats" | "Perks" | "Daily" | "Group" | "Help"
 
-export type HatCard = { buy: Sticker.Button, root: Frame, face: Frame }
+export type HatCard = { buy: Sticker.Button, root: Frame, face: Frame, tag: TextLabel }
 export type DayTile = { root: Frame, face: Frame, state: TextLabel, check: ImageLabel }
 
 export type View = {
@@ -98,6 +98,9 @@ export type Model = {
 	paidSpins: boolean, -- the server lets this player buy spins with coins
 	bought: number, -- perk spins bought with Robux, not used yet
 	spinPrice: number?, -- Robux for the spin pack (nil: not on sale)
+	-- hats that come with a game pass, by hat id: its Robux price (nil: not on sale) and,
+	-- for a limited one, how many have been sold everywhere (nil: not known yet)
+	passHats: { [string]: { price: number?, sold: number?, soldOut: boolean } },
 }
 
 -- 12500 -> "12,500"
@@ -294,7 +297,7 @@ local function page(parent: Instance, name: string, caption: string): Frame
 	return frame
 end
 
-local HAT_WIDTH, HAT_HEIGHT, HAT_GAP = 164, 214, 10
+local HAT_WIDTH, HAT_HEIGHT, HAT_GAP = 164, 214, 8
 
 local function hatCard(
 	parent: Instance,
@@ -328,8 +331,8 @@ local function hatCard(
 	PerksView.drawHat(tile, hat, 80, 3)
 	local tag = Sticker.text(face, {
 		name = "Rarity",
-		text = hat.rarity,
-		size = UDim2.fromOffset(92, 20),
+		text = if hat.limited then "LIMITED" else hat.rarity,
+		size = UDim2.fromOffset(if hat.limited then 136 else 92, 20),
 		position = UDim2.new(0.5, 0, 0, 86),
 		anchor = Vector2.new(0.5, 0),
 		textSize = 13,
@@ -339,7 +342,7 @@ local function hatCard(
 		z = 8,
 	})
 	tag.BackgroundTransparency = 0
-	tag.BackgroundColor3 = rarity
+	tag.BackgroundColor3 = if hat.limited then UI.tomato else rarity
 	Sticker.corner(tag, 10)
 	local name = Sticker.text(face, {
 		name = "Name",
@@ -376,7 +379,7 @@ local function hatCard(
 			callbacks.onBuyHat(hat.id)
 		end
 	end)
-	return { buy = buy, root = root, face = face }
+	return { buy = buy, root = root, face = face, tag = tag }
 end
 
 local DAY_WIDTH, DAY_GAP = 112, 12
@@ -583,8 +586,34 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	-- Hats ---------------------------------------------------------------------------------
 	local hatPage = page(face, "Hats", "")
 	local hats: { [string]: HatCard } = {}
-	for index, hat in Perks.hats do
-		hats[hat.id] = hatCard(hatPage, hat, index, callbacks)
+	-- limited hats first (they are the news), then the rest cheapest first; more than two
+	-- rows scroll
+	local order: { Perks.Hat } = {}
+	for _, hat in Perks.hats do
+		if hat.limited then
+			table.insert(order, hat)
+		end
+	end
+	for _, hat in Perks.hats do
+		if not hat.limited then
+			table.insert(order, hat)
+		end
+	end
+	local rows = math.ceil(#order / 5)
+	local hatList = Instance.new("ScrollingFrame")
+	hatList.Name = "List"
+	hatList.Size = UDim2.new(1, 0, 1, 0)
+	hatList.BackgroundTransparency = 1
+	hatList.BorderSizePixel = 0
+	hatList.ScrollingDirection = Enum.ScrollingDirection.Y
+	hatList.ScrollBarThickness = 6
+	hatList.ScrollBarImageColor3 = UI.ink
+	hatList.ScrollBarImageTransparency = 0.35
+	hatList.CanvasSize = UDim2.fromOffset(0, 30 + rows * (HAT_HEIGHT + 8) + 4)
+	hatList.ZIndex = 3
+	hatList.Parent = hatPage
+	for index, hat in order do
+		hats[hat.id] = hatCard(hatList, hat, index, callbacks)
 	end
 
 	-- Perks --------------------------------------------------------------------------------
@@ -942,7 +971,7 @@ function PerksView.update(view: View, model: Model)
 	for _, hat in Perks.hats do
 		local card = view.hats[hat.id]
 		local button = card.buy
-		local owned = hat.price <= 0 or model.owned[hat.id] == true
+		local owned = Perks.free(hat) or model.owned[hat.id] == true
 		local wearing = model.hat == hat.id
 		local waiting = model.pending == "hat:" .. hat.id
 		local icon = button.icon
@@ -963,11 +992,41 @@ function PerksView.update(view: View, model: Model)
 			button.setColor(UI.sun)
 			button.setEnabled(model.pending == nil)
 			button.root:SetAttribute("Does", "wear")
+		elseif hat.pass then
+			-- sold for Robux, with its game pass; a limited one says how many have gone
+			local offer = model.passHats[hat.id]
+			if icon then
+				icon.Visible = false
+			end
+			if offer and offer.soldOut then
+				button.setText("SOLD OUT")
+				button.setColor(UI.paperShade)
+				button.setEnabled(false)
+				button.root:SetAttribute("Does", "")
+			elseif offer and offer.price then
+				button.setText("R$" .. PerksView.comma(offer.price))
+				button.setColor(UI.grape)
+				button.setEnabled(model.pending == nil)
+				button.root:SetAttribute("Does", "buy")
+			else
+				button.setText("Soon")
+				button.setColor(UI.paperShade)
+				button.setEnabled(false)
+				button.root:SetAttribute("Does", "")
+			end
 		else
 			button.setText(PerksView.comma(hat.price))
 			button.setColor(UI.mint)
 			button.setEnabled(model.ready and model.pending == nil and model.coins >= hat.price)
 			button.root:SetAttribute("Does", "buy")
+		end
+		local limit = hat.limited
+		if limit then
+			local offer = model.passHats[hat.id]
+			local sold = offer and offer.sold
+			card.tag.Text = if sold
+				then string.format("LIMITED %d/%d", math.min(sold, limit), limit)
+				else "LIMITED"
 		end
 	end
 
