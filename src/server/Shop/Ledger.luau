@@ -19,6 +19,7 @@ Ledger.MAX_BOOSTS = 9999
 Ledger.MAX_RECEIPTS = 100 -- purchase ids remembered per chef, newest kept
 Ledger.MAX_WRITES = 6 -- ids of the latest writes remembered per chef, newest kept
 Ledger.MAX_HATS = 64 -- hats one chef can own
+Ledger.SPIN_CREDIT = "spin" -- spins bought with Robux, kept with the boosts (a count)
 Ledger.MAX_DONATED = 100000000
 Ledger.MAX_DAY = 1000000 -- (UTC day numbers; far beyond any real date)
 Ledger.MAX_BUFFS = 64 -- gameplay perks one chef can own
@@ -389,13 +390,14 @@ end
 -- One spin of the perk spinner, landing on `buffId` - which the server drew before the
 -- write, never in here (this runs inside a write, perhaps more than once, and has to do
 -- the same thing every time). A paid spin (`day` nil) costs Buffs.SPIN_COST coins; a free
--- one uses up the free spin of UTC day `day`. A perk the chef already owns pays
+-- one uses up the free spin of UTC day `day`; with `bought` it uses one of the spins
+-- bought with Robux (counted like a boost, under Ledger.SPIN_CREDIT). A perk the chef already owns pays
 -- Buffs.DUPLICATE_REFUND coins back instead.
 --
 -- Returns { buffId, duplicate, refund } when the spin happened, or what stopped it with
 -- nothing changed: "poor" (not enough coins), "wait" (today's free spin is gone) or
 -- "full" (no room for another perk).
-function Ledger.spin(wallet: Wallet, buffId: string, day: number?): any
+function Ledger.spin(wallet: Wallet, buffId: string, day: number?, bought: boolean?): any
 	if #buffId < 1 or #buffId > 32 then
 		return "full"
 	end
@@ -403,7 +405,13 @@ function Ledger.spin(wallet: Wallet, buffId: string, day: number?): any
 	if not duplicate and #wallet.buffs >= Ledger.MAX_BUFFS then
 		return "full"
 	end
-	if day ~= nil then
+	if bought then
+		local have = Ledger.count(wallet, Ledger.SPIN_CREDIT)
+		if have < 1 then
+			return "none"
+		end
+		wallet.boosts[Ledger.SPIN_CREDIT] = if have > 1 then have - 1 else nil
+	elseif day ~= nil then
 		if not Ledger.freeSpin(wallet, day) then
 			return "wait"
 		end

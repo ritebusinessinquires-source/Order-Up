@@ -42,6 +42,7 @@ export type View = {
 	result: TextLabel,
 	spin: Sticker.Button,
 	free: Sticker.Button,
+	buy: Sticker.Button, -- spins for Robux (Store.spinPacks), beside the free spin
 	odds: { [string]: TextLabel },
 	blocked: TextLabel,
 	spinning: boolean, -- the reel is turning (waiting for the server, or landing)
@@ -50,7 +51,8 @@ export type View = {
 }
 
 export type Callbacks = {
-	onSpin: (free: boolean) -> (),
+	onSpin: (free: boolean) -> (), -- (a paid spin uses a bought spin first, else coins)
+	onBuySpins: () -> (),
 	onEquip: (buffId: string, on: boolean) -> (),
 }
 
@@ -62,6 +64,8 @@ export type Model = {
 	freeReady: boolean, -- today's free spin has not been used
 	untilTomorrow: number, -- seconds to the next UTC day
 	paidSpins: boolean, -- the server lets this player buy spins with coins
+	bought: number, -- spins bought with Robux, not used yet
+	spinPrice: number?, -- Robux for a pack of spins (nil: not on sale)
 	pending: string?, -- what is on its way to the server: "spin" | "perk:<id>" | ...
 }
 
@@ -72,6 +76,14 @@ local REEL_TICK = 0.07 -- seconds a perk stays on the reel while it turns at ful
 local LAND_STEPS = 12 -- perks the reel still shows, ever slower, once the answer is in
 
 -- "5 h 12 min" / "12 min" / "under a minute"
+local function shortWait(seconds: number): string
+	local minutes = math.ceil(math.max(0, seconds) / 60)
+	if minutes >= 60 then
+		return string.format("%dh %02dm", math.floor(minutes / 60), minutes % 60)
+	end
+	return string.format("%dm", math.max(1, minutes))
+end
+
 local function howLong(seconds: number): string
 	local minutes = math.floor(math.max(0, seconds) / 60)
 	if minutes >= 60 then
@@ -324,9 +336,10 @@ function BuffsView.build(page: Frame, callbacks: Callbacks): View
 			callbacks.onSpin(false)
 		end,
 	})
+	local half = (inner - 8) / 2
 	local free = Sticker.button(spinFace, {
 		name = "Free",
-		size = UDim2.fromOffset(inner, 52),
+		size = UDim2.fromOffset(half, 52),
 		position = UDim2.fromOffset(14, 224),
 		color = UI.sun,
 		text = "Free spin",
@@ -337,6 +350,18 @@ function BuffsView.build(page: Frame, callbacks: Callbacks): View
 		onActivated = function()
 			callbacks.onSpin(true)
 		end,
+	})
+	local buy = Sticker.button(spinFace, {
+		name = "BuySpins",
+		size = UDim2.fromOffset(half, 52),
+		position = UDim2.fromOffset(14 + half + 8, 224),
+		color = UI.grape,
+		text = "3 spins",
+		textSize = 17,
+		radius = 14,
+		depth = 5,
+		z = 4,
+		onActivated = callbacks.onBuySpins,
 	})
 	Sticker.text(spinFace, {
 		name = "OddsTitle",
@@ -440,6 +465,7 @@ function BuffsView.build(page: Frame, callbacks: Callbacks): View
 		result = result,
 		spin = spin,
 		free = free,
+		buy = buy,
 		odds = odds,
 		blocked = blocked,
 		spinning = false,
@@ -519,14 +545,32 @@ function BuffsView.update(view: View, model: Model)
 		view.spin.setText("All perks owned")
 		view.spin.setColor(UI.paperShade)
 		view.spin.setEnabled(false)
+	elseif model.bought > 0 then
+		-- spins bought with Robux are used before any coins are
+		if spinIcon then
+			spinIcon.Visible = false
+		end
+		view.spin.setText(if waiting then "..." else string.format("Spin  (%d left)", model.bought))
+		view.spin.setColor(UI.grape)
+		view.spin.setEnabled(model.ready and idle)
 	else
 		view.spin.setText(if waiting then "..." else "Spin  " .. Buffs.SPIN_COST)
 		view.spin.setColor(UI.mint)
 		view.spin.setEnabled(model.ready and idle and model.coins >= Buffs.SPIN_COST)
 	end
+	-- Robux spins are paid random items too: only where coin spins are allowed
+	view.buy.root.Visible = model.paidSpins and model.spinPrice ~= nil
+	view.buy.setText(if model.spinPrice then "3 spins  R$" .. model.spinPrice else "")
+	view.buy.setEnabled(model.ready and not all)
 	view.blocked.Visible = model.ready and not model.paidSpins
+	local selling = view.buy.root.Visible
+	local inner = SPIN_WIDTH - 28
+	view.free.root.Size = UDim2.fromOffset(if selling then (inner - 8) / 2 else inner, 52)
 	view.free.setText(
-		if model.freeReady then "Free spin" else "Free spin in " .. howLong(model.untilTomorrow)
+		if model.freeReady
+			then "Free spin"
+			elseif selling then "Free in " .. shortWait(model.untilTomorrow)
+			else "Free spin in " .. howLong(model.untilTomorrow)
 	)
 	view.free.setColor(if model.freeReady then UI.sun else UI.paperShade)
 	view.free.setEnabled(model.ready and idle and model.freeReady)

@@ -789,6 +789,15 @@ that player's coin spins are refused (`perk_spin_blocked`) and their button read
 "Unavailable" (the `PaidSpins` attribute). The free daily spin is not a purchase and
 stays open to everybody.
 
+**Spins for Robux.** The developer product **Perk Spins x3** (R$49, `Store.spinPacks`,
+`spins_3` in `assets/store.json`) is sold from a button beside the free spin, not in the
+coin shop. A purchase is granted like any other (once per receipt, `Ledger.grant`) as a
+count kept with the boosts under `Ledger.SPIN_CREDIT` ("spin"), which cannot be armed for
+a round. While a chef has bought spins, the Spin button reads "Spin (n left)" and uses one
+of them (`Spin` with "bought") before it would spend coins. They are paid random items
+too: the button is only shown, and a bought spin is only accepted, where `PaidSpins` is
+true, and they draw with the same published chances.
+
 **Equipping.** `EquipPerk` switches an owned perk on or off, in the plaza and the kitchen
 lobby only. What a round uses is frozen while it is played: an equip that was still being
 written when service began counts from the next round. The wallet keeps `buffs` (owned),

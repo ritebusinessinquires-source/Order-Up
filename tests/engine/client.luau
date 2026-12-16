@@ -2369,6 +2369,8 @@ do
 	buffs.setPaidSpins(ME, false)
 	task.wait(0.1)
 	check("coin spins are shown as unavailable", not page.spin.root.Active and page.blocked.Visible)
+	check("and no spins are offered for Robux", not page.buy.root.Visible)
+	check("the server refuses a bought spin too", buffs.spin(ME, "bought") == "perk_spin_blocked")
 	asked = #Net.sent
 	client.spin(false)
 	check("and are not asked for", #Net.sent == asked)
@@ -2376,6 +2378,17 @@ do
 	buffs.setPaidSpins(ME, true)
 	task.wait(0.1)
 	check("available again", page.spin.root.Active and not page.blocked.Visible)
+	check(
+		"spins are offered for Robux beside the free spin",
+		page.buy.root.Visible,
+		page.buy.label and page.buy.label.Text
+	)
+	check(
+		"the two share the row",
+		page.free.root.AbsolutePosition.X + page.free.root.AbsoluteSize.X
+			<= page.buy.root.AbsolutePosition.X,
+		tostring(page.free.root.AbsoluteSize)
+	)
 	PerksClient.close()
 
 	-- during a round: an icon for each equipped perk, and a card behind them

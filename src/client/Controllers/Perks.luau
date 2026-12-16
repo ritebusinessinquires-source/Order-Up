@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Buffs = require(Shared.Buffs)
+local Store = require(Shared.Store)
 local Catalog = require(Shared.Perks)
 local Net = require(Shared.Net)
 local Palette = require(Shared.Palette)
@@ -38,6 +39,7 @@ local Sticker = require(script.Parent.Parent.UI.Sticker)
 local TutorialView = require(script.Parent.Parent.UI.TutorialView)
 local Audio = require(script.Parent.Audio)
 local Input = require(script.Parent.Input)
+local Shop = require(script.Parent.Shop)
 
 local Perks = {}
 
@@ -183,6 +185,12 @@ function Perks.paidSpins(): boolean
 	return Local.attributes():GetAttribute("PaidSpins") == true
 end
 
+-- Perk spins bought with Robux and not used yet (kept with the boosts, as "spin").
+function Perks.boughtSpins(): number
+	local count = State.boosts().spin
+	return if typeof(count) == "number" then math.max(0, math.floor(count)) else 0
+end
+
 -- Has the server published this player's perks, from their stored wallet?
 local function ready(): boolean
 	return State.walletReady() and typeof(Local.attributes():GetAttribute("Flags")) == "string"
@@ -210,6 +218,17 @@ function Perks.hasNews(): boolean
 	return ready() and (Perks.dailyReady() or not Perks.flags()[Catalog.FLAG_GROUP])
 end
 
+-- The spin pack for Robux, if it is on sale (Store.spinPacks).
+local function spinPack(): Store.Product?
+	local pack = Store.spinPacks[1]
+	return if pack and pack.id > 0 then pack else nil
+end
+
+local function spinPrice(): number?
+	local pack = spinPack()
+	return if pack then Shop.price(pack.id, pack.price) else nil
+end
+
 local function refresh()
 	local window = view
 	if window then
@@ -230,6 +249,8 @@ local function refresh()
 			perksOn = Perks.equipped(),
 			freeSpin = Perks.freeSpinReady(),
 			paidSpins = Perks.paidSpins(),
+			bought = Perks.boughtSpins(),
+			spinPrice = spinPrice(),
 		})
 	end
 	local now = Perks.hasNews()
@@ -349,14 +370,20 @@ local function spin(free: boolean)
 	if not window or pending or window.buffs.spinning or not ready() then
 		return
 	end
+	-- (a paid spin uses a spin bought with Robux before it spends any coins)
+	local kind: boolean | string = free
 	if free then
 		if not Perks.freeSpinReady() then
 			return
 		end
-	elseif not Perks.paidSpins() or State.coins() < Buffs.SPIN_COST then
+	elseif not Perks.paidSpins() then
+		return
+	elseif Perks.boughtSpins() > 0 then
+		kind = "bought"
+	elseif State.coins() < Buffs.SPIN_COST then
 		return
 	end
-	ask("spin", "Spin", free)
+	ask("spin", "Spin", kind)
 	if pending == "spin" then
 		BuffsView.startSpin(window.buffs)
 		Audio.play("ui_toggle", 0.04)
@@ -620,6 +647,13 @@ function Perks.init()
 		onVerifyGroup = verifyGroup,
 		onTutorial = Perks.tutorial,
 		onSpin = spin,
+		onBuySpins = function()
+			-- paid random items: only offered where Roblox allows them (PaidSpins)
+			local pack = spinPack()
+			if pack and Perks.paidSpins() then
+				Shop.offer("product", pack.key)
+			end
+		end,
 		onEquipPerk = equipPerk,
 	})
 	view = window

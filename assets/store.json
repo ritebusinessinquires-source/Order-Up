@@ -242,6 +242,22 @@
         "color": "#FFC638",
         "shade": "#E2941E"
       }
+    },
+    {
+      "key": "spins_3",
+      "name": "Perk Spins x3",
+      "description": "Three extra spins of the perk spinner in Order Up! Each spin lands on a random gameplay perk; the chance of each rarity is shown under the spinner.",
+      "price": 49,
+      "spins": true,
+      "boosts": {
+        "spin": 3
+      },
+      "art": {
+        "icon": "star_full",
+        "badge": "x3",
+        "color": "#966EE8",
+        "shade": "#6A46BE"
+      }
     }
   ],
   "passes": [

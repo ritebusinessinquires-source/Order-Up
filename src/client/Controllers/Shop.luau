@@ -136,6 +136,11 @@ end
 -- Opens Roblox's purchase prompt for a pass or product from the Store, by key (a chef
 -- walked up to a gadget they do not own yet).
 -- Opens Roblox's own purchase window for a developer product.
+-- What Roblox says a product or pass costs now, else what the catalogue says.
+function Shop.price(id: number, listed: number): number
+	return prices[id] or listed
+end
+
 function Shop.promptProduct(id: number)
 	prompt("product", id)
 end
@@ -148,9 +153,11 @@ function Shop.offer(kind: "pass" | "product", key: string)
 		end
 		return
 	end
-	for _, product in Store.products do
-		if product.key == key and product.id > 0 then
-			prompt("product", product.id)
+	for _, list in { Store.products, Store.spinPacks } do
+		for _, product in list do
+			if product.key == key and product.id > 0 then
+				prompt("product", product.id)
+			end
 		end
 	end
 end
@@ -174,8 +181,10 @@ local function livePrice(id: number, infoType: Enum.InfoType): number?
 end
 
 local function fetchPrices()
-	for _, product in Store.products do
-		prices[product.id] = livePrice(product.id, Enum.InfoType.Product)
+	for _, list in { Store.products, Store.spinPacks } do
+		for _, product in list do
+			prices[product.id] = livePrice(product.id, Enum.InfoType.Product)
+		end
 	end
 	for _, pass in Store.passes do
 		if pass.id > 0 then -- (not on sale yet otherwise: there is nothing to ask about)

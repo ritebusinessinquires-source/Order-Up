@@ -75,6 +75,7 @@ export type Callbacks = {
 	onVerifyGroup: () -> (),
 	onTutorial: () -> (),
 	onSpin: (free: boolean) -> (),
+	onBuySpins: () -> (),
 	onEquipPerk: (buffId: string, on: boolean) -> (),
 }
 
@@ -95,6 +96,8 @@ export type Model = {
 	perksOn: { string }, -- gameplay perk ids equipped
 	freeSpin: boolean, -- today's free spin has not been used
 	paidSpins: boolean, -- the server lets this player buy spins with coins
+	bought: number, -- perk spins bought with Robux, not used yet
+	spinPrice: number?, -- Robux for the spin pack (nil: not on sale)
 }
 
 -- 12500 -> "12,500"
@@ -587,8 +590,11 @@ function PerksView.build(parent: Instance?, callbacks: Callbacks): View
 	-- Perks --------------------------------------------------------------------------------
 	local buffPage =
 		page(face, "Perks", "Spin to win perks, then equip up to two. They work in every round.")
-	local buffs =
-		BuffsView.build(buffPage, { onSpin = callbacks.onSpin, onEquip = callbacks.onEquipPerk })
+	local buffs = BuffsView.build(buffPage, {
+		onSpin = callbacks.onSpin,
+		onBuySpins = callbacks.onBuySpins,
+		onEquip = callbacks.onEquipPerk,
+	})
 
 	-- Daily --------------------------------------------------------------------------------
 	local dailyPage = page(
@@ -974,6 +980,8 @@ function PerksView.update(view: View, model: Model)
 		freeReady = model.freeSpin,
 		untilTomorrow = model.untilTomorrow,
 		paidSpins = model.paidSpins,
+		bought = model.bought,
+		spinPrice = model.spinPrice,
 		pending = model.pending,
 	})
 	view.dots.Perks.Visible = model.ready and model.freeSpin

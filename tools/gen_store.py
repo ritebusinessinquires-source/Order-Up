@@ -87,10 +87,10 @@ for boost in catalogue["boosts"]:
         f"\t\tshade = {color(boost['shade'])},",
         "\t},",
     ]
-def product_rows(donation: bool) -> list[str]:
+def product_rows(donation: bool, spins: bool = False) -> list[str]:
     rows: list[str] = []
     for product in catalogue["products"]:
-        if bool(product.get("donation")) != donation:
+        if bool(product.get("donation")) != donation or bool(product.get("spins")) != spins:
             continue
         art = product["art"]
         rows += [
@@ -120,6 +120,13 @@ lines += [
     "Store.donations = table.freeze({",
 ]
 lines += product_rows(True)
+lines += [
+    "} :: { Product })",
+    "",
+    "-- Spins of the perk spinner, sold from the spinner itself (not the coin shop).",
+    "Store.spinPacks = table.freeze({",
+]
+lines += product_rows(False, spins=True)
 for product in []:
     art = product["art"]
     lines += [
@@ -167,7 +174,7 @@ lines += [
     "end",
     "",
     "function Store.productById(id: number): Product?",
-    "\tfor _, list in { Store.products, Store.donations } do",
+    "\tfor _, list in { Store.products, Store.donations, Store.spinPacks } do",
     "\t\tfor _, product in list do",
     "\t\t\tif product.id == id and id > 0 then",
     "\t\t\t\treturn product",

@@ -225,13 +225,16 @@ local function ownsAll(wallet: Ledger.Wallet): boolean
 	return true
 end
 
--- One spin: `free` uses today's free spin, otherwise it costs coins.
+-- One spin: `free` true uses today's free spin, "bought" one of the spins bought with
+-- Robux, false costs coins. Bought spins were paid for, so like coin spins they are a
+-- paid random item and need Roblox's say-so (`paidSpins`).
 local function spin(userId: number, free: unknown): string
 	local chef = chefs[userId]
-	if not chef or chef.busy or typeof(free) ~= "boolean" then
+	if not chef or chef.busy or (typeof(free) ~= "boolean" and free ~= "bought") then
 		return ""
 	end
 	local useFree = free == true
+	local bought = free == "bought"
 	if not useFree and not chef.paidSpins then
 		return notice(chef, "perk_spin_blocked")
 	end
@@ -243,7 +246,9 @@ local function spin(userId: number, free: unknown): string
 			return notice(chef, "perk_spin_wait")
 		elseif not useFree and ownsAll(seen) then
 			return notice(chef, "perk_spin_all")
-		elseif not useFree and Wallet.coins(userId) < Catalog.SPIN_COST then
+		elseif bought and Ledger.count(seen, Ledger.SPIN_CREDIT) < 1 then
+			return notice(chef, "perk_spin_failed")
+		elseif not useFree and not bought and Wallet.coins(userId) < Catalog.SPIN_COST then
 			return notice(chef, "perk_spin_poor")
 		end
 	end
@@ -251,7 +256,7 @@ local function spin(userId: number, free: unknown): string
 	-- must land on the same perk
 	local landed = draw()
 	local ok, result = run(chef, function(wallet)
-		return Ledger.spin(wallet, landed.id, if useFree then day else nil)
+		return Ledger.spin(wallet, landed.id, if useFree then day else nil, bought)
 	end)
 	if not ok then
 		return notice(chef, "perk_spin_failed")

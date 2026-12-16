@@ -275,6 +275,23 @@ Store.donations = table.freeze({
 	},
 } :: { Product })
 
+-- Spins of the perk spinner, sold from the spinner itself (not the coin shop).
+Store.spinPacks = table.freeze({
+	{
+		key = "spins_3",
+		id = 3746710970,
+		name = "Perk Spins x3",
+		price = 49,
+		coins = 0,
+		boosts = { spin = 3 },
+		donation = false,
+		icon = "star_full",
+		badge = "x3",
+		color = Color3.fromRGB(150, 110, 232),
+		shade = Color3.fromRGB(106, 70, 190),
+	},
+} :: { Product })
+
 Store.passes = table.freeze({
 	{
 		key = "vip",
@@ -372,7 +389,7 @@ function Store.boost(id: string): Boost?
 end
 
 function Store.productById(id: number): Product?
-	for _, list in { Store.products, Store.donations } do
+	for _, list in { Store.products, Store.donations, Store.spinPacks } do
 		for _, product in list do
 			if product.id == id and id > 0 then
 				return product

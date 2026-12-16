@@ -2828,6 +2828,24 @@ do
 		h.eq(Ledger.spin(wallet, "", nil), "full", "an id that is no id")
 	end)
 
+	h.test("spins bought with Robux are granted once and used before coins", function()
+		local Store = h.require(Shared.Store)
+		local pack = Store.spinPacks[1]
+		h.truthy(pack ~= nil and (pack.boosts[Ledger.SPIN_CREDIT] or 0) > 0, "a pack of spins")
+		h.truthy(Store.productById(pack.id) == pack or pack.id == 0, "found by its id")
+		local wallet = Ledger.new()
+		h.eq(Ledger.spin(wallet, "sharp", nil, true), "none", "no bought spins, no spin")
+		h.truthy(Ledger.grant(wallet, "receipt-1", pack), "granted")
+		h.truthy(not Ledger.grant(wallet, "receipt-1", pack), "the same receipt grants nothing")
+		local count = pack.boosts[Ledger.SPIN_CREDIT]
+		h.eq(Ledger.count(wallet, Ledger.SPIN_CREDIT), count, "spins in the wallet")
+		local won = Ledger.spin(wallet, "sharp", nil, true)
+		h.eq(won[1], "sharp", "it spun")
+		h.eq(wallet.coins, 0, "no coins were needed")
+		h.eq(Ledger.count(wallet, Ledger.SPIN_CREDIT), count - 1, "one spin used")
+		h.eq(wallet.spinDay, 0, "the free spin is left alone")
+	end)
+
 	h.test("the free spin is one a day and costs nothing", function()
 		local wallet = Ledger.new()
 		local day = 20000
