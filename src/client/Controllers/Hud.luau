@@ -10,6 +10,7 @@ local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)
+local Modes = require(Shared.Modes)
 local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
 
@@ -151,6 +152,11 @@ local function onPhase()
 			then "Twist: " .. twist.name
 			elseif #hazards > 0 then "Watch out: " .. table.concat(hazards, " + ")
 			else "Aprons on!"
+		-- (and how hard the leader chose to play it, when that is not Normal)
+		local mode = Modes.get(State.mode())
+		if mode.index ~= Modes.DEFAULT then
+			sub = mode.name .. "!  " .. sub
+		end
 		HudView.showBanner(hud, State.level().name, sub, UI.white, 1.2)
 	elseif phase == "playing" and previous == "countdown" then
 		HudView.showBanner(hud, "Order up!", nil, UI.sun, 0.9)

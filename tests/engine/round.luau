@@ -207,6 +207,44 @@ for _, level in Levels.list do
 	}
 end
 
+-- Difficulty: the leader's mode reaches the round, its order book and its results
+do
+	local dbg = Round._debug()
+	local diner = Levels.get("diner")
+	local paces = {}
+	for _, index in { 1, 2, 4 } do
+		dbg.setMode(index)
+		dbg.beginRound(diner)
+		check(
+			"mode " .. index .. " published",
+			state:GetAttribute("Mode") == index,
+			state:GetAttribute("Mode")
+		)
+		dbg.startService()
+		local book = Round._debug().book
+		paces[index] = { patience = book.patience, interval = book.interval, rail = book.maxOrders }
+		book.score = 100000 -- far past every star
+		dbg.finish()
+		local results = HttpService:JSONDecode(state:GetAttribute("Results"))
+		check("mode " .. index .. " in the results", results.mode == index, results.mode)
+		check(
+			"mode " .. index .. " stars",
+			results.stars == (if index == 1 then 2 else 3),
+			results.stars
+		)
+	end
+	check(
+		"chill is calmer than normal, inferno wilder",
+		paces[1].patience > paces[2].patience
+			and paces[2].patience > paces[4].patience
+			and paces[1].interval > paces[2].interval
+			and paces[2].interval > paces[4].interval
+			and paces[4].rail == paces[2].rail + 1,
+		HttpService:JSONEncode(paces)
+	)
+	dbg.setMode(2)
+end
+
 Round._debug().toLobby()
 check("back to lobby", state:GetAttribute("Phase") == "lobby")
 out.failures = failures

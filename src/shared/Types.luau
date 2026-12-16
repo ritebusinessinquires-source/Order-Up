@@ -201,6 +201,7 @@ export type ResultsView = {
 	bestStreak: number,
 	thresholds: { number },
 	newBest: boolean,
+	mode: number?, -- the difficulty it was played at (Modes index)
 }
 
 export type RoundView = {

@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Modes = require(Shared.Modes)
 local Palette = require(Shared.Palette)
 local Types = require(Shared.Types)
 local Sticker = require(script.Parent.Sticker)
@@ -303,7 +304,10 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 	local token = view.token
 	view.shown = true
 
-	view.title.Text = levelName
+	local mode = Modes.get(results.mode)
+	view.title.Text = if mode.index == Modes.DEFAULT
+		then levelName
+		else levelName .. " - " .. mode.name
 	view.served.Text = tostring(results.served)
 	view.missed.Text = tostring(results.missed)
 	view.streak.Text = tostring(results.bestStreak)
@@ -320,8 +324,17 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 			break
 		end
 	end
-	view.nextStar.Text = if nextNeed
-		then string.format("%d more for the next star", nextNeed - results.score)
+	view.nextStar.Text = if results.stars >= mode.maxStars
+			and mode.maxStars < #results.thresholds
+		then string.format(
+			"%s rounds stop at %d stars - try Normal for more",
+			mode.name,
+			mode.maxStars
+		)
+		elseif nextNeed then string.format(
+			"%d more for the next star",
+			nextNeed - results.score
+		)
 		else "Every star earned. The kitchen is yours!"
 
 	view.next.setEnabled(false)

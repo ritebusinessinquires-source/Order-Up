@@ -195,6 +195,39 @@ for _, level in Levels.list do
 end
 
 print("kitchen")
+h.test("difficulty modes bend a kitchen's pace, and only whole known ones are accepted", function()
+	local Modes = h.require(Shared.Modes)
+	local diner = Levels.get("diner")
+	h.eq(#Modes.list, 4, "four modes")
+	for index, mode in Modes.list do
+		h.eq(mode.index, index, "index matches " .. mode.id)
+	end
+	h.eq(Modes.get(nil).id, "normal", "normal by default")
+	local normal = Levels.scaling(diner, 2)
+	local same = Levels.scaling(diner, 2, Modes.DEFAULT)
+	h.eq(same.interval, normal.interval, "normal changes nothing (interval)")
+	h.eq(same.patience, normal.patience, "normal changes nothing (patience)")
+	h.eq(same.maxOrders, normal.maxOrders, "normal changes nothing (rail)")
+	local last = Levels.scaling(diner, 2, 1)
+	for index = 2, #Modes.list do
+		local scaling = Levels.scaling(diner, 2, index)
+		h.truthy(scaling.patience < last.patience, "less patience at mode " .. index)
+		h.truthy(scaling.interval < last.interval, "orders come sooner at mode " .. index)
+		h.truthy(scaling.maxOrders >= last.maxOrders, "rail never shrinks at mode " .. index)
+		h.truthy(Modes.list[index].coins > Modes.list[index - 1].coins, "pays more at " .. index)
+		last = scaling
+	end
+	h.eq(Levels.scaling(diner, 2, 4).maxOrders, normal.maxOrders + 1, "inferno: one more ticket")
+	h.eq(Modes.list[1].maxStars, 2, "chill stops at two stars")
+	for _, bad in { 0, 5, 2.5, 0 / 0, math.huge, "2", nil :: any, {} } do
+		h.truthy(not Modes.valid(bad), "rejects " .. tostring(bad))
+	end
+	h.truthy(Modes.valid(3), "accepts 3")
+	-- the order book follows the mode it was made with
+	local calm, wild = OrderBook.new(diner, 1, 9, 1), OrderBook.new(diner, 1, 9, 4)
+	h.truthy(calm.patience > wild.patience and calm.interval > wild.interval, "book follows mode")
+end)
+
 h.test("cook and serve a full burger", function()
 	local sim, _, log = newSim("diner")
 	local grill, board = find(sim, "grill"), find(sim, "board")

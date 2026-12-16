@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
+local Modes = require(Shared.Modes)
 local Recipes = require(Shared.Recipes)
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
@@ -35,6 +36,8 @@ local PICK_GAP = 0.6 -- seconds between kitchen changes in the lobby (each one r
 local stateFolder: Folder
 local phase: Types.Phase = if Mode.get() == "hub" then "hub" else "lobby"
 local level: Types.LevelDef = Levels.list[1]
+-- The difficulty the leader chose with Start (Modes): kept for "next" and "retry".
+local mode: Modes.Mode = Modes.get(Modes.DEFAULT)
 local endsAt = 0
 local phaseStarted = 0
 local book: OrderBook.OrderBook? = nil
@@ -177,6 +180,7 @@ local function publish()
 	local open = book
 	-- Phase goes last: clients react to it and expect everything else to be current.
 	stateFolder:SetAttribute("LevelId", level.id)
+	stateFolder:SetAttribute("Mode", mode.index)
 	stateFolder:SetAttribute("EndsAt", endsAt)
 	stateFolder:SetAttribute("Duration", serviceTime())
 	stateFolder:SetAttribute("Boosts", HttpService:JSONEncode(boosts))
@@ -314,7 +318,7 @@ end
 
 local function startService()
 	local count = partySize()
-	local open = OrderBook.new(level, count, os.time() + level.index * 7919)
+	local open = OrderBook.new(level, count, os.time() + level.index * 7919, mode.index)
 	if has("patience") then
 		open:stretchPatience(Config.BOOST_PATIENCE)
 	end
@@ -348,7 +352,8 @@ local function finish()
 		return
 	end
 	Kitchen.setActive(false)
-	local stars = Levels.starsFor(thresholds, open.score)
+	-- (a Chill round stops short of the top star: see Modes)
+	local stars = math.min(Levels.starsFor(thresholds, open.score), mode.maxStars)
 	local newBest = false
 	for _, player in Chefs.list() do
 		if starters[player.UserId] and Data.record(player, level.id, open.score, stars) then
@@ -359,7 +364,7 @@ local function finish()
 	for _, userId in chefIds() do
 		if starters[userId] then
 			-- (a chef's own coin perk goes on top of what the passes make of it)
-			Buffs.bonus(userId, Shop.payout(userId, open.score, stars))
+			Buffs.bonus(userId, Shop.payout(userId, open.score, stars, mode.coins))
 		end
 	end
 	results = {
@@ -371,6 +376,7 @@ local function finish()
 		bestStreak = open.bestStreak,
 		thresholds = thresholds,
 		newBest = newBest,
+		mode = mode.index,
 	}
 	Analytics.roundFinished(chefIds(), stars)
 	setPhase("results")
@@ -553,11 +559,15 @@ function Round.init()
 		pickLevel(choice)
 	end)
 
-	-- Leader only: open the doors.
-	Net.handle("Start", 2, 2, function(player)
+	-- Leader only: open the doors, at the difficulty they chose for this kitchen.
+	Net.handle("Start", 2, 2, function(player, modeIndex)
 		if phase ~= "lobby" or not Party.isLeader(player) then
 			return
 		end
+		if not Modes.valid(modeIndex) then
+			return
+		end
+		mode = Modes.get(modeIndex)
 		if Levels.unlocked(level, partyPacks(), partyDone(), partySize()) then
 			beginRound(level)
 		else
@@ -642,6 +652,10 @@ function Round._debug()
 		toHub = toHub,
 		pickLevel = pickLevel,
 		step = step,
+		mode = mode,
+		setMode = function(index: number)
+			mode = Modes.get(index)
+		end,
 		setAllowEmpty = function(value: boolean)
 			allowEmpty = value
 		end,

@@ -54,8 +54,13 @@ export type OrderBook = typeof(setmetatable(
 	OrderBook
 ))
 
-function OrderBook.new(level: Types.LevelDef, playerCount: number, seed: number): OrderBook
-	local scaling = Levels.scaling(level, playerCount)
+function OrderBook.new(
+	level: Types.LevelDef,
+	playerCount: number,
+	seed: number,
+	modeIndex: number?
+): OrderBook
+	local scaling = Levels.scaling(level, playerCount, modeIndex)
 	return setmetatable({
 		level = level,
 		playerCount = scaling.chefs,

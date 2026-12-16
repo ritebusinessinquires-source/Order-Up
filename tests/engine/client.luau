@@ -289,6 +289,7 @@ local function snapshot(name, extras, sceneOf)
 		"shop_coins",
 		"shop_gadgets",
 		"lobby",
+		"modes",
 		"cooking",
 		"playing",
 		"served",
@@ -739,8 +740,57 @@ do
 			and Net.sent[#Net.sent].name == "Pick"
 			and Net.sent[#Net.sent].args[1] == "market"
 	)
+	-- Start! asks for a difficulty first; choosing one sends it with Start
+	sentBefore = #Net.sent
 	buttons.start()
-	check("leader's start is sent", Net.sent[#Net.sent].name == "Start")
+	local modeView = buttons.modes()
+	check("start opens the difficulty card", modeView ~= nil and modeView.open, #Net.sent)
+	check("and sends nothing yet", #Net.sent == sentBefore)
+	task.wait(0.5)
+	check("the kitchen picker steps aside for it", not lobbyView.shown)
+	if modeView then
+		check("four difficulties", #modeView.choices == 4)
+		check(
+			"the card names the kitchen",
+			string.find(modeView.sub.Text, State.level().name, 1, true) ~= nil,
+			modeView.sub.Text
+		)
+		check("normal is marked as last time", modeView.choices[2].last.Visible)
+		local cardAt, cardSize = modeView.card.AbsolutePosition, modeView.card.AbsoluteSize
+		check(
+			"the card fits on screen",
+			cardAt.X >= 0
+				and cardAt.Y >= 0
+				and cardAt.X + cardSize.X <= VIEW_W
+				and cardAt.Y + cardSize.Y <= VIEW_H,
+			tostring(cardAt) .. " " .. tostring(cardSize)
+		)
+		for index, entry in modeView.choices do
+			local at, size = entry.button.root.AbsolutePosition, entry.button.root.AbsoluteSize
+			check(
+				"difficulty " .. index .. " sits inside the card",
+				at.X >= cardAt.X
+					and at.X + size.X <= cardAt.X + cardSize.X
+					and at.Y + size.Y <= cardAt.Y + cardSize.Y,
+				tostring(at) .. " " .. tostring(size)
+			)
+		end
+		snapshot("modes", nil, "lobby")
+	end
+	buttons.back()
+	task.wait(0.5)
+	check("back closes the card", modeView ~= nil and not modeView.open and #Net.sent == sentBefore)
+	check("and brings the picker back", lobbyView.shown)
+	buttons.start()
+	buttons.choose(3)
+	check(
+		"leader's start is sent with the difficulty",
+		Net.sent[#Net.sent].name == "Start" and Net.sent[#Net.sent].args[1] == 3,
+		Net.sent[#Net.sent].name
+	)
+	check("choosing closes the card", modeView ~= nil and not modeView.open)
+	buttons.choose(9)
+	check("a difficulty that does not exist is not sent", Net.sent[#Net.sent].args[1] == 3)
 
 	-- someone else leads: no controls, and nothing is sent
 	fakeParty(BISCUIT)
@@ -766,7 +816,9 @@ do
 	sentBefore = #Net.sent
 	buttons.pick("canyon")
 	buttons.start()
+	buttons.choose(2)
 	check("a follower cannot pick or start", #Net.sent == sentBefore)
+	check("nor open the difficulty card", not buttons.modes().open)
 
 	-- nobody leads yet: a fresh kitchen server waits for the whole party to arrive
 	roundState:SetAttribute("Leader", 0)

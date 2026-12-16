@@ -10,15 +10,18 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Levels = require(Shared.Levels)
+local Modes = require(Shared.Modes)
 local Net = require(Shared.Net)
 local Palette = require(Shared.Palette)
 
 local Local = require(script.Parent.Parent.Local)
 local State = require(script.Parent.Parent.State)
 local LobbyView = require(script.Parent.Parent.UI.LobbyView)
+local ModeView = require(script.Parent.Parent.UI.ModeView)
 local ResultsView = require(script.Parent.Parent.UI.ResultsView)
 local Sticker = require(script.Parent.Parent.UI.Sticker)
 local Audio = require(script.Parent.Audio)
+local Input = require(script.Parent.Input)
 local Shop = require(script.Parent.Shop)
 
 local Menus = {}
@@ -26,6 +29,7 @@ local Menus = {}
 local paidOut = 0 -- coins the results card already shows
 
 local lobby: LobbyView.View? = nil
+local modes: ModeView.View? = nil
 local results: ResultsView.View? = nil
 local shownResults: string? = nil
 
@@ -102,10 +106,49 @@ local function pick(levelId: string)
 	end
 end
 
-local function start()
-	if State.leading() then
-		Net.fire("Start")
+-- The picker shows in the lobby, except while the difficulty card is up in its place.
+local function showPicker()
+	local view = lobby
+	if view then
+		local choosing = modes ~= nil and modes.open
+		LobbyView.setShown(view, State.phase() == "lobby" and not choosing)
 	end
+end
+
+local function closeModes()
+	local view = modes
+	if view and view.open then
+		ModeView.close(view)
+		showPicker()
+	end
+end
+
+-- Start! opens the difficulty card for the picked kitchen (separate from its flames).
+local function start()
+	local view = modes
+	if not State.leading() or State.phase() ~= "lobby" or not view then
+		return
+	end
+	local level = State.level()
+	ModeView.open(
+		view,
+		level.name,
+		Levels.difficultyName(level),
+		State.mode(),
+		Input.device() == "gamepad"
+	)
+	showPicker()
+	Audio.play("ui_click", 0.04)
+end
+
+-- A difficulty was chosen: the round begins at it.
+local function choose(index: number)
+	if not State.leading() or State.phase() ~= "lobby" or not Modes.valid(index) then
+		return
+	end
+	Net.fire("Start", index)
+	Audio.play("ui_click", 0.04)
+	closeModes()
 end
 
 local function proceed(action: string)
@@ -168,8 +211,11 @@ end
 local function refreshPhase()
 	local phase = State.phase()
 	local lobbyView, resultsView = lobby, results
+	if phase ~= "lobby" or not State.leading() then
+		closeModes() -- the round began, or someone else leads now
+	end
 	if lobbyView then
-		LobbyView.setShown(lobbyView, phase == "lobby")
+		showPicker()
 		if phase == "lobby" then
 			refreshLobby()
 		end
@@ -218,6 +264,8 @@ function Menus.init()
 	})
 	lobby = lobbyView
 
+	modes = ModeView.build(gui, { onChoose = choose, onBack = closeModes })
+
 	local resultsView = ResultsView.build(gui, {
 		onNext = function()
 			proceed("next")
@@ -241,6 +289,10 @@ function Menus.init()
 	Local.onViewport(function(viewport)
 		local fit = Sticker.fit(viewport)
 		Sticker.setFit(lobbyView.root, lobbyView.scale, fit)
+		local modeView = modes
+		if modeView then
+			Sticker.setFit(modeView.root, modeView.scale, fit)
+		end
 		Sticker.setFit(resultsView.root, resultsView.scale, fit)
 	end)
 
@@ -250,6 +302,9 @@ function Menus.init()
 		elseif name == "LevelId" or name == "Packs" or name == "Open" then
 			refreshLobby()
 		elseif name == "Party" or name == "Leader" then
+			if not State.leading() then
+				closeModes()
+			end
 			refreshLobby()
 			local resultsNow = results
 			if resultsNow then
@@ -327,13 +382,67 @@ end
 function Menus.start()
 	refreshPhase()
 	if RunService:IsClient() then
-		bindPad("OrderUpPadStart", Enum.KeyCode.ButtonY, "lobby", start)
+		-- (while the difficulty card is up: the d-pad moves between modes, A or Y picks
+		-- the highlighted one and B goes back to the kitchens)
+		local function choosing(): ModeView.View?
+			local view = modes
+			return if view and view.open then view else nil
+		end
+		local function stepMode(step: number)
+			local view = choosing()
+			if view then
+				local from = if view.focus > 0 then view.focus else State.mode()
+				ModeView.setFocus(view, math.clamp(from + step, 1, #Modes.list))
+				Audio.play("ui_click", 0.04)
+			end
+		end
+		bindPad("OrderUpPadStart", Enum.KeyCode.ButtonY, "lobby", function()
+			local view = choosing()
+			if view then
+				choose(if view.focus > 0 then view.focus else State.mode())
+			else
+				start()
+			end
+		end)
 		bindPad("OrderUpPadPickLeft", Enum.KeyCode.DPadLeft, "lobby", function()
-			stepPick(-1)
+			if choosing() then
+				stepMode(-1)
+			else
+				stepPick(-1)
+			end
 		end)
 		bindPad("OrderUpPadPickRight", Enum.KeyCode.DPadRight, "lobby", function()
-			stepPick(1)
+			if choosing() then
+				stepMode(1)
+			else
+				stepPick(1)
+			end
 		end)
+		local function bindChoosing(name: string, key: Enum.KeyCode, action: () -> ())
+			ContextActionService:BindActionAtPriority(name, function(_, state: Enum.UserInputState)
+				if State.phase() ~= "lobby" or not choosing() then
+					return Enum.ContextActionResult.Pass
+				end
+				if state == Enum.UserInputState.Begin then
+					action()
+				end
+				return Enum.ContextActionResult.Sink
+			end, false, Enum.ContextActionPriority.High.Value + 2, key)
+		end
+		bindChoosing("OrderUpPadModeA", Enum.KeyCode.ButtonA, function()
+			local view = choosing()
+			if view then
+				choose(if view.focus > 0 then view.focus else State.mode())
+			end
+		end)
+		bindChoosing("OrderUpPadModeBack", Enum.KeyCode.ButtonB, closeModes)
+		for index, key in
+			{ Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
+		do
+			bindChoosing("OrderUpKeyMode" .. index, key, function()
+				choose(index)
+			end)
+		end
 		bindPad("OrderUpPadRetry", Enum.KeyCode.ButtonY, "results", function()
 			proceed("next")
 		end)
@@ -352,6 +461,11 @@ function Menus._debug()
 		pick = pick,
 		unlock = unlock,
 		start = start,
+		choose = choose,
+		back = closeModes,
+		modes = function()
+			return modes
+		end,
 		proceed = proceed,
 		leave = leave,
 		toggleBoost = toggleBoost,

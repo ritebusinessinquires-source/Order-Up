@@ -28,6 +28,7 @@
 -- (Levels.unlocked; the server decides, see Systems/Round).
 
 local Config = require(script.Parent.Config)
+local Modes = require(script.Parent.Modes)
 local Types = require(script.Parent.Types)
 
 type LevelDef = Types.LevelDef
@@ -1764,17 +1765,20 @@ export type Scaling = {
 
 -- How a round in this kitchen is tuned for a party of `playerCount`. More chefs means
 -- orders come faster, more of them wait at once and customers are less patient; harder
--- kitchens trim the patience further. Star targets scale separately (see thresholds).
-function Levels.scaling(level: LevelDef, playerCount: number): Scaling
+-- kitchens trim the patience further. The mode the leader chose (Modes; Normal when not
+-- given) bends all three again. Star targets scale separately (see thresholds).
+function Levels.scaling(level: LevelDef, playerCount: number, modeIndex: number?): Scaling
 	local chefs = math.clamp(math.floor(playerCount), 1, Config.MAX_PLAYERS)
 	local byChefs = Config.PATIENCE_BY_CHEFS
 	local byDifficulty = Config.PATIENCE_BY_DIFFICULTY
+	local mode = Modes.get(modeIndex)
 	return {
 		chefs = chefs,
-		interval = level.orderInterval / Config.ORDER_RATE_BY_CHEFS[chefs],
-		maxOrders = math.min(level.maxOrders, Config.RAIL_BASE + chefs),
+		interval = level.orderInterval / (Config.ORDER_RATE_BY_CHEFS[chefs] * mode.rate),
+		maxOrders = math.min(level.maxOrders, Config.RAIL_BASE + chefs) + mode.rail,
 		patience = byChefs[math.min(chefs, #byChefs)]
-			* byDifficulty[math.clamp(level.difficulty, 1, #byDifficulty)],
+			* byDifficulty[math.clamp(level.difficulty, 1, #byDifficulty)]
+			* mode.patience,
 	}
 end
 

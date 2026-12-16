@@ -417,6 +417,28 @@ tip multiplier, so three stars for four takes tips as well as throughput. These 
 `EXTRA_PLATES_BY_CHEFS`) are estimates that have not been playtested with four people.
 Every kitchen has four starting places.
 
+### Choosing a difficulty
+
+The flames are the kitchen's own rating and never change. Separately, when the leader
+presses **Start!** a card (`src/client/UI/ModeView.luau`) asks how hard this round
+should be, and choosing one starts it. The modes live in `src/shared/Modes.luau` and
+bend the kitchen's pace on top of the party-size scaling:
+
+| Mode | Customer patience | Orders | Rail | Coins | Stars |
+| --- | --- | --- | --- | --- | --- |
+| Chill | +40% | 0.8x | same | x0.75 | 2 at most |
+| Normal | same | same | same | x1 | 3 |
+| Spicy | -18% | 1.18x | same | x1.4 | 3 |
+| Inferno | -32% | 1.38x | one more | x2 | 3 |
+
+Star targets are the same in every mode, so harder modes make stars harder to earn;
+Chill is for learning a kitchen, and stopping it at two stars keeps three stars
+meaningful. The leader's choice goes with `Start` (the server checks it is a whole
+number from 1 to 4), is kept for **Next!** and **Retry**, and is published as `Mode`
+on `RoundState`; the countdown banner and the results card name it. Keys 1-4 pick a mode
+on a keyboard; on a gamepad the d-pad moves between them, A or Y picks and B goes back.
+The coin multipliers are applied after the passes (`Shop.payout`).
+
 ### Nobody joins a match in progress
 
 A kitchen is a reserved server, and Roblox lets nobody into one except through the

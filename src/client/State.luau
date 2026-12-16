@@ -66,6 +66,12 @@ function State.level(): Types.LevelDef
 	return level or Levels.list[1]
 end
 
+-- The difficulty the round is (or was last) played at: a Modes index.
+function State.mode(): number
+	local value = attribute("Mode")
+	return if typeof(value) == "number" then value else 2
+end
+
 function State.endsAt(): number
 	local value = attribute("EndsAt")
 	return if typeof(value) == "number" then value else 0

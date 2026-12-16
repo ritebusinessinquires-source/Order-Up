@@ -321,12 +321,15 @@ end
 -- Coins ------------------------------------------------------------------------------
 
 -- Pays a chef for a finished round. Returns the coins they took home.
-function Shop.payout(userId: number, score: number, stars: number): number
+-- `factor` is the round's difficulty (Modes.coins): applied after the passes.
+function Shop.payout(userId: number, score: number, stars: number, factor: number?): number
 	local chef = chefs[userId]
 	if not chef then
 		return 0
 	end
-	local coins = Ledger.payout(score, stars, Ledger.multiplier(chef.passes))
+	local scale = math.clamp(factor or 1, 0, 3)
+	local coins =
+		math.floor(Ledger.payout(score, stars, Ledger.multiplier(chef.passes)) * scale + 0.5)
 	chef.holder:SetAttribute("Earned", coins)
 	Wallet.earn(userId, coins)
 	return coins
