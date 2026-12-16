@@ -2,8 +2,9 @@
 -- How hard the party wants this round to be. Separate from a kitchen's own flame rating
 -- (Levels): the leader picks a kitchen, then a mode for it, and the mode bends that
 -- kitchen's pace for one round. Star targets stay the same in every mode, so a harder
--- mode makes stars harder to reach; Chill is there to learn a kitchen in, and its
--- rounds can earn two stars at most, so three stars always mean the real thing.
+-- mode makes stars harder to reach. Chill is there to learn a kitchen in, and its
+-- rounds can earn two stars at most; Spicy and Inferno pay bonus stars on top of a
+-- three-star round (four and five stars), saved like any other.
 
 local Modes = {}
 
@@ -18,6 +19,7 @@ export type Mode = {
 	rail: number, -- extra tickets allowed on the rail at once
 	coins: number, -- multiplier on the coins a round pays
 	maxStars: number, -- most stars a round in this mode can earn
+	bonus: number, -- stars added to a round that earned every star of the kitchen
 	peppers: number, -- how many chillies its button shows (0: a clock)
 }
 
@@ -33,6 +35,7 @@ Modes.list = table.freeze({
 		rail = 0,
 		coins = 0.75,
 		maxStars = 2,
+		bonus = 0,
 		peppers = 0,
 	}),
 	table.freeze({
@@ -46,6 +49,7 @@ Modes.list = table.freeze({
 		rail = 0,
 		coins = 1,
 		maxStars = 3,
+		bonus = 0,
 		peppers = 1,
 	}),
 	table.freeze({
@@ -53,12 +57,13 @@ Modes.list = table.freeze({
 		id = "spicy",
 		name = "Spicy",
 		blurb = "Impatient customers, faster orders",
-		reward = "Coins x1.4",
+		reward = "Coins x1.4 - 4th star",
 		patience = 0.82,
 		rate = 1.18,
 		rail = 0,
 		coins = 1.4,
-		maxStars = 3,
+		maxStars = 4,
+		bonus = 1,
 		peppers = 2,
 	}),
 	table.freeze({
@@ -66,12 +71,13 @@ Modes.list = table.freeze({
 		id = "inferno",
 		name = "Inferno",
 		blurb = "A full rail and no time to wait",
-		reward = "Coins x2",
+		reward = "Coins x2 - 5 stars",
 		patience = 0.68,
 		rate = 1.38,
 		rail = 1,
 		coins = 2,
-		maxStars = 3,
+		maxStars = 5,
+		bonus = 2,
 		peppers = 3,
 	}),
 } :: { Mode })

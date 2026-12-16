@@ -39,6 +39,7 @@ local GOLD = Color3.fromRGB(255, 205, 64)
 export type Card = {
 	button: Sticker.Button,
 	stars: { ImageLabel },
+	bonus: TextLabel, -- "+1" / "+2": bonus stars from Spicy or Inferno
 	check: Frame,
 	group: number,
 	lock: ImageLabel, -- shown instead of the stars while the kitchen's pack is not owned
@@ -85,6 +86,7 @@ export type Detail = {
 	difficulty: TextLabel,
 	menu: Frame,
 	stars: { ImageLabel },
+	bonus: TextLabel,
 	best: TextLabel,
 	shows: string,
 }
@@ -262,6 +264,17 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 			z = 4,
 		})
 	end
+	local bonus = Sticker.text(face, {
+		name = "Bonus",
+		text = "",
+		size = UDim2.fromOffset(26, 20),
+		position = UDim2.fromOffset(360, 5),
+		textSize = 16,
+		font = Sticker.TITLE,
+		textColor = Color3.fromRGB(238, 82, 72),
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
 
 	-- a pack's kitchen nobody here may play yet
 	local lock = Sticker.icon(face, "lock", {
@@ -295,6 +308,7 @@ local function levelRow(parent: Instance, level: any, callbacks: Callbacks): Car
 	return {
 		button = button,
 		stars = stars,
+		bonus = bonus,
 		check = check,
 		group = level.group,
 		lock = lock,
@@ -569,11 +583,22 @@ local function buildDetail(face: Frame): Detail
 			z = 4,
 		})
 	end
+	local bonus = Sticker.text(face, {
+		name = "BestBonus",
+		text = "",
+		size = UDim2.fromOffset(26, 22),
+		position = UDim2.fromOffset(DETAIL_X + 68, 202),
+		textSize = 18,
+		font = Sticker.TITLE,
+		textColor = Color3.fromRGB(238, 82, 72),
+		xAlign = Enum.TextXAlignment.Left,
+		z = 4,
+	})
 	local best = Sticker.text(face, {
 		name = "Best",
 		text = "",
 		size = UDim2.fromOffset(200, 22),
-		position = UDim2.fromOffset(DETAIL_X + 74, 202),
+		position = UDim2.fromOffset(DETAIL_X + 94, 202),
 		textSize = 15,
 		textColor = UI.inkSoft,
 		xAlign = Enum.TextXAlignment.Left,
@@ -590,6 +615,7 @@ local function buildDetail(face: Frame): Detail
 		difficulty = difficulty,
 		menu = menu,
 		stars = stars,
+		bonus = bonus,
 		best = best,
 		shows = "",
 	}
@@ -1010,6 +1036,7 @@ function LobbyView.update(view: View, model: Model)
 		for index, star in card.stars do
 			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
 		end
+		card.bonus.Text = if earned > 3 then "+" .. (earned - 3) else ""
 
 		-- team kitchens are not shown to a party too small to run them
 		card.button.root.Visible = chefs >= Levels.minChefs(card.level)
@@ -1121,6 +1148,7 @@ function LobbyView.update(view: View, model: Model)
 		for index, star in view.detail.stars do
 			Sticker.setIcon(star, if index <= earned then "star_full" else "star_empty")
 		end
+		view.detail.bonus.Text = if earned > 3 then "+" .. (earned - 3) else ""
 		view.detail.best.Text = if best and best.score > 0
 			then "Best " .. best.score
 			else "Not played yet"

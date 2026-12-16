@@ -229,7 +229,7 @@ do
 		check("mode " .. index .. " in the results", results.mode == index, results.mode)
 		check(
 			"mode " .. index .. " stars",
-			results.stars == (if index == 1 then 2 else 3),
+			results.stars == ({ 2, 3, 4, 5 })[index], -- Chill tops out at 2; Inferno adds 2
 			results.stars
 		)
 	end

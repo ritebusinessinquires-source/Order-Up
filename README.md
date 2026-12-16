@@ -428,12 +428,16 @@ bend the kitchen's pace on top of the party-size scaling:
 | --- | --- | --- | --- | --- | --- |
 | Chill | +40% | 0.8x | same | x0.75 | 2 at most |
 | Normal | same | same | same | x1 | 3 |
-| Spicy | -18% | 1.18x | same | x1.4 | 3 |
-| Inferno | -32% | 1.38x | one more | x2 | 3 |
+| Spicy | -18% | 1.18x | same | x1.4 | 4 (a bonus star) |
+| Inferno | -32% | 1.38x | one more | x2 | 5 (two bonus stars) |
 
 Star targets are the same in every mode, so harder modes make stars harder to earn;
 Chill is for learning a kitchen, and stopping it at two stars keeps three stars
-meaningful. The leader's choice goes with `Start` (the server checks it is a whole
+meaningful. A round on Spicy or Inferno that earns all three of the kitchen's stars
+gets its bonus stars on top (`Modes.bonus`). They are saved like any other
+(`Config.MAX_STARS` is 5), count towards the star total on name tags and the board, show
+as hot-coloured extra stars on the results card and as "+1"/"+2" beside a kitchen's
+stars in the picker, and pay `COINS_PER_STAR` each. The leader's choice goes with `Start` (the server checks it is a whole
 number from 1 to 4), is kept for **Next!** and **Retry**, and is published as `Mode`
 on `RoundState`; the countdown banner and the results card name it. Keys 1-4 pick a mode
 on a keyboard; on a gamepad the d-pad moves between them, A or Y picks and B goes back.

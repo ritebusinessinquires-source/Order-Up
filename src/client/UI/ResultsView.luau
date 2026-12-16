@@ -12,6 +12,7 @@ local Sticker = require(script.Parent.Sticker)
 local ResultsView = {}
 
 local UI = Palette.ui
+local BONUS_TINT = Color3.fromRGB(255, 120, 70) -- bonus stars glow hot
 
 export type Callbacks = {
 	onNext: () -> (),
@@ -30,6 +31,7 @@ export type View = {
 	cardScale: UIScale,
 	title: TextLabel,
 	stars: { ImageLabel },
+	bonus: { ImageLabel }, -- Spicy's and Inferno's bonus stars, beside the three
 	score: TextLabel,
 	ribbon: Frame,
 	served: TextLabel,
@@ -133,6 +135,20 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 			anchor = Vector2.new(0.5, 0.5),
 			z = 4,
 		})
+	end
+
+	-- bonus stars: hot-coloured, smaller, outside the three (4th right, 5th left)
+	local bonus: { ImageLabel } = {}
+	for index = 1, 2 do
+		local side = if index == 1 then 1 else -1
+		bonus[index] = Sticker.icon(face, "star_empty", {
+			name = "Bonus" .. index,
+			size = UDim2.fromOffset(62, 62),
+			position = UDim2.new(0.5, side * 196, 0, 132),
+			anchor = Vector2.new(0.5, 0.5),
+			z = 4,
+		})
+		bonus[index].Visible = false
 	end
 
 	local score = Sticker.text(face, {
@@ -278,6 +294,7 @@ function ResultsView.build(parent: Instance?, callbacks: Callbacks): View
 		cardScale = cardScale,
 		title = title,
 		stars = stars,
+		bonus = bonus,
 		score = score,
 		ribbon = ribbon,
 		served = served,
@@ -315,6 +332,11 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 	view.score.Text = "0"
 	for _, star in view.stars do
 		Sticker.setIcon(star, "star_empty")
+	end
+	for index, star in view.bonus do
+		Sticker.setIcon(star, "star_empty")
+		star.ImageColor3 = Color3.new(1, 1, 1)
+		star.Visible = index <= mode.bonus
 	end
 
 	local nextNeed: number? = nil
@@ -366,6 +388,17 @@ function ResultsView.show(view: View, results: Types.ResultsView, levelName: str
 			Sticker.setIcon(view.stars[index], "star_full")
 			Sticker.pop(view.stars[index], 2)
 			view.callbacks.onStar(index)
+		end
+		for index = 1, math.clamp(results.stars - 3, 0, #view.bonus) do
+			task.wait(0.4)
+			if view.token ~= token then
+				return
+			end
+			local star = view.bonus[index]
+			Sticker.setIcon(star, "star_full")
+			star.ImageColor3 = BONUS_TINT
+			Sticker.pop(star, 2.4)
+			view.callbacks.onStar(3 + index)
 		end
 		if results.newBest then
 			task.wait(0.3)

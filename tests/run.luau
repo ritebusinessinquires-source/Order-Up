@@ -219,6 +219,12 @@ h.test("difficulty modes bend a kitchen's pace, and only whole known ones are ac
 	end
 	h.eq(Levels.scaling(diner, 2, 4).maxOrders, normal.maxOrders + 1, "inferno: one more ticket")
 	h.eq(Modes.list[1].maxStars, 2, "chill stops at two stars")
+	h.eq(Modes.list[3].maxStars, 4, "spicy reaches four stars")
+	h.eq(Modes.list[4].maxStars, 5, "inferno reaches five stars")
+	for _, mode in Modes.list do
+		h.truthy(mode.maxStars <= Config.MAX_STARS, "saves can hold " .. mode.id .. "'s stars")
+		h.eq(math.max(3, mode.maxStars) - 3, mode.bonus, mode.id .. " bonus matches its top")
+	end
 	for _, bad in { 0, 5, 2.5, 0 / 0, math.huge, "2", nil :: any, {} } do
 		h.truthy(not Modes.valid(bad), "rejects " .. tostring(bad))
 	end
@@ -2002,7 +2008,7 @@ h.test("coins follow the score, the stars and the passes", function()
 	)
 	local base = Ledger.payout(240, 2, 1)
 	h.eq(Ledger.payout(240, 2, Config.DOUBLE_COINS), base * 2, "doubled")
-	h.eq(Ledger.payout(-10, 9, 1), 3 * Config.COINS_PER_STAR, "clamped")
+	h.eq(Ledger.payout(-10, 9, 1), Config.MAX_STARS * Config.COINS_PER_STAR, "clamped")
 	h.eq(Ledger.payout(0 / 0, 1, 1), 0, "NaN pays nothing")
 end)
 

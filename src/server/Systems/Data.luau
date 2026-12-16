@@ -80,7 +80,7 @@ local function sanitizeEntry(entry: unknown): Best?
 	end
 	return {
 		score = math.clamp(math.floor(score), 0, MAX_SCORE),
-		stars = math.clamp(math.floor(stars), 0, 3),
+		stars = math.clamp(math.floor(stars), 0, Config.MAX_STARS),
 	}
 end
 
@@ -277,7 +277,7 @@ function Data.record(player: Player, levelId: string, score: number, stars: numb
 		merge(profile.best, {
 			[levelId] = {
 				score = math.clamp(math.floor(score), 0, MAX_SCORE),
-				stars = math.clamp(math.floor(stars), 0, 3),
+				stars = math.clamp(math.floor(stars), 0, Config.MAX_STARS),
 			},
 		})
 		profile.dirty = true

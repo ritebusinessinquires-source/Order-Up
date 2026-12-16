@@ -549,7 +549,7 @@ function Ledger.payout(score: number, stars: number, multiplier: number): number
 		return 0
 	end
 	local base = math.floor(math.max(0, score) / Config.COINS_SCORE_DIVISOR)
-		+ Config.COINS_PER_STAR * math.clamp(math.floor(stars), 0, 3)
+		+ Config.COINS_PER_STAR * math.clamp(math.floor(stars), 0, Config.MAX_STARS)
 	return math.floor(base * math.clamp(multiplier, 1, 10) + 0.5)
 end
 

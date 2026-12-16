@@ -64,6 +64,7 @@ return table.freeze({
 
 	-- Round flow
 	COUNTDOWN = 4,
+	MAX_STARS = 5, -- a kitchen's three, and Inferno's two bonus stars (see Modes)
 	RESULTS_HOLD = 4, -- seconds before results buttons unlock
 	MAX_PLAYERS = 4,
 	TIME_LOW = 30,

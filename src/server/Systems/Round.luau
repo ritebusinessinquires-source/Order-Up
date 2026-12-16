@@ -352,8 +352,13 @@ local function finish()
 		return
 	end
 	Kitchen.setActive(false)
-	-- (a Chill round stops short of the top star: see Modes)
-	local stars = math.min(Levels.starsFor(thresholds, open.score), mode.maxStars)
+	-- (a Chill round stops short of the top star; Spicy and Inferno add bonus stars to a
+	-- round that earned all of the kitchen's: see Modes)
+	local stars = Levels.starsFor(thresholds, open.score)
+	if stars >= #thresholds then
+		stars += mode.bonus
+	end
+	stars = math.min(stars, mode.maxStars)
 	local newBest = false
 	for _, player in Chefs.list() do
 		if starters[player.UserId] and Data.record(player, level.id, open.score, stars) then
