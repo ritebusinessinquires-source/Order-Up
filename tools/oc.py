@@ -41,6 +41,8 @@ UNIVERSE_ID = os.environ.get("ORDERUP_UNIVERSE_ID", TARGETS[TARGET][0])
 PLACE_ID = os.environ.get("ORDERUP_PLACE_ID", TARGETS[TARGET][1])
 GROUP_ID = os.environ.get("ORDERUP_GROUP_ID", "1104976471")
 API = "https://apis.roblox.com"
+# the last saved version of each place (test and live are different places)
+LAST_VERSION = ROOT / "build" / ("last_version.txt" if TARGET == "test" else f"last_version_{TARGET}.txt")
 BUILD = ROOT / "build" / "OrderUp.rbxl"
 UPLOADED = ROOT / "assets" / "uploaded.json"
 
@@ -121,15 +123,14 @@ def cmd_save(ns: argparse.Namespace) -> None:
         raise SystemExit(f"place upload -> HTTP {code}\n{body}")
     version = json.loads(body).get("versionNumber")
     print(f"{kind.lower()} place {PLACE_ID} as version {version}")
-    (ROOT / "build" / "last_version.txt").write_text(str(version))
+    LAST_VERSION.write_text(str(version))
 
 
 def cmd_run(ns: argparse.Namespace) -> None:
     script = Path(ns.script).read_text()
     version = ns.version
     if version is None:
-        last = ROOT / "build" / "last_version.txt"
-        version = last.read_text().strip() if last.exists() else None
+        version = LAST_VERSION.read_text().strip() if LAST_VERSION.exists() else None
     base = f"/cloud/v2/universes/{UNIVERSE_ID}/places/{PLACE_ID}"
     if version:
         base += f"/versions/{version}"

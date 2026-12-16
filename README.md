@@ -355,6 +355,11 @@ right-hand side: **Shop** (hats, daily and group rewards, how to play) and **Per
 (straight to the spinner and the equip slots). On a phone in a kitchen they move to the left side, clear of
 the action buttons.
 
+In the plaza only, a third button, **Invite**, sits under them. It opens Roblox's own
+invite window (`SocialService:PromptGameInvite`) after checking that the account may send
+invites; if it can't, a short notice says so, and a green "Invite sent!" shows once
+someone has been picked.
+
 ### Name tags, the two boards and the tip jar
 
 In the plaza every chef wears a name tag over their head: their display name, and under

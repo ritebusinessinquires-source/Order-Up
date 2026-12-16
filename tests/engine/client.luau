@@ -1172,6 +1172,8 @@ do
 	do
 		local Like = require(Client.Controllers.Like)
 		local card = Like.view().card
+		local invite = require(Client.Controllers.Invite).button()
+		check("no invite button outside the plaza", invite ~= nil and not invite.root.Visible)
 		local good = State.results().stars >= 2
 		check("the like card follows the stars", Like.isOpen() == good, State.results().stars)
 		Like._debug().reset()
@@ -2026,6 +2028,31 @@ do
 	check("picker hidden again", lobbyView.shown == false)
 	check("plaza screen back", Plaza.view().root.Visible and Plaza.view().welcome.Visible)
 	check("wallet chip shows in the plaza", ShopClient.view().chip.root.Visible)
+	local invite = require(Client.Controllers.Invite).button()
+	check("invite button shows in the plaza", invite ~= nil and invite.root.Visible)
+	if invite then
+		local at, size = invite.root.AbsolutePosition, invite.root.AbsoluteSize
+		check(
+			"invite button is on screen",
+			at.X >= 0 and at.Y >= 0 and at.X + size.X <= VIEW_W and at.Y + size.Y <= VIEW_H,
+			tostring(at) .. " " .. tostring(size)
+		)
+		local corner = Local.gui():FindFirstChild("OrderUpPerksButton", true)
+		for _, name in { "Open", "OpenPerks" } do
+			local other = corner and corner:FindFirstChild(name, true)
+			if other and other:IsA("GuiObject") then
+				local top, bottom =
+					other.AbsolutePosition.Y, other.AbsolutePosition.Y + other.AbsoluteSize.Y
+				check(
+					"invite button clears " .. name,
+					at.Y >= bottom or at.Y + size.Y <= top,
+					tostring(at.Y) .. " vs " .. tostring(top) .. ".." .. tostring(bottom)
+				)
+			else
+				check("found " .. name, false)
+			end
+		end
+	end
 	ShopClient.open("Coins")
 	check(
 		"the shop opens in the plaza",

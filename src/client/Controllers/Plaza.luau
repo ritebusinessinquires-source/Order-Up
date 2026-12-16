@@ -365,6 +365,17 @@ local function onNotice(code: unknown)
 	end
 end
 
+-- A short notice along the top of the screen (green when it is good news).
+function Plaza.toast(text: string, good: boolean?)
+	local hub = view
+	if hub then
+		HubView.showToast(hub, text, if good then UI.mintDark else nil)
+		if not good then
+			Audio.play("wrong", 0.05)
+		end
+	end
+end
+
 local function topbarHeight(): number
 	local ok, inset = pcall(function(): Rect
 		return GuiService.TopbarInset
